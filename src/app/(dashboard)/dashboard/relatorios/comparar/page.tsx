@@ -71,6 +71,26 @@ function presetRanges(kind: PresetKind): Ranges {
   return { aFrom: minusYear(bFrom), aTo: minusYear(t), bFrom, bTo: t }
 }
 
+/** Melhor mês (maior faturamento antes deste mês) inteiro x este mês. null se ainda não há histórico. */
+async function bestMonthRanges(): Promise<{ ranges: Ranges; name: string } | null> {
+  try {
+    const res = await fetch("/api/relatorios/melhor-mes")
+    const json = (await res.json()) as { best: { month: string } | null }
+    if (!res.ok || !json.best) return null
+    const [by, bm] = json.best.month.split("-").map(Number)
+    const lastDay = new Date(Date.UTC(by, bm, 0)).getUTCDate()
+    const t = todayBR()
+    const [y, m] = t.split("-").map(Number)
+    const monthName = new Date(Date.UTC(by, bm - 1, 15)).toLocaleDateString("pt-BR", { month: "long", timeZone: "UTC" })
+    return {
+      ranges: { aFrom: isoFrom(by, bm - 1, 1), aTo: isoFrom(by, bm - 1, lastDay), bFrom: isoFrom(y, m - 1, 1), bTo: t },
+      name: `Melhor mês: ${monthName}/${by}`,
+    }
+  } catch {
+    return null
+  }
+}
+
 const PRESETS: { kind: PresetKind; label: string }[] = [
   { kind: "mes", label: "Mês passado x este mês" },
   { kind: "semana", label: "Semana passada x esta" },
@@ -122,29 +142,42 @@ export default function CompararPage() {
     }
   }, [])
 
-  // Abre com os períodos da URL ou com "mês passado x este mês"
+  // Abre com os períodos da URL ou com "melhor mês x este mês" (sem histórico: mês passado x este)
   const first = useRef(true)
+  const [ready, setReady] = useState(false)
   useEffect(() => {
     if (!first.current) return
     first.current = false
     const sp = new URLSearchParams(window.location.search)
     const fromUrl = { aFrom: sp.get("aFrom") ?? "", aTo: sp.get("aTo") ?? "", bFrom: sp.get("bFrom") ?? "", bTo: sp.get("bTo") ?? "" }
-    setRanges(validRanges(fromUrl) ? fromUrl : initial) // URL só existe no navegador
+    if (validRanges(fromUrl)) { setRanges(fromUrl); setReady(true); return } // URL só existe no navegador
+    bestMonthRanges().then((best) => {
+      setRanges(best?.ranges ?? initial)
+      if (best) setNameA(best.name)
+      setReady(true)
+    })
   }, [initial])
+
+  async function applyBestMonth() {
+    const best = await bestMonthRanges()
+    if (best) { setRanges(best.ranges); setNameA(best.name) }
+    else setError("Ainda não há meses anteriores com faturamento.")
+  }
 
   // Mudou alguma data → atualiza sozinho
   useEffect(() => {
-    if (!validRanges(ranges)) return
+    if (!ready || !validRanges(ranges)) return
     const t = setTimeout(() => run(ranges), 450)
     return () => clearTimeout(t)
-  }, [ranges, run])
+  }, [ranges, run, ready])
 
   const set = (k: keyof Ranges) => (e: React.ChangeEvent<HTMLInputElement>) => setRanges((r) => ({ ...r, [k]: e.target.value }))
   const aBeforeB = () => {
     const len = daysBetween(ranges.bFrom, ranges.bTo)
     setRanges((r) => ({ ...r, aFrom: addDays(r.bFrom, -len), aTo: addDays(r.bFrom, -1) }))
+    setNameA("")
   }
-  const aLastYear = () => setRanges((r) => ({ ...r, aFrom: minusYear(r.bFrom), aTo: minusYear(r.bTo) }))
+  const aLastYear = () => { setRanges((r) => ({ ...r, aFrom: minusYear(r.bFrom), aTo: minusYear(r.bTo) })); setNameA("") }
   const swap = () => {
     setRanges((r) => ({ aFrom: r.bFrom, aTo: r.bTo, bFrom: r.aFrom, bTo: r.aTo }))
     setNameA(nameB); setNameB(nameA)
@@ -203,7 +236,8 @@ export default function CompararPage() {
             <PeriodPicker color={B_COLOR} letter="B" from={ranges.bFrom} to={ranges.bTo} onFrom={set("bFrom")} onTo={set("bTo")} name={nameB} onName={setNameB} />
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            {PRESETS.map((p) => <button key={p.kind} onClick={() => setRanges(presetRanges(p.kind))} className={chip(false)}>{p.label}</button>)}
+            <button onClick={applyBestMonth} className={chip(false)}>Melhor mês x este mês</button>
+            {PRESETS.map((p) => <button key={p.kind} onClick={() => { setRanges(presetRanges(p.kind)); setNameA("") }} className={chip(false)}>{p.label}</button>)}
             <span className="text-gray-300 dark:text-gray-600 mx-1">|</span>
             <button onClick={aBeforeB} className={chip(false)}>A = período antes do B</button>
             <button onClick={aLastYear} className={chip(false)}>A = B no ano passado</button>
