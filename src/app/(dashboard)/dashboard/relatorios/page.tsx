@@ -26,7 +26,8 @@ type Expense     = { id: string; description: string; category: string; amount: 
 /** Data de hoje no horário de Brasília, formato YYYY-MM-DD */
 const todayBR = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" })
 type CohortRow   = { key: string; label?: string; newCount: number; newRevenue: number; recurringCount: number; recurringRevenue: number; recurringPct: number }
-type ReportData  = { summary: Summary & { totalSessions: number }; chartData: ChartPoint[]; expenseBreakdown: ExpenseCat[]; transactions: Transaction[]; clientStats: ClientStat[]; cohort?: { months: CohortRow[]; total: CohortRow } }
+type TopMonth    = { key: string; label: string; revenue: number }
+type ReportData  = { summary: Summary & { totalSessions: number }; chartData: ChartPoint[]; expenseBreakdown: ExpenseCat[]; transactions: Transaction[]; clientStats: ClientStat[]; cohort?: { months: CohortRow[]; total: CohortRow }; topMonths?: TopMonth[] }
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -278,6 +279,35 @@ export default function RelatoriosPage() {
                 </div>
               </div>
             </div>
+
+            {/* ── 3 melhores meses ────────────────────────────────────────── */}
+            {data.topMonths && data.topMonths.length > 0 && (
+              <div className="bg-white dark:bg-[#0f0f1a] border border-gray-100 dark:border-[rgba(170,85,249,0.12)] rounded-2xl p-6 shadow-sm">
+                <h2 className="font-semibold text-gray-900 dark:text-white text-base mb-1">Seus 3 melhores meses</h2>
+                <p className="text-xs text-gray-400 mb-5">Maior faturamento de todo o histórico</p>
+                <div className="space-y-5">
+                  {data.topMonths.map((m, i) => (
+                    <div key={m.key}>
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="flex items-center gap-2.5 text-sm text-gray-700 dark:text-gray-200">
+                          <span className="w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold bg-violet-100 text-violet-700 dark:bg-[rgba(170,85,249,0.18)] dark:text-[#cc88ff]">
+                            {i + 1}º
+                          </span>
+                          <span className="capitalize">{m.label}</span>
+                        </span>
+                        <span className="text-sm font-semibold text-violet-500">{formatCurrency(m.revenue)}</span>
+                      </div>
+                      <div className="h-2.5 rounded-full bg-gray-100 dark:bg-white/5 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-violet-500 to-fuchsia-500 transition-all duration-700"
+                          style={{ width: `${(m.revenue / data.topMonths![0].revenue) * 100}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* ── Clientes novas x recorrentes ────────────────────────────── */}
             {data.cohort && (

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
-import { firstMonthByClient, cohortByMonth, cohortTotal } from "@/lib/client-cohorts"
+import { firstMonthByClient, cohortByMonth, cohortTotal, monthKeyBR } from "@/lib/client-cohorts"
 
 type Period = "today" | "week" | "month" | "semester" | "year" | "custom"
 
@@ -266,6 +266,24 @@ export async function GET(req: NextRequest) {
     total: cohortTotal(paidInRange, firstMonth),
   }
 
+  // ── 3 melhores meses (histórico completo, pelo mês do pagamento) ─────────
+  const byMonth = new Map<string, number>()
+  for (const a of allPaid) {
+    const k = monthKeyBR(a.startTime)
+    byMonth.set(k, (byMonth.get(k) ?? 0) + (a.amountPaid ?? 0))
+  }
+  const topMonths = [...byMonth.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([key, revenue]) => {
+      const [y, m] = key.split("-").map(Number)
+      return {
+        key,
+        revenue,
+        label: new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric", timeZone: TZ }).format(br(y, m - 1, 15)),
+      }
+    })
+
   // ── Top clientes ─────────────────────────────────────────────────────────
   const clientStats = topClients
     .map((c) => ({
@@ -284,6 +302,7 @@ export async function GET(req: NextRequest) {
     transactions: transactions.slice(0, 30),
     clientStats,
     cohort,
+    topMonths,
     statusCounts,
     period: { start: start.toISOString(), end: end.toISOString() },
   })
