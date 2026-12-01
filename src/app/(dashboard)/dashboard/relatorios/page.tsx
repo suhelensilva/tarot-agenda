@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, useCallback } from "react"
+import { useEffect, useState, useCallback, useMemo } from "react"
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, PieChart, Pie, Cell,
@@ -12,6 +12,7 @@ import {
 import Link from "next/link"
 import { formatCurrency, formatDate } from "@/lib/utils"
 import { PlanGate } from "@/components/plan-gate"
+import { groupExpenses, type ExpenseGroup } from "@/lib/expense-groups"
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -27,7 +28,7 @@ type Expense     = { id: string; description: string; category: string; amount: 
 const todayBR = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" })
 type CohortRow   = { key: string; label?: string; newCount: number; newRevenue: number; recurringCount: number; recurringRevenue: number; recurringPct: number }
 type TopMonth    = { key: string; label: string; revenue: number }
-type ReportData  = { summary: Summary & { totalSessions: number }; chartData: ChartPoint[]; expenseBreakdown: ExpenseCat[]; transactions: Transaction[]; clientStats: ClientStat[]; cohort?: { months: CohortRow[]; total: CohortRow }; topMonths?: TopMonth[] }
+type ReportData  = { summary: Summary & { totalSessions: number }; chartData: ChartPoint[]; expenseBreakdown: ExpenseCat[]; transactions: Transaction[]; clientStats: ClientStat[]; cohort?: { months: CohortRow[]; total: CohortRow }; topMonths?: TopMonth[]; period?: { start: string; end: string } }
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -97,6 +98,17 @@ export default function RelatoriosPage() {
   }, [])
 
   useEffect(() => { loadAllExpenses() }, [loadAllExpenses])
+
+  // Gráfico "para onde foi o dinheiro": despesas do período escolhido ou de todo o histórico
+  const [expScope, setExpScope] = useState<"period" | "all">("period")
+  const scopedExpenses = useMemo(() => {
+    if (expScope === "all" || !data?.period) return allExpenses
+    const s = new Date(data.period.start).getTime()
+    const e = new Date(data.period.end).getTime()
+    return allExpenses.filter((x) => { const t = new Date(x.date).getTime(); return t >= s && t <= e })
+  }, [allExpenses, expScope, data])
+  const expGroups = useMemo(() => groupExpenses(scopedExpenses), [scopedExpenses])
+  const expGroupsTotal = expGroups.reduce((s, g) => s + g.amount, 0)
 
   const buildUrl = useCallback(() => {
     let url = `/api/relatorios?period=${period}`
@@ -239,7 +251,7 @@ export default function RelatoriosPage() {
               <div className="bg-white dark:bg-[#0f0f1a] border border-gray-100 dark:border-[rgba(170,85,249,0.12)] rounded-2xl p-6 shadow-sm flex flex-col">
                 <div className="mb-4">
                   <h2 className="font-semibold text-gray-900 dark:text-white text-base">Despesas</h2>
-                  <p className="text-xs text-gray-400 mt-0.5">Por categoria</p>
+                  <p className="text-xs text-gray-400 mt-0.5">Pelo nome da despesa</p>
                 </div>
 
                 {data.expenseBreakdown.length === 0 ? (
@@ -307,11 +319,6 @@ export default function RelatoriosPage() {
                   ))}
                 </div>
               </div>
-            )}
-
-            {/* ── Despesas por categoria ──────────────────────────────────── */}
-            {data.expenseBreakdown.length > 0 && (
-              <ExpenseAllocation data={data.expenseBreakdown} total={data.summary.totalExpenses} />
             )}
 
             {/* ── Clientes novas x recorrentes ────────────────────────────── */}
@@ -460,6 +467,31 @@ export default function RelatoriosPage() {
             </div>
           ) : (
             <>
+              {/* Para onde foi o dinheiro: soma pelo nome da despesa */}
+              <div className="mb-6 pb-6 border-b border-gray-100 dark:border-[rgba(170,85,249,0.08)]">
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+                  <div>
+                    <h3 className="font-semibold text-gray-900 dark:text-white text-sm">Para onde foi o dinheiro</h3>
+                    <p className="text-xs text-gray-400 mt-0.5">Somado pelo nome da despesa: &quot;Tráfego&quot;, &quot;tráfego 10/11&quot; e &quot;Tráfego novembro&quot; contam juntas</p>
+                  </div>
+                  <div className="flex items-center gap-1 bg-gray-50 dark:bg-white/5 rounded-full p-1">
+                    {([["period", PERIOD_LABELS[period]], ["all", "Tudo"]] as const).map(([k, label]) => (
+                      <button key={k} onClick={() => setExpScope(k)}
+                        className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
+                          expScope === k ? "bg-purple-600 text-white" : "text-gray-500 dark:text-gray-400 hover:text-purple-600"
+                        }`}>
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {expGroups.length === 0 ? (
+                  <p className="text-sm text-gray-400 py-8 text-center">Nenhuma despesa neste período</p>
+                ) : (
+                  <ExpenseAllocation items={expGroups} total={expGroupsTotal} />
+                )}
+              </div>
+
               <div className="grid grid-cols-[1fr_auto_auto_auto_auto] items-center text-[11px] text-gray-400 dark:text-gray-500 font-medium pb-2.5 border-b border-gray-100 dark:border-[rgba(170,85,249,0.08)] gap-3 px-1 mb-1">
                 <span>Descrição</span>
                 <span className="hidden sm:block">Categoria</span>
@@ -589,38 +621,36 @@ function GradCard({ label, value, subValue, delta, deltaInvert, gradient, icon }
 // Tons do sistema: roxos e rosas, do mais forte ao mais claro
 const ALLOC_COLORS = ["#7c3aed", "#aa55f9", "#c084fc", "#d946ef", "#ec4899", "#f0abfc", "#6366f1", "#e9d5ff", "#a78bfa", "#f9a8d4"]
 
-function ExpenseAllocation({ data, total }: { data: ExpenseCat[]; total: number }) {
-  const items = [...data].sort((a, b) => b.amount - a.amount)
+function ExpenseAllocation({ items, total }: { items: ExpenseGroup[]; total: number }) {
   return (
-    <div className="bg-white dark:bg-[#0f0f1a] border border-gray-100 dark:border-[rgba(170,85,249,0.12)] rounded-2xl p-6 shadow-sm">
-      <h2 className="font-semibold text-gray-900 dark:text-white text-base mb-1">Para onde foram as despesas</h2>
-      <p className="text-xs text-gray-400 mb-5">Quanto foi para cada categoria no período</p>
-      <div className="grid grid-cols-1 md:grid-cols-[240px_1fr] gap-8 items-center">
-        <div className="relative w-56 h-56 mx-auto">
-          <ResponsiveContainer width="100%" height="100%">
-            <PieChart>
-              <Pie data={items} dataKey="amount" nameKey="category" innerRadius="66%" outerRadius="100%"
-                paddingAngle={2} strokeWidth={0} startAngle={90} endAngle={-270}>
-                {items.map((_, i) => <Cell key={i} fill={ALLOC_COLORS[i % ALLOC_COLORS.length]} />)}
-              </Pie>
-              <Tooltip content={<DonutTooltip />} />
-            </PieChart>
-          </ResponsiveContainer>
-          <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-            <p className="text-xl font-bold text-gray-900 dark:text-white leading-tight">{formatCurrency(total)}</p>
-            <p className="text-xs text-violet-500 dark:text-[#aa55f9] mt-0.5">Total de despesas</p>
+    <div className="grid grid-cols-1 md:grid-cols-[240px_1fr] gap-8 items-center">
+      <div className="relative w-56 h-56 mx-auto">
+        <ResponsiveContainer width="100%" height="100%">
+          <PieChart>
+            <Pie data={items} dataKey="amount" nameKey="name" innerRadius="66%" outerRadius="100%"
+              paddingAngle={items.length > 1 ? 2 : 0} strokeWidth={0} startAngle={90} endAngle={-270}>
+              {items.map((_, i) => <Cell key={i} fill={ALLOC_COLORS[i % ALLOC_COLORS.length]} />)}
+            </Pie>
+            <Tooltip content={<DonutTooltip />} />
+          </PieChart>
+        </ResponsiveContainer>
+        <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+          <p className="text-xl font-bold text-gray-900 dark:text-white leading-tight">{formatCurrency(total)}</p>
+          <p className="text-xs text-violet-500 dark:text-[#aa55f9] mt-0.5">Total de despesas</p>
+        </div>
+      </div>
+      <div className="space-y-3.5 max-h-72 overflow-y-auto pr-1">
+        {items.map((d, i) => (
+          <div key={d.name} className="grid grid-cols-[auto_1fr_auto_auto] items-center gap-4">
+            <span className="w-3.5 h-3.5 rounded-full" style={{ backgroundColor: ALLOC_COLORS[i % ALLOC_COLORS.length] }} />
+            <span className="text-sm text-gray-700 dark:text-gray-200 truncate">
+              {d.name}
+              {d.count > 1 && <span className="text-xs text-gray-400 ml-1.5">{d.count}x</span>}
+            </span>
+            <span className="text-sm text-gray-500 dark:text-gray-400 w-12 text-right">{total > 0 ? ((d.amount / total) * 100).toFixed(0) : 0}%</span>
+            <span className="text-sm font-semibold text-gray-900 dark:text-white w-28 text-right">{formatCurrency(d.amount)}</span>
           </div>
-        </div>
-        <div className="space-y-3.5">
-          {items.map((d, i) => (
-            <div key={d.category} className="grid grid-cols-[auto_1fr_auto_auto] items-center gap-4">
-              <span className="w-3.5 h-3.5 rounded-full" style={{ backgroundColor: ALLOC_COLORS[i % ALLOC_COLORS.length] }} />
-              <span className="text-sm text-gray-700 dark:text-gray-200 truncate">{d.category}</span>
-              <span className="text-sm text-gray-500 dark:text-gray-400 w-12 text-right">{total > 0 ? ((d.amount / total) * 100).toFixed(0) : 0}%</span>
-              <span className="text-sm font-semibold text-gray-900 dark:text-white w-28 text-right">{formatCurrency(d.amount)}</span>
-            </div>
-          ))}
-        </div>
+        ))}
       </div>
     </div>
   )

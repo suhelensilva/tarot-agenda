@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { firstMonthByClient, cohortByMonth, cohortTotal, monthKeyBR } from "@/lib/client-cohorts"
+import { groupExpenses } from "@/lib/expense-groups"
 
 type Period = "today" | "week" | "month" | "semester" | "year" | "custom"
 
@@ -219,14 +220,8 @@ export async function GET(req: NextRequest) {
     })
   )
 
-  // ── Despesas por categoria (donut) ───────────────────────────────────────
-  const expenseByCat: Record<string, number> = {}
-  for (const e of expenses) {
-    expenseByCat[e.category] = (expenseByCat[e.category] ?? 0) + e.amount
-  }
-  const expenseBreakdown = Object.entries(expenseByCat)
-    .map(([category, amount]) => ({ category, amount }))
-    .sort((a, b) => b.amount - a.amount)
+  // ── Despesas pelo nome (donut): "Tráfego 10/11" e "Tráfego" contam juntas ──
+  const expenseBreakdown = groupExpenses(expenses).map((g) => ({ category: g.name, amount: g.amount }))
 
   // ── Transações mescladas (para histórico) ────────────────────────────────
   const transactions = [
