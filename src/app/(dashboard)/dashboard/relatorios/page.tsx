@@ -309,6 +309,11 @@ export default function RelatoriosPage() {
               </div>
             )}
 
+            {/* ── Despesas por categoria ──────────────────────────────────── */}
+            {data.expenseBreakdown.length > 0 && (
+              <ExpenseAllocation data={data.expenseBreakdown} total={data.summary.totalExpenses} />
+            )}
+
             {/* ── Clientes novas x recorrentes ────────────────────────────── */}
             {data.cohort && (
               <div className="bg-white dark:bg-[#0f0f1a] border border-gray-100 dark:border-[rgba(170,85,249,0.12)] rounded-2xl p-6 shadow-sm">
@@ -573,6 +578,48 @@ function GradCard({ label, value, subValue, delta, deltaInvert, gradient, icon }
               {Math.abs(delta).toFixed(1)}% vs ant.
             </div>
           )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ── Para onde foram as despesas (rosca grande + lista) ────────────────────────
+
+// Tons do sistema: roxos e rosas, do mais forte ao mais claro
+const ALLOC_COLORS = ["#7c3aed", "#aa55f9", "#c084fc", "#d946ef", "#ec4899", "#f0abfc", "#6366f1", "#e9d5ff", "#a78bfa", "#f9a8d4"]
+
+function ExpenseAllocation({ data, total }: { data: ExpenseCat[]; total: number }) {
+  const items = [...data].sort((a, b) => b.amount - a.amount)
+  return (
+    <div className="bg-white dark:bg-[#0f0f1a] border border-gray-100 dark:border-[rgba(170,85,249,0.12)] rounded-2xl p-6 shadow-sm">
+      <h2 className="font-semibold text-gray-900 dark:text-white text-base mb-1">Para onde foram as despesas</h2>
+      <p className="text-xs text-gray-400 mb-5">Quanto foi para cada categoria no período</p>
+      <div className="grid grid-cols-1 md:grid-cols-[240px_1fr] gap-8 items-center">
+        <div className="relative w-56 h-56 mx-auto">
+          <ResponsiveContainer width="100%" height="100%">
+            <PieChart>
+              <Pie data={items} dataKey="amount" nameKey="category" innerRadius="66%" outerRadius="100%"
+                paddingAngle={2} strokeWidth={0} startAngle={90} endAngle={-270}>
+                {items.map((_, i) => <Cell key={i} fill={ALLOC_COLORS[i % ALLOC_COLORS.length]} />)}
+              </Pie>
+              <Tooltip content={<DonutTooltip />} />
+            </PieChart>
+          </ResponsiveContainer>
+          <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+            <p className="text-xl font-bold text-gray-900 dark:text-white leading-tight">{formatCurrency(total)}</p>
+            <p className="text-xs text-violet-500 dark:text-[#aa55f9] mt-0.5">Total de despesas</p>
+          </div>
+        </div>
+        <div className="space-y-3.5">
+          {items.map((d, i) => (
+            <div key={d.category} className="grid grid-cols-[auto_1fr_auto_auto] items-center gap-4">
+              <span className="w-3.5 h-3.5 rounded-full" style={{ backgroundColor: ALLOC_COLORS[i % ALLOC_COLORS.length] }} />
+              <span className="text-sm text-gray-700 dark:text-gray-200 truncate">{d.category}</span>
+              <span className="text-sm text-gray-500 dark:text-gray-400 w-12 text-right">{total > 0 ? ((d.amount / total) * 100).toFixed(0) : 0}%</span>
+              <span className="text-sm font-semibold text-gray-900 dark:text-white w-28 text-right">{formatCurrency(d.amount)}</span>
+            </div>
+          ))}
         </div>
       </div>
     </div>
