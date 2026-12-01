@@ -1,6 +1,8 @@
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { formatCurrency } from "@/lib/utils"
+import { summarizeDay } from "@/lib/worked-hours"
+import { formatHours } from "@/lib/comparativo"
 import { CalendarDays, Users, TrendingUp, Clock, Cake } from "lucide-react"
 import { BirthdaySendButton } from "@/components/birthday-send-button"
 
@@ -58,7 +60,7 @@ export default async function DashboardPage() {
   const monthStart = new Date(Date.UTC(my, mm - 1, 1,  3,  0,  0,   0))
   const monthEnd   = new Date(Date.UTC(my, mm,     1,  2, 59, 59, 999)) // 1º do próximo mês 02:59 UTC
 
-  const [totalClients, appointmentsThisMonth, allToday, revenue, revenueToday, clientsWithBirthday, autoSettings] = await Promise.all([
+  const [totalClients, appointmentsThisMonth, allToday, revenue, revenueToday, clientsWithBirthday, autoSettings, breaksToday] = await Promise.all([
     prisma.client.count({ where: { userId } }),
     prisma.appointment.count({ where: { userId, startTime: { gte: monthStart, lte: monthEnd } } }),
     // Todos os agendamentos de hoje (qualquer status), ordenados por horário
@@ -82,8 +84,26 @@ export default async function DashboardPage() {
       select: { id: true, name: true, birthDate: true, phone: true },
     }),
     prisma.automationSettings.findUnique({ where: { userId }, select: { birthdayMessage: true } }),
+    // Intervalos de hoje (os de até 15 min contam como hora trabalhada)
+    prisma.agendaBlock.findMany({
+      where: { userId, kind: "INTERVALO", startTime: { gte: todayStart, lte: todayEnd } },
+      select: { startTime: true, endTime: true },
+    }),
   ])
   const birthdayTemplate = autoSettings?.birthdayMessage ?? DEFAULT_BIRTHDAY_MESSAGE
+
+  // Horas trabalhadas hoje (mesma regra da agenda: src/lib/worked-hours.ts)
+  const workToday = summarizeDay(allToday, breaksToday, now.getTime())
+  const hm = (ms: number) => new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: TZ })
+  const workLabel = !workToday ? null
+    : workToday.phase === "planned" ? `${formatHours(workToday.totalMs / 3600_000)} previstas`
+    : workToday.phase === "running" ? `${formatHours(workToday.soFarMs / 3600_000)} trabalhadas de ${formatHours(workToday.totalMs / 3600_000)}`
+    : `${formatHours(workToday.totalMs / 3600_000)} trabalhadas`
+  const workTitle = workToday
+    ? `Das ${hm(workToday.first)} às ${hm(workToday.last)}` +
+      (workToday.pauseMs > 0 ? ` · ${formatHours(workToday.pauseMs / 3600_000)} de pausa (não conta)` : "") +
+      " · intervalinho de até 15 min entre atendimentos conta como trabalho"
+    : undefined
 
   const totalToday    = allToday.filter((a) => a.status === "COMPLETED").length
   const upcomingToday = allToday.filter((a) => a.status === "SCHEDULED" || a.status === "CONFIRMED")
@@ -161,11 +181,19 @@ export default async function DashboardPage() {
                 </span>
               )}
             </div>
-            {(revenueToday._sum.amountPaid ?? 0) > 0 && (
-              <span className="text-sm font-semibold text-green-600 dark:text-green-400">
-                {formatCurrency(revenueToday._sum.amountPaid ?? 0)} hoje
-              </span>
-            )}
+            <div className="flex items-center gap-3 shrink-0">
+              {workLabel && (
+                <span title={workTitle} className="flex items-center gap-1 text-sm font-semibold text-gray-700 dark:text-gray-300">
+                  <Clock size={14} className="text-purple-500 dark:text-[#aa55f9]" />
+                  {workLabel}
+                </span>
+              )}
+              {(revenueToday._sum.amountPaid ?? 0) > 0 && (
+                <span className="text-sm font-semibold text-green-600 dark:text-green-400">
+                  {formatCurrency(revenueToday._sum.amountPaid ?? 0)} hoje
+                </span>
+              )}
+            </div>
           </div>
           {allToday.length === 0 ? (
             <p className="text-gray-400 dark:text-gray-500 text-sm">Nenhum atendimento agendado para hoje</p>

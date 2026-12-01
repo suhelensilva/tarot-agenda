@@ -4,6 +4,8 @@ import { activeServicesAZ } from "@/lib/service-order"
 import { useState, useEffect, useCallback, useRef } from "react"
 import { ChevronLeft, ChevronRight, Plus, X, Clock, User, Package, Link, CheckCircle, XCircle, AlertCircle, Pencil, FileText, Lock, Coffee, Trash2, Copy } from "lucide-react"
 import { formatCurrency } from "@/lib/utils"
+import { summarizeDay } from "@/lib/worked-hours"
+import { formatHours } from "@/lib/comparativo"
 import { usePlanFetch } from "@/components/upgrade-provider"
 import { ClientSearchSelect } from "@/components/client-search-select"
 
@@ -55,6 +57,38 @@ const dayRange = (d: Date) => {
   const s = new Date(d.getFullYear(), d.getMonth(), d.getDate())
   return [s, new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)] as const
 }
+/**
+ * Horas trabalhadas do dia selecionado. Regra em src/lib/worked-hours.ts:
+ * intervalinho de até 15 min entre atendimentos conta, pausa maior não.
+ * Atualiza sozinho a cada minuto (pra "até agora" não ficar parado).
+ */
+function WorkedHoursLine({ apts, breaks }: { apts: Appointment[]; breaks: Block[] }) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 60_000)
+    return () => clearInterval(id)
+  }, [])
+  const w = summarizeDay(apts, breaks, now)
+  if (!w) return null
+  const fmt = (ms: number) => formatHours(ms / 3600_000)
+  const label =
+    w.phase === "planned" ? "Horas previstas no dia:" : w.phase === "running" ? "Horas trabalhadas até agora:" : "Horas trabalhadas no dia:"
+  return (
+    <div className="mt-1 text-right text-xs text-gray-500 dark:text-gray-400">
+      <p className="flex items-center justify-end gap-1">
+        <Clock size={12} className="shrink-0" />
+        <span>{label}</span>
+        <span className="font-semibold text-purple-600 dark:text-[#aa55f9]">{fmt(w.phase === "running" ? w.soFarMs : w.totalMs)}</span>
+        {w.phase === "running" && <span>de {fmt(w.totalMs)} no dia</span>}
+      </p>
+      <p className="text-[11px] text-gray-400 dark:text-gray-500">
+        das {hhmm(new Date(w.first))} às {hhmm(new Date(w.last))}
+        {w.pauseMs > 0 && <> · {fmt(w.pauseMs)} de pausa (não conta)</>}
+      </p>
+    </div>
+  )
+}
+
 const brDay = (ymd: string) => {
   const [y, m, d] = ymd.split("-").map(Number)
   return new Date(y, m - 1, d).toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" })
@@ -910,6 +944,7 @@ export default function AgendaPage() {
                 </span>
               </p>
             )}
+            <WorkedHoursLine apts={selectedApts} breaks={selectedBreaks} />
           </div>
         )}
       </div>
