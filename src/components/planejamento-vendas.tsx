@@ -48,6 +48,8 @@ function brl(v: number, cents = true) {
 const int = (v: number) => Math.round(Number.isFinite(v) ? v : 0).toLocaleString("pt-BR")
 const dec = (v: number, digits = 1) => (Number.isFinite(v) ? v : 0).toLocaleString("pt-BR", { maximumFractionDigits: digits })
 const pct = (v: number) => `${dec(v)}%`
+/** "1 leitura", "1,4 leituras" (singular só quando aparece 1) */
+const qty = (v: number, one: string, many: string) => `${dec(v)} ${dec(v) === "1" ? one : many}`
 const kfmt = (v: number) => (Math.abs(v) >= 1000 ? `R$${dec(v / 1000)}k` : `R$${Math.round(v)}`)
 
 /** Mês atual (YYYY-MM) no relógio de Brasília. */
@@ -555,7 +557,7 @@ function FlowCard({ plan, result, months }: { plan: PlanInput; result: PlanResul
             <FlowStep icon={<Users size={22} />} grad="from-purple-500 to-pink-500" title="Clientes" value={`${int(plan.activeNow)} hoje`} sub="+ as novas de cada mês" />
             <FlowArrow label={`${pct(plan.returnRate)} voltam por mês`} />
             <FlowStep icon={<Repeat size={22} />} grad="from-pink-500 to-rose-400" title="Voltaram" value={int(totals.returning)} sub="somando os meses" />
-            <FlowArrow label={`${dec(plan.purchasesPerReturn)} ${plan.purchasesPerReturn === 1 ? "leitura" : "leituras"} cada`} />
+            <FlowArrow label={`${qty(plan.purchasesPerReturn, "leitura", "leituras")} cada`} />
             <FlowStep icon={<BookHeart size={22} />} grad="from-rose-400 to-amber-400" title="Recompras" value={`${int(totals.repeatPurchases)} leituras`} sub={`${int(per(totals.repeatPurchases))}/mês`} />
             <FlowArrow label={`${brl(insights.ticketRepeat)} cada`} />
             <FlowStep icon={<Wallet size={22} />} grad="from-fuchsia-500 to-pink-500" title="Faturamento" value={brl(totals.revenueRepeat, false)} sub="recompras" />
@@ -770,7 +772,7 @@ function InsightsCard({ plan, result, real }: { plan: PlanInput; result: PlanRes
           extra={realLine} />
         <Insight icon={<Gem size={16} />} grad="from-fuchsia-500 to-pink-500" title="Uma cliente vale, em 12 meses"
           value={brl(i.clientValueYear)}
-          text={`1ª leitura de ${brl(i.ticketFirst)} + ${dec(i.readingsPerYear - 1)} recompras em média (${brl(i.ticketRepeat)} cada).`} />
+          text={`1ª leitura de ${brl(i.ticketFirst)} + ${qty(i.readingsPerYear - 1, "recompra", "recompras")} em média (${brl(i.ticketRepeat)} cada).`} />
         <Insight icon={<HandCoins size={16} />} grad="from-emerald-400 to-teal-500" title="Retorno do anúncio"
           value={i.yearReturn != null ? `${brl(i.yearReturn)} por R$ 1` : "Falta preencher"}
           text={i.firstReturn != null ? `Contando as recompras de 12 meses. Só na 1ª leitura: ${brl(i.firstReturn)} por R$ 1. Já sem as taxas.` : "Quanto volta para cada R$ 1 colocado no anúncio."}
