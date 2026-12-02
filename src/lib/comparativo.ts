@@ -18,7 +18,6 @@ export type CompareSummary = {
   bestDay: { date: string; revenue: number } | null
   hoursWorked: number
   daysWorked: number
-  shortBreaks: number
   revenuePerHour: number
   profitPerHour: number
 }

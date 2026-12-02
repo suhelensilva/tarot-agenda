@@ -59,31 +59,34 @@ const dayRange = (d: Date) => {
 }
 /**
  * Horas trabalhadas do dia selecionado. Regra em src/lib/worked-hours.ts:
- * intervalinho de até 15 min entre atendimentos conta, pausa maior não.
+ * pausa de até 1h entre um atendimento e o próximo conta como trabalho;
+ * mais de 1h é descanso e sai da conta (e aparece escrito com o horário).
  * Atualiza sozinho a cada minuto (pra "até agora" não ficar parado).
  */
-function WorkedHoursLine({ apts, breaks }: { apts: Appointment[]; breaks: Block[] }) {
+function WorkedHoursLine({ apts }: { apts: Appointment[] }) {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 60_000)
     return () => clearInterval(id)
   }, [])
-  const w = summarizeDay(apts, breaks, now)
+  const w = summarizeDay(apts, now)
   if (!w) return null
   const fmt = (ms: number) => formatHours(ms / 3600_000)
+  const at = (ms: number) => hhmm(new Date(ms))
   const label =
-    w.phase === "planned" ? "Horas previstas no dia:" : w.phase === "running" ? "Horas trabalhadas até agora:" : "Horas trabalhadas no dia:"
+    w.phase === "planned" ? "Horas previstas:" : w.phase === "running" ? "Horas trabalhadas até agora:" : "Horas trabalhadas:"
+  const rests = w.rests.map((r) => `${at(r.start)} às ${at(r.end)} (${fmt(r.end - r.start)})`)
   return (
     <div className="mt-1 text-right text-xs text-gray-500 dark:text-gray-400">
-      <p className="flex items-center justify-end gap-1">
-        <Clock size={12} className="shrink-0" />
-        <span>{label}</span>
+      <p>
+        <Clock size={12} className="inline-block align-[-2px] mr-1" />
+        {label}{" "}
         <span className="font-semibold text-purple-600 dark:text-[#aa55f9]">{fmt(w.phase === "running" ? w.soFarMs : w.totalMs)}</span>
-        {w.phase === "running" && <span>de {fmt(w.totalMs)} no dia</span>}
+        {w.phase === "running" && <> (o dia todo: {fmt(w.totalMs)})</>}
       </p>
       <p className="text-[11px] text-gray-400 dark:text-gray-500">
-        das {hhmm(new Date(w.first))} às {hhmm(new Date(w.last))}
-        {w.pauseMs > 0 && <> · {fmt(w.pauseMs)} de pausa (não conta)</>}
+        das {at(w.first)} às {at(w.last)}
+        {rests.length > 0 && <>, fora o descanso das {rests.join(" e das ")}</>}
       </p>
     </div>
   )
@@ -944,7 +947,7 @@ export default function AgendaPage() {
                 </span>
               </p>
             )}
-            <WorkedHoursLine apts={selectedApts} breaks={selectedBreaks} />
+            <WorkedHoursLine apts={selectedApts} />
           </div>
         )}
       </div>

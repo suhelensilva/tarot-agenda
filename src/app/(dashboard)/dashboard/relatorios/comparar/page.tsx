@@ -957,7 +957,7 @@ function HourlyView({ data, labelA, labelB, grouping }: { data: CompareData; lab
               </BarChart>
             </ResponsiveContainer>
           </div>
-          <p className="text-[11px] text-gray-400 mt-2">Conta o tempo dos atendimentos e os intervalos de até 15 min. Intervalos maiores são descanso.</p>
+          <p className="text-[11px] text-gray-400 mt-2">Conta do início ao fim dos atendimentos; pausa de até 1h entre eles conta, mais de 1h é descanso.</p>
         </div>
       </div>
 

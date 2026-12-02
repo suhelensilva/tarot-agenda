@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
-import { isShortBreak, workBlocks } from "@/lib/worked-hours"
+import { workBlocks } from "@/lib/worked-hours"
 
 // Comparativo entre dois períodos personalizados (A e B), dia a dia.
 // Mesmas regras do financeiro: receita = agendamento com paymentStatus "Pago",
@@ -35,7 +35,7 @@ function parseRange(from: string | null, to: string | null) {
 type Range = NonNullable<ReturnType<typeof parseRange>>
 
 async function buildPeriod(userId: string, r: Range, firstPaid: Map<string, number>, paidCount: Map<string, number>) {
-  const [appointments, expenses, worked, breaks] = await Promise.all([
+  const [appointments, expenses, worked] = await Promise.all([
     prisma.appointment.findMany({
       where: { userId, paymentStatus: "Pago", paidAt: { gte: r.start, lte: r.end } },
       select: {
@@ -52,10 +52,6 @@ async function buildPeriod(userId: string, r: Range, firstPaid: Map<string, numb
       where: { userId, startTime: { gte: r.start, lte: r.end }, status: { notIn: ["CANCELLED", "NO_SHOW"] } },
       select: { startTime: true, endTime: true },
     }),
-    prisma.agendaBlock.findMany({
-      where: { userId, kind: "INTERVALO", startTime: { gte: r.start, lte: r.end } },
-      select: { startTime: true, endTime: true },
-    }),
   ])
 
   // ── Dia a dia ──────────────────────────────────────────────────────────────
@@ -66,10 +62,9 @@ async function buildPeriod(userId: string, r: Range, firstPaid: Map<string, numb
   const idx = new Map(days.map((d, i) => [d.date, i]))
 
   // ── Horas trabalhadas ──────────────────────────────────────────────────────
-  // Mesma regra da agenda e do painel (src/lib/worked-hours.ts): atendimentos +
-  // intervalinhos de até 15 min contam; pausa maior é descanso.
-  const blocks = workBlocks(worked, breaks, { start: r.start.getTime(), end: r.end.getTime() })
-  const shortBreaks = breaks.filter(isShortBreak).length
+  // Mesma regra da agenda e do painel (src/lib/worked-hours.ts): do início ao fim
+  // dos atendimentos; pausa de até 1h entre um e outro conta, mais de 1h é descanso.
+  const blocks = workBlocks(worked, { start: r.start.getTime(), end: r.end.getTime() })
   let workedMs = 0
   for (const b of blocks) {
     workedMs += b.end - b.start
@@ -157,7 +152,6 @@ async function buildPeriod(userId: string, r: Range, firstPaid: Map<string, numb
       bestDay: best ? { date: best.date, revenue: best.revenue } : null,
       hoursWorked,
       daysWorked: days.filter((d) => d.hours > 0).length,
-      shortBreaks,
       revenuePerHour: hoursWorked > 0 ? revenue / hoursWorked : 0,
       profitPerHour: hoursWorked > 0 ? profit / hoursWorked : 0,
     },

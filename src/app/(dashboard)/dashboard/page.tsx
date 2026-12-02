@@ -60,7 +60,7 @@ export default async function DashboardPage() {
   const monthStart = new Date(Date.UTC(my, mm - 1, 1,  3,  0,  0,   0))
   const monthEnd   = new Date(Date.UTC(my, mm,     1,  2, 59, 59, 999)) // 1º do próximo mês 02:59 UTC
 
-  const [totalClients, appointmentsThisMonth, allToday, revenue, revenueToday, clientsWithBirthday, autoSettings, breaksToday] = await Promise.all([
+  const [totalClients, appointmentsThisMonth, allToday, revenue, revenueToday, clientsWithBirthday, autoSettings] = await Promise.all([
     prisma.client.count({ where: { userId } }),
     prisma.appointment.count({ where: { userId, startTime: { gte: monthStart, lte: monthEnd } } }),
     // Todos os agendamentos de hoje (qualquer status), ordenados por horário
@@ -84,25 +84,24 @@ export default async function DashboardPage() {
       select: { id: true, name: true, birthDate: true, phone: true },
     }),
     prisma.automationSettings.findUnique({ where: { userId }, select: { birthdayMessage: true } }),
-    // Intervalos de hoje (os de até 15 min contam como hora trabalhada)
-    prisma.agendaBlock.findMany({
-      where: { userId, kind: "INTERVALO", startTime: { gte: todayStart, lte: todayEnd } },
-      select: { startTime: true, endTime: true },
-    }),
   ])
   const birthdayTemplate = autoSettings?.birthdayMessage ?? DEFAULT_BIRTHDAY_MESSAGE
 
   // Horas trabalhadas hoje (mesma regra da agenda: src/lib/worked-hours.ts)
-  const workToday = summarizeDay(allToday, breaksToday, now.getTime())
+  const workToday = summarizeDay(allToday, now.getTime())
   const hm = (ms: number) => new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: TZ })
+  const hrs = (ms: number) => formatHours(ms / 3600_000)
   const workLabel = !workToday ? null
-    : workToday.phase === "planned" ? `${formatHours(workToday.totalMs / 3600_000)} previstas`
-    : workToday.phase === "running" ? `${formatHours(workToday.soFarMs / 3600_000)} trabalhadas de ${formatHours(workToday.totalMs / 3600_000)}`
-    : `${formatHours(workToday.totalMs / 3600_000)} trabalhadas`
+    : workToday.phase === "planned" ? `${hrs(workToday.totalMs)} previstas`
+    : workToday.phase === "running" ? `${hrs(workToday.soFarMs)} trabalhadas até agora`
+    : `${hrs(workToday.totalMs)} trabalhadas`
   const workTitle = workToday
     ? `Das ${hm(workToday.first)} às ${hm(workToday.last)}` +
-      (workToday.pauseMs > 0 ? ` · ${formatHours(workToday.pauseMs / 3600_000)} de pausa (não conta)` : "") +
-      " · intervalinho de até 15 min entre atendimentos conta como trabalho"
+      (workToday.rests.length > 0
+        ? ", fora o descanso das " + workToday.rests.map((r) => `${hm(r.start)} às ${hm(r.end)} (${hrs(r.end - r.start)})`).join(" e das ")
+        : "") +
+      (workToday.phase === "running" ? `. O dia todo: ${hrs(workToday.totalMs)}` : "") +
+      ". Pausa de até 1h entre um atendimento e outro conta como trabalho."
     : undefined
 
   const totalToday    = allToday.filter((a) => a.status === "COMPLETED").length
@@ -172,9 +171,9 @@ export default async function DashboardPage() {
         <div className="lg:col-span-2 relative bg-white dark:bg-[#13131f] rounded-xl border border-gray-200 dark:border-[rgba(170,85,249,0.15)] p-6 overflow-hidden">
           <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-1/2 h-20 opacity-0 dark:opacity-100 pointer-events-none"
             style={{ background: "radial-gradient(ellipse at bottom, rgba(170,85,249,0.18) 0%, transparent 70%)" }} />
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 mb-4">
             <div className="flex items-center gap-2">
-              <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Agenda de hoje</h2>
+              <h2 className="text-lg font-semibold text-gray-900 dark:text-white whitespace-nowrap">Agenda de hoje</h2>
               {upcomingToday.length > 0 && (
                 <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 dark:bg-[rgba(170,85,249,0.15)] dark:text-[#aa55f9]">
                   {upcomingToday.length} {upcomingToday.length === 1 ? "falta" : "faltam"}
@@ -183,7 +182,7 @@ export default async function DashboardPage() {
             </div>
             <div className="flex items-center gap-3 shrink-0">
               {workLabel && (
-                <span title={workTitle} className="flex items-center gap-1 text-sm font-semibold text-gray-700 dark:text-gray-300">
+                <span title={workTitle} className="flex items-center gap-1 text-sm font-semibold text-gray-700 dark:text-gray-300 whitespace-nowrap">
                   <Clock size={14} className="text-purple-500 dark:text-[#aa55f9]" />
                   {workLabel}
                 </span>

@@ -1,81 +1,57 @@
 // Horas trabalhadas: uma regra só, usada na agenda, no painel e no comparativo.
 //
-// Regra dela:
-// - Soma o tempo dos atendimentos (cancelado e falta não contam).
-// - Os intervalinhos de até 15 min entre um atendimento e outro contam como
-//   trabalho (é o tempo de trocar de baralho, limpar a mesa...). Vale tanto pro
-//   vão que ficou sem nada quanto pro intervalo cadastrado de até 15 min.
-// - Pausa maior que 15 min é descanso e não conta.
-// - Intervalo só conta ENTRE atendimentos (antes do 1º ou depois do último, não).
+// Regra dela (01/12/2026):
+// - Conta do início ao fim dos atendimentos (cancelado e falta não contam).
+// - Pausa de até 1 hora entre um atendimento e o próximo conta como trabalho
+//   (trocar de baralho, limpar a mesa, intervalinho...).
+// - Pausa de mais de 1 hora é descanso e não conta. Ex.: parou às 14h e o
+//   próximo foi às 16h = 2h de descanso fora da conta.
+// - Antes do 1º e depois do último atendimento não conta.
 // - Atendimentos sobrepostos contam uma vez só.
+// - Intervalo cadastrado na agenda não muda a conta: vale o tempo de um
+//   atendimento até o próximo.
 //
-// Folga de 1 min: a agenda começa cada horário novo 1 min depois do anterior,
-// então um "intervalo de 15 min" na prática ocupa 16 min no relógio.
+// Folga de 2 min: a agenda começa cada horário novo 1 min depois do anterior,
+// então 1h de intervalo cadastrada deixa 62 min entre um atendimento e outro.
 
-export const SHORT_BREAK_MS = 15 * 60_000
-const STEP_SLACK_MS = 60_000
-const GAP_MS = SHORT_BREAK_MS + STEP_SLACK_MS
+export const REST_AFTER_MS = 60 * 60_000
+const SLACK_MS = 2 * 60_000
+const MAX_WORK_GAP_MS = REST_AFTER_MS + SLACK_MS
 const MAX_SPAN_MS = 12 * 3600_000 // atendimento com mais de 12h é registro errado
 const NOT_WORKED = new Set(["CANCELLED", "NO_SHOW"])
 
 type When = Date | string | number
 export type WorkSpan = { startTime: When; endTime: When; status?: string | null }
-export type BreakSpan = { startTime: When; endTime: When }
 export type WorkBlock = { start: number; end: number }
 
 const toMs = (w: When) => (w instanceof Date ? w.getTime() : typeof w === "number" ? w : new Date(w).getTime())
 
-/** Intervalo cadastrado curto o bastante pra contar como trabalho. */
-export function isShortBreak(b: BreakSpan) {
-  const len = toMs(b.endTime) - toMs(b.startTime)
-  return len > 0 && len <= GAP_MS
-}
-
 /**
- * Junta os atendimentos (e os intervalos curtos cadastrados) em blocos de
- * trabalho contínuo. Dois períodos separados por até 15 min viram um bloco só.
- * Cada bloco vai do início do 1º atendimento ao fim do último atendimento dele.
+ * Junta os atendimentos em blocos de trabalho contínuo: se do fim de um ao
+ * início do próximo passou até 1h, é o mesmo bloco (a pausa conta). Mais que
+ * isso, começa outro bloco (o meio é descanso).
  * `clamp` corta tudo dentro de uma janela (ex.: o período de um relatório).
  */
-export function workBlocks(
-  appointments: WorkSpan[],
-  breaks: BreakSpan[] = [],
-  clamp?: { start: number; end: number },
-): WorkBlock[] {
-  const spans: { s: number; e: number; apt: boolean }[] = []
-  const push = (s: number, e: number, apt: boolean) => {
-    if (!(e > s) || e - s > MAX_SPAN_MS) return // horário inválido ou registro errado
-    const a = clamp ? Math.max(s, clamp.start) : s
-    const b = clamp ? Math.min(e, clamp.end) : e
-    if (b > a) spans.push({ s: a, e: b, apt })
-  }
+export function workBlocks(appointments: WorkSpan[], clamp?: { start: number; end: number }): WorkBlock[] {
+  const spans: WorkBlock[] = []
   for (const ap of appointments) {
     if (ap.status && NOT_WORKED.has(ap.status)) continue
-    push(toMs(ap.startTime), toMs(ap.endTime), true)
+    const s = toMs(ap.startTime)
+    const e = toMs(ap.endTime)
+    if (!(e > s) || e - s > MAX_SPAN_MS) continue // horário inválido ou registro errado
+    const a = clamp ? Math.max(s, clamp.start) : s
+    const b = clamp ? Math.min(e, clamp.end) : e
+    if (b > a) spans.push({ start: a, end: b })
   }
-  for (const bk of breaks) {
-    if (isShortBreak(bk)) push(toMs(bk.startTime), toMs(bk.endTime), false)
-  }
-  spans.sort((x, y) => x.s - y.s)
+  spans.sort((x, y) => x.start - y.start)
 
-  const groups: { end: number; aptStart: number | null; aptEnd: number | null }[] = []
+  const blocks: WorkBlock[] = []
   for (const sp of spans) {
-    let g = groups[groups.length - 1]
-    if (!g || sp.s - g.end > GAP_MS) {
-      g = { end: sp.e, aptStart: null, aptEnd: null }
-      groups.push(g)
-    } else {
-      g.end = Math.max(g.end, sp.e)
-    }
-    if (sp.apt) {
-      g.aptStart = g.aptStart == null ? sp.s : Math.min(g.aptStart, sp.s)
-      g.aptEnd = g.aptEnd == null ? sp.e : Math.max(g.aptEnd, sp.e)
-    }
+    const cur = blocks[blocks.length - 1]
+    if (cur && sp.start - cur.end <= MAX_WORK_GAP_MS) cur.end = Math.max(cur.end, sp.end)
+    else blocks.push({ ...sp })
   }
-  // Bloco só de intervalo não conta; intervalo antes do 1º ou depois do último atendimento é cortado.
-  return groups
-    .filter((g) => g.aptStart != null && g.aptEnd != null)
-    .map((g) => ({ start: g.aptStart as number, end: g.aptEnd as number }))
+  return blocks
 }
 
 /** Soma dos blocos, em ms. Com `until`, conta só o que já aconteceu até esse instante. */
@@ -96,30 +72,24 @@ export type DayWork = {
   /** Início do primeiro atendimento e fim do último (ms). */
   first: number
   last: number
-  /** Pausas maiores que 15 min entre o primeiro e o último atendimento. */
-  pauseMs: number
+  /** Descansos (pausas de mais de 1h) entre o primeiro e o último atendimento. */
+  rests: WorkBlock[]
   /** "done" = dia já terminou; "running" = em andamento; "planned" = ainda não começou. */
   phase: "done" | "running" | "planned"
 }
 
 /** Resumo das horas de um dia. Devolve null se não houver atendimento que conte. */
-export function summarizeDay(
-  appointments: WorkSpan[],
-  breaks: BreakSpan[] = [],
-  now: number = Date.now(),
-): DayWork | null {
-  const blocks = workBlocks(appointments, breaks)
+export function summarizeDay(appointments: WorkSpan[], now: number = Date.now()): DayWork | null {
+  const blocks = workBlocks(appointments)
   if (blocks.length === 0) return null
-  const totalMs = workedMs(blocks)
   const first = blocks[0].start
   const last = blocks[blocks.length - 1].end
-  const phase = now >= last ? "done" : now < first ? "planned" : "running"
   return {
-    totalMs,
+    totalMs: workedMs(blocks),
     soFarMs: workedMs(blocks, now),
     first,
     last,
-    pauseMs: Math.max(0, last - first - totalMs),
-    phase,
+    rests: blocks.slice(1).map((b, i) => ({ start: blocks[i].end, end: b.start })),
+    phase: now >= last ? "done" : now < first ? "planned" : "running",
   }
 }
