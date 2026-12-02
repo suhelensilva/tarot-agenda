@@ -8,6 +8,8 @@ import { summarizeDay } from "@/lib/worked-hours"
 import { formatHours } from "@/lib/comparativo"
 import { usePlanFetch } from "@/components/upgrade-provider"
 import { ClientSearchSelect } from "@/components/client-search-select"
+import { AppointmentDuration } from "@/components/appointment-duration"
+import { durationLabel, endHourFor, formDuration, MAX_DURATION_MIN } from "@/lib/appointment-duration"
 
 type Client = { id: string; name: string; phone: string; tag: string | null }
 type Service = { id: string; name: string; price: number; duration: number }
@@ -1072,6 +1074,20 @@ export default function AgendaPage() {
                 {new Date(selected.endTime).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
               </span>
             </div>
+            {/* Duração real (o fim conta nas horas trabalhadas) */}
+            {selected.status !== "CANCELLED" && selected.status !== "NO_SHOW" && (
+              <AppointmentDuration
+                key={selected.id}
+                id={selected.id}
+                startTime={selected.startTime}
+                endTime={selected.endTime}
+                onSaved={(endTime) => {
+                  const id = selected.id
+                  setSelected((prev) => (prev && prev.id === id ? { ...prev, endTime } : prev))
+                  setAppointments((prev) => prev.map((a) => (a.id === id ? { ...a, endTime } : a)))
+                }}
+              />
+            )}
             {selected.service && (
               <div className="flex items-center gap-3 text-sm">
                 <Package size={15} className="text-gray-400 shrink-0" />
@@ -1513,10 +1529,10 @@ export default function AgendaPage() {
                     onChange={(e) => {
                       const startHour = e.target.value
                       setForm((f) => {
+                        // O fim anda junto mantendo a duração que está no formulário (pode ter sido ajustada à mão)
                         const service = services.find((s) => s.id === f.serviceId)
-                        const endHour = service && service.duration > 0
-                          ? calcEndHour(startHour, service.duration)
-                          : f.endHour
+                        const dur = formDuration(f.startHour, f.endHour) || (service && service.duration > 0 ? service.duration : 0)
+                        const endHour = dur > 0 && startHour ? endHourFor(startHour, dur) : f.endHour
                         return { ...f, startHour, endHour }
                       })
                     }}
@@ -1533,6 +1549,42 @@ export default function AgendaPage() {
                     className="w-full border border-gray-200 dark:border-[rgba(170,85,249,0.2)] dark:bg-[rgba(255,255,255,0.05)] rounded-lg px-3 py-2.5 text-sm text-gray-900 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-400 dark:focus:ring-[rgba(170,85,249,0.4)]"
                   />
                 </div>
+              </div>
+
+              {/* Duração: muda o Fim mantendo o Início */}
+              <div className="flex flex-wrap items-center gap-2 -mt-1">
+                <label className="flex items-center gap-1.5 text-sm text-gray-700 dark:text-gray-300">
+                  Duração
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={MAX_DURATION_MIN}
+                    value={formDuration(form.startHour, form.endHour) || ""}
+                    onChange={(e) => {
+                      const v = parseInt(e.target.value, 10)
+                      if (v > 0) setForm((f) => ({ ...f, endHour: endHourFor(f.startHour, v) }))
+                    }}
+                    aria-label="Duração em minutos"
+                    className="w-20 border border-gray-200 dark:border-[rgba(170,85,249,0.2)] dark:bg-[rgba(255,255,255,0.05)] rounded-lg px-2 py-1.5 text-sm text-right text-gray-900 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-400 dark:focus:ring-[rgba(170,85,249,0.4)]"
+                  />
+                  <span className="text-xs text-gray-500 dark:text-gray-400">min</span>
+                </label>
+                {formDuration(form.startHour, form.endHour) >= 60 && (
+                  <span className="text-xs text-gray-400">({durationLabel(formDuration(form.startHour, form.endHour))})</span>
+                )}
+                <span className="flex flex-wrap gap-1.5 ml-auto">
+                  {[5, 10, 15, 30].map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => setForm((f) => ({ ...f, endHour: endHourFor(f.startHour, formDuration(f.startHour, f.endHour) + s) }))}
+                      className="text-xs px-2 py-0.5 rounded-full border border-purple-200 dark:border-[rgba(170,85,249,0.3)] text-purple-700 dark:text-[#c084fc] hover:bg-purple-50 dark:hover:bg-[rgba(170,85,249,0.12)] transition-colors"
+                    >
+                      +{s} min
+                    </button>
+                  ))}
+                </span>
               </div>
 
               <div>
