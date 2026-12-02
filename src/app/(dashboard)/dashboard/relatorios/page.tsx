@@ -7,7 +7,7 @@ import {
 } from "recharts"
 import {
   TrendingUp, TrendingDown, DollarSign, ArrowUpRight, ArrowDownRight,
-  Plus, Trash2, Pencil, X, Check, Calendar, ArrowLeftRight,
+  Plus, Trash2, Pencil, X, Check, Calendar, ArrowLeftRight, Calculator,
 } from "lucide-react"
 import Link from "next/link"
 import { formatCurrency, formatDate } from "@/lib/utils"
@@ -155,6 +155,10 @@ export default function RelatoriosPage() {
             <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">Acompanhe receitas, despesas e lucro</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <Link href="/dashboard/relatorios/planejamento"
+              className="flex items-center gap-2 border border-purple-200 dark:border-[rgba(170,85,249,0.3)] text-purple-600 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-[rgba(170,85,249,0.1)] px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors">
+              <Calculator size={15} /> Planejar vendas
+            </Link>
             <Link href="/dashboard/relatorios/comparar"
               className="flex items-center gap-2 border border-purple-200 dark:border-[rgba(170,85,249,0.3)] text-purple-600 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-[rgba(170,85,249,0.1)] px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors">
               <ArrowLeftRight size={15} /> Comparar períodos
