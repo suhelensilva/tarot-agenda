@@ -1,14 +1,37 @@
 import { NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
-import { realNumbers } from "@/lib/planejamento"
+import { realNumbers, withMeta, monthRange, type RealNumbers } from "@/lib/planejamento"
+import { monthlyInsights, MetaError } from "@/lib/meta-ads"
+import { unseal } from "@/lib/secret-box"
 import { byServiceName } from "@/lib/service-order"
 
 // Números reais para o Planejamento de vendas ("Usar meus números"):
 // média dos últimos 3 meses fechados. Mesmas regras do financeiro: só "Pago" com valor,
 // no mês em que foi marcado como pago (paidAt) e no relógio de Brasília.
+// Com a Meta ligada (Integrações), junta investimento e conversas dos anúncios nos mesmos meses.
 
 const DAY = 24 * 3600_000
+
+async function addMeta(userId: string, data: RealNumbers): Promise<RealNumbers> {
+  const range = monthRange(data.months)
+  if (!range) return data
+  let conn
+  try {
+    conn = await prisma.metaAdsConnection.findUnique({ where: { userId } })
+  } catch {
+    return data // tabela ainda não criada: segue sem a Meta
+  }
+  if (!conn || conn.adAccountIds.length === 0) return data
+  try {
+    const { months, failed } = await monthlyInsights(unseal(conn.accessToken), conn.adAccountIds, range.since, range.until)
+    if (failed.length === conn.adAccountIds.length) return { ...data, meta: { ok: false, error: failed[0].error } }
+    return withMeta(data, months, conn.adAccountIds.length - failed.length)
+  } catch (e) {
+    const error = e instanceof MetaError ? e.message : "Não foi possível ler os anúncios da Meta. Confira o token em Integrações."
+    return { ...data, meta: { ok: false, error } }
+  }
+}
 
 export async function GET() {
   const session = await auth()
@@ -43,5 +66,5 @@ export async function GET() {
     now: new Date(),
   })
 
-  return NextResponse.json(data)
+  return NextResponse.json(await addMeta(userId, data))
 }

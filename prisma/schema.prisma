@@ -65,6 +65,7 @@ model User {
   purchases        Purchase[]
   crmLists         CrmList[]
   metaPixels       MetaPixel[]
+  metaAdsConnection MetaAdsConnection?
   automationSettings AutomationSettings?
   birthdayLogs     BirthdayLog[]
   agendaBlocks     AgendaBlock[]
@@ -504,6 +505,21 @@ model MetaPixel {
 
   @@index([userId])
   @@map("meta_pixels")
+}
+
+/// Leitura dos anúncios da Meta para o Planejamento de vendas (token de usuário do sistema com ads_read).
+/// Tabela criada pelo SQL em prisma/sql/2026-12-02-meta-ads.sql.
+model MetaAdsConnection {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  accessToken  String   // criptografado (lib/secret-box)
+  adAccountIds String[] @default([])
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("meta_ads_connections")
 }
 
 /// Vínculo entre uma cliente e uma lista/etiqueta (uma cliente pode estar em várias).

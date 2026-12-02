@@ -121,7 +121,11 @@ export function PlanejamentoVendas({ storageKey, loadReal }: Props) {
       if (saved) setPlan(saved)
       else if (r) {
         setPlan(applyRealNumbers(EMPTY_PLAN, r))
-        if (r.hasData) setNotice(`Já preenchi com a média de ${monthsText(r.months)}. Falta o custo por conversa e quantas fecham: esses estão no Gerenciador de Anúncios.`)
+        if (r.hasData) {
+          setNotice(r.meta?.ok
+            ? `Já preenchi com a média de ${monthsText(r.months)}: agenda e anúncios da Meta.`
+            : `Já preenchi com a média de ${monthsText(r.months)}. Falta o custo por conversa e quantas fecham: esses estão no Gerenciador de Anúncios (ou ligue a Meta em Integrações).`)
+        }
       }
       setReady(true)
     })()
@@ -145,7 +149,9 @@ export function PlanejamentoVendas({ storageKey, loadReal }: Props) {
   function applyReal() {
     if (!real) return
     setPlan((p) => applyRealNumbers(p, real))
-    setNotice(`Pronto: números de ${monthsText(real.months)} no plano. Custo por conversa e quantas fecham ficaram como estavam.`)
+    setNotice(real.meta?.ok
+      ? `Pronto: números de ${monthsText(real.months)} da agenda e da Meta no plano.`
+      : `Pronto: números de ${monthsText(real.months)} no plano. Custo por conversa e quantas fecham ficaram como estavam.`)
   }
 
   function restart() {
@@ -250,7 +256,7 @@ export function PlanejamentoVendas({ storageKey, loadReal }: Props) {
                 </Field>
                 {trafficMissing ? (
                   <p className="rounded-2xl bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 text-xs leading-relaxed px-3 py-2.5">
-                    Coloque o custo por conversa e quantas fecham para ver as clientes que o anúncio traz. Sem isso, o anúncio entra só como gasto.
+                    Coloque o custo por conversa e quantas fecham para ver as clientes que o anúncio traz (ou ligue a Meta em Integrações e use &quot;Usar meus números&quot;). Sem isso, o anúncio entra só como gasto.
                   </p>
                 ) : result.months[0] && plan.adSpend > 0 ? (
                   <p className="rounded-2xl bg-violet-50/80 dark:bg-white/5 text-violet-700 dark:text-violet-200 text-xs leading-relaxed px-3 py-2.5">
@@ -484,9 +490,19 @@ function Weight({ value, share, onChange, ariaLabel }: { value: number; share: n
 // ── Números reais ─────────────────────────────────────────────────────────────
 
 function RealCard({ real, onApply }: { real: RealNumbers; onApply: () => void }) {
+  const meta = real.meta?.ok ? real.meta : null
+  const metaRows: [string, string][] = meta ? [
+    ["Investimento", `${brl(meta.adSpendPerMonth, false)}/mês`],
+    ["Conversas", `${int(meta.conversationsPerMonth)}/mês`],
+    ["Custo por conversa", meta.costPerConversation != null ? brl(meta.costPerConversation) : "sem conversas"],
+    ["Clientes novas ÷ conversas", meta.closeRate != null ? pct(meta.closeRate) : "sem conversas"],
+    ...(meta.purchasesPerMonth > 0 ? [["Compras que a Meta viu", `${dec(meta.purchasesPerMonth)}/mês`] as [string, string]] : []),
+  ] : []
   const rows: [string, string][] = [
     ["Faturamento", `${brl(real.revenuePerMonth, false)}/mês`],
-    ["Anúncio (despesas de tráfego)", real.adSpendPerMonth > 0 ? `${brl(real.adSpendPerMonth, false)}/mês` : "nenhuma lançada"],
+    meta
+      ? ["Anúncio (Meta)", `${brl(meta.adSpendPerMonth, false)}/mês`]
+      : ["Anúncio (despesas de tráfego)", real.adSpendPerMonth > 0 ? `${brl(real.adSpendPerMonth, false)}/mês` : "nenhuma lançada"],
     ["Clientes novas", `${dec(real.newPerMonth)}/mês`],
     ["Custo por cliente nova", real.realCac != null ? brl(real.realCac) : "sem anúncio lançado"],
     ["Clientes no último mês", int(real.activeNow)],
@@ -517,6 +533,33 @@ function RealCard({ real, onApply }: { real: RealNumbers; onApply: () => void })
           </div>
         ))}
       </dl>
+
+      {meta && (
+        <div className="mt-4 pt-3 border-t border-purple-100/70 dark:border-[rgba(170,85,249,0.1)]">
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-blue-600 dark:text-blue-300 mb-2.5">
+            <Megaphone size={13} /> Anúncios da Meta · {meta.accounts} {meta.accounts === 1 ? "conta" : "contas"}
+            <Hint text="Investimento e conversas por mensagem iniciadas, somando as contas ligadas em Integrações. Clientes novas ÷ conversas usa todas as clientes novas da agenda." />
+          </p>
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5">
+            {metaRows.map(([k, v]) => (
+              <div key={k} className="min-w-0">
+                <dt className="text-[11px] text-gray-400 truncate">{k}</dt>
+                <dd className="text-sm font-semibold text-gray-800 dark:text-gray-100 tabular-nums">{v}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
+      {real.meta && !real.meta.ok && (
+        <p className="mt-3 rounded-xl bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 text-xs leading-relaxed px-3 py-2">
+          Meta: {real.meta.error} <Link href="/dashboard/integracoes" className="underline font-medium">Abrir Integrações</Link>
+        </p>
+      )}
+      {!real.meta && (
+        <Link href="/dashboard/integracoes" className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-blue-600 dark:text-blue-300 hover:underline">
+          <Megaphone size={12} /> Ligar os anúncios da Meta para puxar conversas e custo por conversa
+        </Link>
+      )}
       <button onClick={onApply}
         className="mt-4 w-full flex items-center justify-center gap-1.5 rounded-2xl bg-violet-50 dark:bg-white/5 text-violet-700 dark:text-violet-200 text-xs font-semibold py-2 hover:bg-violet-100 dark:hover:bg-white/10 transition-colors">
         <Sparkles size={13} /> Usar no plano

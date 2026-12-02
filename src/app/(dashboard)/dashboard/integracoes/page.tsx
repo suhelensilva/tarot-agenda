@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { Plus, Trash2, Eye, EyeOff, Zap, Puzzle, Copy, RefreshCw, ChevronDown, ChevronUp, Pencil, Bell, FlaskConical, Save } from "lucide-react"
+import { MetaAdsCard } from "@/components/meta-ads-card"
 
 type MetaPixel = { id: string; name: string; pixelId: string; testEventCode: string | null }
 type CrmList = { id: string; name: string; color: string; metaPixelId: string | null }
@@ -290,6 +291,9 @@ export default function IntegracoesPage() {
           </div>
         )}
       </div>
+
+      {/* Anúncios da Meta (Planejamento de vendas) */}
+      <MetaAdsCard />
 
       {/* Extensão CRM */}
       <div className="bg-white dark:bg-[#13131f] border border-gray-200 dark:border-[rgba(170,85,249,0.15)] rounded-xl p-6 space-y-4">

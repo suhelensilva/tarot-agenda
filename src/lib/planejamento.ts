@@ -328,7 +328,21 @@ export type RealNumbers = {
   ticketFirst: number
   ticketRepeat: number
   services: MixService[]
+  /** Anúncios da Meta nos mesmos meses (quando a conta está ligada em Integrações). */
+  meta?: MetaNumbers | null
 }
+
+export type MetaNumbers =
+  | {
+      ok: true
+      accounts: number                   // contas de anúncio somadas
+      adSpendPerMonth: number
+      conversationsPerMonth: number
+      costPerConversation: number | null
+      purchasesPerMonth: number          // compras que a Meta viu na conversa
+      closeRate: number | null           // % = clientes novas da agenda ÷ conversas da Meta
+    }
+  | { ok: false; error: string }
 
 export const OTHER_SERVICE_ID = "outros"
 
@@ -471,12 +485,65 @@ export function realNumbers(input: {
   }
 }
 
-/** Plano com os números reais por cima (custo por conversa e % que fecham ficam como estão: vêm do Gerenciador de Anúncios). */
+/** Primeiro e último dia (YYYY-MM-DD) de uma lista de meses YYYY-MM. */
+export function monthRange(months: string[]) {
+  if (months.length === 0) return null
+  const sorted = [...months].sort()
+  const [y, m] = sorted[sorted.length - 1].split("-").map(Number)
+  const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate()
+  return { since: `${sorted[0]}-01`, until: `${sorted[sorted.length - 1]}-${String(lastDay).padStart(2, "0")}` }
+}
+
+/**
+ * Junta os anúncios da Meta (média dos mesmos meses da agenda) aos números reais.
+ * % que fecham = clientes novas da agenda ÷ conversas da Meta. O custo por cliente nova passa a usar o gasto da Meta.
+ */
+export function withMeta(
+  real: RealNumbers,
+  months: { key: string; spend: number; conversations: number; purchases: number }[],
+  accounts: number,
+): RealNumbers {
+  const count = real.months.length
+  const inWindow = months.filter((m) => real.months.includes(m.key))
+  const per = (k: "spend" | "conversations" | "purchases") => (count > 0 ? inWindow.reduce((s, m) => s + m[k], 0) / count : 0)
+  const spend = per("spend")
+  const conversations = per("conversations")
+  return {
+    ...real,
+    realCac: spend > 0 && real.newPerMonth > 0 ? spend / real.newPerMonth : real.realCac,
+    meta: {
+      ok: true,
+      accounts,
+      adSpendPerMonth: spend,
+      conversationsPerMonth: conversations,
+      costPerConversation: conversations > 0 ? spend / conversations : null,
+      purchasesPerMonth: per("purchases"),
+      closeRate: conversations > 0 ? Math.min(100, (real.newPerMonth / conversations) * 100) : null,
+    },
+  }
+}
+
+/**
+ * Plano com os números reais por cima.
+ * Sem a Meta ligada, custo por conversa e % que fecham ficam como estão (vêm do Gerenciador de Anúncios).
+ * Com a Meta: investimento e custo por conversa vêm dela, e % que fecham = (novas da agenda − novas sem anúncio do plano) ÷ conversas.
+ */
 export function applyRealNumbers(p: PlanInput, r: RealNumbers): PlanInput {
   const anySales = r.services.some((s) => s.first + s.repeat > 0)
+  const meta = r.meta?.ok ? r.meta : null
+  const traffic: Partial<PlanInput> = {}
+  if (meta) {
+    if (meta.adSpendPerMonth > 0) traffic.adSpend = round2(meta.adSpendPerMonth)
+    if (meta.costPerConversation != null) traffic.costPerConversation = round2(meta.costPerConversation)
+    if (meta.conversationsPerMonth > 0) {
+      const fromAds = Math.max(0, r.newPerMonth - pos(p.organicNew))
+      traffic.closeRate = round1(Math.min(100, (fromAds / meta.conversationsPerMonth) * 100))
+    }
+  }
   return {
     ...p,
     adSpend: r.adSpendPerMonth > 0 ? round2(r.adSpendPerMonth) : p.adSpend,
+    ...traffic,
     adSpendByMonth: {},
     services: r.services.map((s) => ({
       ...s,
