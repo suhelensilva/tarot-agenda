@@ -3,6 +3,10 @@
     {
       "path": "/api/automations/birthday",
       "schedule": "0 16 * * *"
+    },
+    {
+      "path": "/api/automations/meta-ads-sync",
+      "schedule": "0 3 * * *"
     }
   ]
 }

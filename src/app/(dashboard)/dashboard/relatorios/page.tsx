@@ -168,7 +168,11 @@ export default function RelatoriosPage() {
               onClick={async () => {
                 setSyncingMeta(true)
                 try {
-                  const r = await fetch("/api/despesas/sync-meta", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}) })
+                  // Puxa desde o dia 1 do mês atual até hoje
+                  const hoje = new Date()
+                  const y = hoje.getFullYear(), m = String(hoje.getMonth()+1).padStart(2,"0"), d = String(hoje.getDate()).padStart(2,"0")
+                  const since = `${y}-${m}-01`, until = `${y}-${m}-${d}`
+                  const r = await fetch("/api/despesas/sync-meta", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ since, until }) })
                   const json = await r.json()
                   if (!r.ok) { alert(json.error ?? "Erro ao sincronizar."); return }
                   const msg = json.created || json.updated
