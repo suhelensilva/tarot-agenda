@@ -90,6 +90,7 @@ export default function RelatoriosPage() {
 
   const [allExpenses, setAllExpenses] = useState<Expense[]>([])
   const [loadingAllExp, setLoadingAllExp] = useState(true)
+  const [syncingMeta, setSyncingMeta] = useState(false)
 
   const loadAllExpenses = useCallback(async () => {
     setLoadingAllExp(true)
@@ -163,6 +164,27 @@ export default function RelatoriosPage() {
               className="flex items-center gap-2 border border-purple-200 dark:border-[rgba(170,85,249,0.3)] text-purple-600 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-[rgba(170,85,249,0.1)] px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors">
               <ArrowLeftRight size={15} /> Comparar períodos
             </Link>
+            <button
+              onClick={async () => {
+                setSyncingMeta(true)
+                try {
+                  const r = await fetch("/api/despesas/sync-meta", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}) })
+                  const json = await r.json()
+                  if (!r.ok) { alert(json.error ?? "Erro ao sincronizar."); return }
+                  const msg = json.created || json.updated
+                    ? `Sincronizado! ${json.created} dia(s) criado(s), ${json.updated} atualizado(s).`
+                    : "Nenhum gasto encontrado para o mês atual na Meta."
+                  alert(msg)
+                  loadAllExpenses(); load()
+                } catch { alert("Erro ao conectar.") }
+                finally { setSyncingMeta(false) }
+              }}
+              disabled={syncingMeta}
+              title="Importar gasto do mês atual direto da Meta Ads"
+              className="flex items-center gap-2 border border-blue-200 dark:border-blue-700 text-blue-600 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-900/30 px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors disabled:opacity-50"
+            >
+              {syncingMeta ? "Sincronizando..." : "⬇ Meta Ads"}
+            </button>
             <button onClick={openNewExp}
               className="flex items-center gap-2 bg-purple-600 hover:bg-purple-500 text-white px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors shadow-sm">
               <Plus size={15} /> Registrar despesa

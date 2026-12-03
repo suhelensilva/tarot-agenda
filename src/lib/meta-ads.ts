@@ -82,6 +82,46 @@ export function sumByMonth(rows: InsightRow[]): MetaMonth[] {
   return [...map.values()].sort((a, b) => a.key.localeCompare(b.key))
 }
 
+/** Soma por dia (YYYY-MM-DD) as linhas de várias contas. */
+export function sumByDay(rows: InsightRow[]): MetaMonth[] {
+  const map = new Map<string, MetaMonth>()
+  for (const r of rows) {
+    const key = (r.date_start ?? "").slice(0, 10)
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) continue
+    const m = map.get(key) ?? { key, spend: 0, conversations: 0, purchases: 0 }
+    m.spend += Number(r.spend) || 0
+    for (const a of r.actions ?? []) {
+      const v = Number(a.value) || 0
+      if (a.action_type === CONVERSATION_ACTION) m.conversations += v
+      else if (a.action_type === PURCHASE_ACTION) m.purchases += v
+    }
+    map.set(key, m)
+  }
+  return [...map.values()].sort((a, b) => a.key.localeCompare(b.key))
+}
+
+/** Investimento por dia, somando as contas escolhidas. */
+export async function dailyInsights(token: string, accountIds: string[], since: string, until: string) {
+  const results = await Promise.allSettled(
+    accountIds.map((id) =>
+      graph<{ data?: InsightRow[] }>(`act_${id}/insights`, token, {
+        fields: "spend,actions,date_start",
+        level: "account",
+        time_increment: "1",
+        time_range: JSON.stringify({ since, until }),
+        limit: "90",
+      }),
+    ),
+  )
+  const rows: InsightRow[] = []
+  const failed: { id: string; error: string }[] = []
+  results.forEach((r, i) => {
+    if (r.status === "fulfilled") rows.push(...(r.value.data ?? []))
+    else failed.push({ id: accountIds[i], error: r.reason instanceof Error ? r.reason.message : "Erro ao ler a conta." })
+  })
+  return { days: sumByDay(rows), failed }
+}
+
 /** Investimento, conversas e compras por mês, somando as contas escolhidas. */
 export async function monthlyInsights(token: string, accountIds: string[], since: string, until: string) {
   const results = await Promise.allSettled(
