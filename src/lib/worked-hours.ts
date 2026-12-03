@@ -1,18 +1,17 @@
-// Horas trabalhadas: uma regra só, usada na agenda, no painel e no comparativo.
+// Horas de trabalho: uma regra só, usada na agenda, no painel e no comparativo.
 //
-// Regra dela (01/12/2026):
-// - Conta do início ao fim dos atendimentos (cancelado e falta não contam).
-// - Pausa de até 1 hora entre um atendimento e o próximo conta como trabalho
-//   (trocar de baralho, limpar a mesa, intervalinho...).
-// - Pausa de mais de 1 hora é descanso e não conta. Ex.: parou às 14h e o
-//   próximo foi às 16h = 2h de descanso fora da conta.
-// - Antes do 1º e depois do último atendimento não conta.
-// - Atendimentos sobrepostos contam uma vez só.
-// - Intervalo cadastrado na agenda não muda a conta: vale o tempo de um
-//   atendimento até o próximo.
+// Regra dela (03/12/2026):
+// - O número em destaque é a JORNADA do dia: do início do 1º atendimento ao fim
+//   do último, com todas as pausas dentro. Ex.: começou 10h, terminou 20h = 10h
+//   de trabalho, mesmo tendo parado no meio.
+// - Embaixo, só pra informação, aparece o descanso: pausa de mais de 1h entre um
+//   atendimento e o próximo (ex.: parou 14h, voltou 16h), com o horário, e
+//   quanto dá a jornada sem ele. Pausa de até 1h não é descanso.
+// - Cancelado e falta não contam. Atendimentos sobrepostos contam uma vez só.
+// - Intervalo cadastrado na agenda não muda a conta: vale o horário dos atendimentos.
 //
-// Folga de 2 min: a agenda começa cada horário novo 1 min depois do anterior,
-// então 1h de intervalo cadastrada deixa 62 min entre um atendimento e outro.
+// Folga de 2 min no descanso: a agenda começa cada horário novo 1 min depois do
+// anterior, então 1h de intervalo cadastrada deixa 62 min entre um atendimento e outro.
 
 export const REST_AFTER_MS = 60 * 60_000
 const SLACK_MS = 2 * 60_000
@@ -28,8 +27,8 @@ const toMs = (w: When) => (w instanceof Date ? w.getTime() : typeof w === "numbe
 
 /**
  * Junta os atendimentos em blocos de trabalho contínuo: se do fim de um ao
- * início do próximo passou até 1h, é o mesmo bloco (a pausa conta). Mais que
- * isso, começa outro bloco (o meio é descanso).
+ * início do próximo passou até 1h, é o mesmo bloco. Mais que isso, começa
+ * outro bloco (o meio é descanso).
  * `clamp` corta tudo dentro de uma janela (ex.: o período de um relatório).
  */
 export function workBlocks(appointments: WorkSpan[], clamp?: { start: number; end: number }): WorkBlock[] {
@@ -64,11 +63,35 @@ export function workedMs(blocks: WorkBlock[], until?: number) {
   return sum
 }
 
+/**
+ * Jornada de cada dia (do 1º ao último atendimento, com as pausas dentro).
+ * `dayKey` diz de que dia é um instante (ex.: data no relógio de Brasília).
+ */
+export function workdays(
+  appointments: WorkSpan[],
+  dayKey: (ms: number) => string,
+  clamp?: { start: number; end: number },
+): Map<string, WorkBlock> {
+  const days = new Map<string, WorkBlock>()
+  for (const b of workBlocks(appointments, clamp)) {
+    const k = dayKey(b.start)
+    const d = days.get(k)
+    if (!d) days.set(k, { ...b })
+    else {
+      d.start = Math.min(d.start, b.start)
+      d.end = Math.max(d.end, b.end)
+    }
+  }
+  return days
+}
+
 export type DayWork = {
-  /** Tempo trabalhado no dia inteiro (inclui o que ainda vai acontecer). */
-  totalMs: number
-  /** Tempo trabalhado até `now`. */
-  soFarMs: number
+  /** Jornada: do início do 1º atendimento ao fim do último, com as pausas. É o número em destaque. */
+  dayMs: number
+  /** Jornada até `now`. */
+  daySoFarMs: number
+  /** Jornada sem os descansos (pausas de mais de 1h). */
+  netMs: number
   /** Início do primeiro atendimento e fim do último (ms). */
   first: number
   last: number
@@ -85,8 +108,9 @@ export function summarizeDay(appointments: WorkSpan[], now: number = Date.now())
   const first = blocks[0].start
   const last = blocks[blocks.length - 1].end
   return {
-    totalMs: workedMs(blocks),
-    soFarMs: workedMs(blocks, now),
+    dayMs: last - first,
+    daySoFarMs: Math.min(Math.max(now, first), last) - first,
+    netMs: workedMs(blocks),
     first,
     last,
     rests: blocks.slice(1).map((b, i) => ({ start: blocks[i].end, end: b.start })),

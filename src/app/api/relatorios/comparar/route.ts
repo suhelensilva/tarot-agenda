@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
-import { workBlocks } from "@/lib/worked-hours"
+import { workdays } from "@/lib/worked-hours"
 
 // Comparativo entre dois períodos personalizados (A e B), dia a dia.
 // Mesmas regras do financeiro: receita = agendamento com paymentStatus "Pago",
@@ -62,14 +62,14 @@ async function buildPeriod(userId: string, r: Range, firstPaid: Map<string, numb
   const idx = new Map(days.map((d, i) => [d.date, i]))
 
   // ── Horas trabalhadas ──────────────────────────────────────────────────────
-  // Mesma regra da agenda e do painel (src/lib/worked-hours.ts): do início ao fim
-  // dos atendimentos; pausa de até 1h entre um e outro conta, mais de 1h é descanso.
-  const blocks = workBlocks(worked, { start: r.start.getTime(), end: r.end.getTime() })
+  // Mesma regra da agenda e do painel (src/lib/worked-hours.ts): a jornada de cada
+  // dia, do início do 1º atendimento ao fim do último, contando as pausas.
+  const jornadas = workdays(worked, (ms) => dayKeyBR(new Date(ms)), { start: r.start.getTime(), end: r.end.getTime() })
   let workedMs = 0
-  for (const b of blocks) {
-    workedMs += b.end - b.start
-    const i = idx.get(dayKeyBR(new Date(b.start)))
-    if (i !== undefined) days[i].hours += (b.end - b.start) / 3600_000
+  for (const [key, j] of jornadas) {
+    workedMs += j.end - j.start
+    const i = idx.get(key)
+    if (i !== undefined) days[i].hours += (j.end - j.start) / 3600_000
   }
   const hoursWorked = workedMs / 3600_000
 

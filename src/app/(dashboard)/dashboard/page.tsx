@@ -87,21 +87,21 @@ export default async function DashboardPage() {
   ])
   const birthdayTemplate = autoSettings?.birthdayMessage ?? DEFAULT_BIRTHDAY_MESSAGE
 
-  // Horas trabalhadas hoje (mesma regra da agenda: src/lib/worked-hours.ts)
+  // Jornada de hoje: do 1º ao último atendimento, contando as pausas (mesma regra da agenda: src/lib/worked-hours.ts)
   const workToday = summarizeDay(allToday, now.getTime())
   const hm = (ms: number) => new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: TZ })
   const hrs = (ms: number) => formatHours(ms / 3600_000)
   const workLabel = !workToday ? null
-    : workToday.phase === "planned" ? `${hrs(workToday.totalMs)} previstas`
-    : workToday.phase === "running" ? `${hrs(workToday.soFarMs)} trabalhadas até agora`
-    : `${hrs(workToday.totalMs)} trabalhadas`
+    : workToday.phase === "planned" ? `${hrs(workToday.dayMs)} de jornada prevista`
+    : workToday.phase === "running" ? `${hrs(workToday.daySoFarMs)} de trabalho até agora`
+    : `${hrs(workToday.dayMs)} de trabalho`
   const workTitle = workToday
-    ? `Das ${hm(workToday.first)} às ${hm(workToday.last)}` +
+    ? `Jornada das ${hm(workToday.first)} às ${hm(workToday.last)}, contando as pausas` +
+      (workToday.phase === "running" ? `. O dia todo: ${hrs(workToday.dayMs)}` : "") +
       (workToday.rests.length > 0
-        ? ", fora o descanso das " + workToday.rests.map((r) => `${hm(r.start)} às ${hm(r.end)} (${hrs(r.end - r.start)})`).join(" e das ")
+        ? ". Sem o descanso das " + workToday.rests.map((r) => `${hm(r.start)} às ${hm(r.end)} (${hrs(r.end - r.start)})`).join(" e das ") + `: ${hrs(workToday.netMs)}`
         : "") +
-      (workToday.phase === "running" ? `. O dia todo: ${hrs(workToday.totalMs)}` : "") +
-      ". Pausa de até 1h entre um atendimento e outro conta como trabalho."
+      "."
     : undefined
 
   const totalToday    = allToday.filter((a) => a.status === "COMPLETED").length
@@ -182,8 +182,8 @@ export default async function DashboardPage() {
             </div>
             <div className="flex items-center gap-3 shrink-0">
               {workLabel && (
-                <span title={workTitle} className="flex items-center gap-1 text-sm font-semibold text-gray-700 dark:text-gray-300 whitespace-nowrap">
-                  <Clock size={14} className="text-purple-500 dark:text-[#aa55f9]" />
+                <span title={workTitle} className="flex items-center gap-1 text-sm font-semibold text-purple-600 dark:text-[#aa55f9] whitespace-nowrap">
+                  <Clock size={14} />
                   {workLabel}
                 </span>
               )}

@@ -60,9 +60,9 @@ const dayRange = (d: Date) => {
   return [s, new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)] as const
 }
 /**
- * Horas trabalhadas do dia selecionado. Regra em src/lib/worked-hours.ts:
- * pausa de até 1h entre um atendimento e o próximo conta como trabalho;
- * mais de 1h é descanso e sai da conta (e aparece escrito com o horário).
+ * Jornada de trabalho do dia selecionado (regra em src/lib/worked-hours.ts).
+ * Em destaque: do início do 1º atendimento ao fim do último, contando as pausas.
+ * Embaixo: o descanso (pausa de mais de 1h) com o horário e a jornada sem ele.
  * Atualiza sozinho a cada minuto (pra "até agora" não ficar parado).
  */
 function WorkedHoursLine({ apts }: { apts: Appointment[] }) {
@@ -76,20 +76,24 @@ function WorkedHoursLine({ apts }: { apts: Appointment[] }) {
   const fmt = (ms: number) => formatHours(ms / 3600_000)
   const at = (ms: number) => hhmm(new Date(ms))
   const label =
-    w.phase === "planned" ? "Horas previstas:" : w.phase === "running" ? "Horas trabalhadas até agora:" : "Horas trabalhadas:"
+    w.phase === "planned" ? "Jornada prevista:" : w.phase === "running" ? "Jornada até agora:" : "Jornada de trabalho:"
   const rests = w.rests.map((r) => `${at(r.start)} às ${at(r.end)} (${fmt(r.end - r.start)})`)
   return (
-    <div className="mt-1 text-right text-xs text-gray-500 dark:text-gray-400">
-      <p>
-        <Clock size={12} className="inline-block align-[-2px] mr-1" />
+    <div className="mt-2 text-right">
+      <p className="text-sm text-gray-700 dark:text-gray-200">
+        <Clock size={14} className="inline-block align-[-2px] mr-1 text-purple-500 dark:text-[#aa55f9]" />
         {label}{" "}
-        <span className="font-semibold text-purple-600 dark:text-[#aa55f9]">{fmt(w.phase === "running" ? w.soFarMs : w.totalMs)}</span>
-        {w.phase === "running" && <> (o dia todo: {fmt(w.totalMs)})</>}
+        <span className="text-lg font-bold text-purple-600 dark:text-[#aa55f9]">{fmt(w.phase === "running" ? w.daySoFarMs : w.dayMs)}</span>
+        {w.phase === "running" && <span className="text-xs text-gray-500 dark:text-gray-400"> (o dia todo: {fmt(w.dayMs)})</span>}
       </p>
       <p className="text-[11px] text-gray-400 dark:text-gray-500">
-        das {at(w.first)} às {at(w.last)}
-        {rests.length > 0 && <>, fora o descanso das {rests.join(" e das ")}</>}
+        das {at(w.first)} às {at(w.last)}, contando as pausas
       </p>
+      {rests.length > 0 && (
+        <p className="text-[11px] text-gray-400 dark:text-gray-500">
+          Sem o descanso das {rests.join(" e das ")}: {fmt(w.netMs)}
+        </p>
+      )}
     </div>
   )
 }

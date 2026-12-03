@@ -240,7 +240,7 @@ export async function downloadComparativoPdf({ data, nameA, nameB, grouping, cha
     y += 5
     drawChart(rows, "hours")
     font(7.5); color(MUTED)
-    text("Conta do início ao fim dos atendimentos; pausa de até 1h entre eles conta, mais de 1h é descanso.", M, y - 3)
+    text("Jornada de cada dia: do primeiro ao último atendimento, contando as pausas.", M, y - 3)
     y += 3
 
     summaryBox(story.lines)
