@@ -10,6 +10,7 @@ import {
 import {
   ArrowLeft, ArrowLeftRight, Download, TrendingUp, TrendingDown, Minus, BarChart3, AreaChart as AreaIcon, Loader2,
   DollarSign, ArrowDownRight, Wallet, Users, Sparkles, HeartHandshake, UserPlus, Repeat, Star, Clock,
+  ChevronLeft, ChevronRight,
 } from "lucide-react"
 import { PlanGate } from "@/components/plan-gate"
 import {
@@ -172,7 +173,6 @@ export default function CompararPage() {
     return () => clearTimeout(t)
   }, [ranges, run, ready])
 
-  const set = (k: keyof Ranges) => (e: React.ChangeEvent<HTMLInputElement>) => setRanges((r) => ({ ...r, [k]: e.target.value }))
   const aBeforeB = () => {
     const len = daysBetween(ranges.bFrom, ranges.bTo)
     setRanges((r) => ({ ...r, aFrom: addDays(r.bFrom, -len), aTo: addDays(r.bFrom, -1) }))
@@ -229,12 +229,12 @@ export default function CompararPage() {
         {/* Períodos */}
         <div className={`${card} p-4 space-y-3`}>
           <div className="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] gap-3 items-center">
-            <PeriodPicker color={A_COLOR} letter="A" from={ranges.aFrom} to={ranges.aTo} onFrom={set("aFrom")} onTo={set("aTo")} name={nameA} onName={setNameA} />
+            <PeriodPicker color={A_COLOR} letter="A" from={ranges.aFrom} to={ranges.aTo} onRange={(f, t) => setRanges(r => ({ ...r, aFrom: f, aTo: t }))} name={nameA} onName={setNameA} />
             <button onClick={swap} title="Trocar A e B"
               className="justify-self-center p-2.5 rounded-2xl bg-purple-50 dark:bg-white/5 text-purple-500 hover:bg-purple-100 dark:hover:bg-white/10">
               <ArrowLeftRight size={15} />
             </button>
-            <PeriodPicker color={B_COLOR} letter="B" from={ranges.bFrom} to={ranges.bTo} onFrom={set("bFrom")} onTo={set("bTo")} name={nameB} onName={setNameB} />
+            <PeriodPicker color={B_COLOR} letter="B" from={ranges.bFrom} to={ranges.bTo} onRange={(f, t) => setRanges(r => ({ ...r, bFrom: f, bTo: t }))} name={nameB} onName={setNameB} />
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             <button onClick={applyBestMonth} className={chip(false)}>Melhor mês x este mês</button>
@@ -330,18 +330,178 @@ export default function CompararPage() {
 
 // ── Peças ─────────────────────────────────────────────────────────────────────
 
-function PeriodPicker({ color, letter, from, to, onFrom, onTo, name, onName }: {
+// ── Date Range Picker ─────────────────────────────────────────────────────────
+
+const WEEKDAYS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]
+
+function calDaysInMonth(y: number, m: number) { return new Date(y, m, 0).getDate() }
+function calFirstWd(y: number, m: number) { return (new Date(y, m - 1, 1).getDay() + 6) % 7 } // Mon=0
+function fmtMonthLabel(y: number, m: number) {
+  return new Date(Date.UTC(y, m - 1, 15)).toLocaleDateString("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" })
+}
+function fmtShort(iso: string) {
+  if (!iso) return ""
+  const [y, m, d] = iso.split("-")
+  return `${d}/${m}/${y}`
+}
+
+function CalMonth({ y, m, hlStart, hlEnd, pending, onDay, onHover, color }: {
+  y: number; m: number
+  hlStart: string; hlEnd: string; pending: string | null
+  onDay: (iso: string) => void
+  onHover: (iso: string) => void
+  color: string
+}) {
+  const days = calDaysInMonth(y, m)
+  const firstWd = calFirstWd(y, m)
+  const pad = (n: number) => String(n).padStart(2, "0")
+  const cells: React.ReactNode[] = []
+
+  for (let i = 0; i < firstWd; i++) cells.push(<div key={`e${i}`} />)
+  for (let d = 1; d <= days; d++) {
+    const iso = `${y}-${pad(m)}-${pad(d)}`
+    const isStart = iso === hlStart
+    const isEnd = iso === hlEnd
+    const inRange = !!(hlStart && hlEnd && iso > hlStart && iso < hlEnd)
+    const isPending = iso === pending
+
+    let bg = ""
+    let textCls = "text-gray-700 dark:text-gray-200 hover:bg-purple-100 dark:hover:bg-white/10 rounded-full"
+    if (isStart || isEnd) {
+      bg = color; textCls = "text-white font-bold rounded-full"
+    } else if (isPending) {
+      bg = color; textCls = "text-white font-bold rounded-full"
+    } else if (inRange) {
+      bg = `${color}28`; textCls = "text-gray-700 dark:text-gray-200 rounded-none"
+    }
+
+    cells.push(
+      <button key={d} onMouseEnter={() => onHover(iso)} onClick={() => onDay(iso)}
+        className={`h-7 w-full text-xs transition-colors ${textCls}`}
+        style={bg ? { background: bg } : undefined}>
+        {d}
+      </button>
+    )
+  }
+
+  return (
+    <div className="min-w-[180px]">
+      <div className="text-center text-xs font-semibold mb-2 capitalize text-gray-700 dark:text-gray-200">
+        {fmtMonthLabel(y, m)}
+      </div>
+      <div className="grid grid-cols-7 gap-y-0.5">
+        {WEEKDAYS.map(w => <div key={w} className="text-center text-[10px] text-gray-400 pb-1">{w}</div>)}
+        {cells}
+      </div>
+    </div>
+  )
+}
+
+function DateRangePicker({ from, to, onRange, color }: {
+  from: string; to: string
+  onRange: (from: string, to: string) => void
+  color: string
+}) {
+  const [open, setOpen] = useState(false)
+  const [pending, setPending] = useState<string | null>(null)
+  const [hover, setHover] = useState<string | null>(null)
+  const ref = useRef<HTMLDivElement>(null)
+
+  const initView = () => {
+    const t = to || from || todayBR()
+    return { y: parseInt(t.slice(0, 4)), m: parseInt(t.slice(5, 7)) }
+  }
+  const [vy, setVy] = useState(() => initView().y)
+  const [vm, setVm] = useState(() => initView().m)
+
+  useEffect(() => {
+    if (!open) return
+    const { y, m } = initView()
+    setVy(y); setVm(m)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+
+  useEffect(() => {
+    if (!open) return
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) {
+        setOpen(false); setPending(null); setHover(null)
+      }
+    }
+    document.addEventListener("mousedown", handler)
+    return () => document.removeEventListener("mousedown", handler)
+  }, [open])
+
+  function prevMonth() { if (vm === 1) { setVy(y => y - 1); setVm(12) } else setVm(m => m - 1) }
+  function nextMonth() { if (vm === 12) { setVy(y => y + 1); setVm(1) } else setVm(m => m + 1) }
+
+  const vm2 = vm === 12 ? 1 : vm + 1
+  const vy2 = vm === 12 ? vy + 1 : vy
+
+  // Effective highlight range (while hovering during second pick)
+  let hlStart = from, hlEnd = to
+  if (pending) {
+    const eff = hover && hover >= pending ? hover : pending
+    hlStart = pending
+    hlEnd = hover ? (hover >= pending ? hover : pending) : pending
+    if (hover && hover < pending) { hlStart = hover; hlEnd = pending }
+    void eff
+  }
+
+  function handleDay(iso: string) {
+    if (!pending) {
+      setPending(iso)
+    } else {
+      const [f, t2] = iso >= pending ? [pending, iso] : [iso, pending]
+      onRange(f, t2)
+      setOpen(false); setPending(null); setHover(null)
+    }
+  }
+
+  const label = from && to
+    ? (from === to ? fmtShort(from) : `${fmtShort(from)} a ${fmtShort(to)}`)
+    : "Selecionar"
+
+  return (
+    <div className="relative" ref={ref}>
+      <button onClick={() => { setOpen(o => !o) }}
+        className={`${inputCls} text-left whitespace-nowrap`}
+        style={{ minWidth: 190 }}>
+        {label}
+      </button>
+      {open && (
+        <div className="absolute z-50 top-full mt-1 left-0 rounded-2xl shadow-2xl p-4 border bg-white dark:bg-[#1a1530] border-purple-100 dark:border-[rgba(170,85,249,0.25)]"
+          onMouseLeave={() => setHover(null)}>
+          <div className="flex items-center justify-between mb-3 gap-4">
+            <button onClick={prevMonth} className="p-1.5 rounded-lg hover:bg-purple-50 dark:hover:bg-white/10 text-gray-500">
+              <ChevronLeft size={15} />
+            </button>
+            <span className="text-xs text-gray-400">{pending ? "Clique no dia final" : "Clique no dia inicial"}</span>
+            <button onClick={nextMonth} className="p-1.5 rounded-lg hover:bg-purple-50 dark:hover:bg-white/10 text-gray-500">
+              <ChevronRight size={15} />
+            </button>
+          </div>
+          <div className="flex gap-6 flex-wrap">
+            <CalMonth y={vy} m={vm} hlStart={hlStart} hlEnd={hlEnd} pending={pending} onDay={handleDay} onHover={setHover} color={color} />
+            <CalMonth y={vy2} m={vm2} hlStart={hlStart} hlEnd={hlEnd} pending={pending} onDay={handleDay} onHover={setHover} color={color} />
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ── Period Picker ─────────────────────────────────────────────────────────────
+
+function PeriodPicker({ color, letter, from, to, onRange, name, onName }: {
   color: string; letter: string; from: string; to: string
-  onFrom: (e: React.ChangeEvent<HTMLInputElement>) => void
-  onTo: (e: React.ChangeEvent<HTMLInputElement>) => void
+  onRange: (from: string, to: string) => void
   name: string; onName: (v: string) => void
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-2xl p-2.5" style={{ background: `${color}12`, border: `1px solid ${color}45` }}>
       <span className="w-8 h-8 rounded-xl flex items-center justify-center text-white text-xs font-bold shrink-0" style={{ background: color, boxShadow: `0 0 14px ${color}80` }}>{letter}</span>
-      <input type="date" value={from} onChange={onFrom} className={inputCls} />
-      <span className="text-gray-400 text-xs">até</span>
-      <input type="date" value={to} onChange={onTo} className={inputCls} />
+      <DateRangePicker from={from} to={to} onRange={onRange} color={color} />
       <input value={name} onChange={(e) => onName(e.target.value)} placeholder="Nome (ex.: Agosto)"
         className={`${inputCls} flex-1 min-w-[120px] placeholder-gray-400`} maxLength={30} />
     </div>
