@@ -80,11 +80,12 @@ async function bestMonthRanges(): Promise<{ ranges: Ranges; name: string } | nul
     const [by, bm] = json.best.month.split("-").map(Number)
     const lastDay = new Date(Date.UTC(by, bm, 0)).getUTCDate()
     const t = todayBR()
-    const [y, m] = t.split("-").map(Number)
+    const [y, m, d] = t.split("-").map(Number)
+    const cappedDay = Math.min(d, lastDay)
     const monthName = new Date(Date.UTC(by, bm - 1, 15)).toLocaleDateString("pt-BR", { month: "long", timeZone: "UTC" })
     return {
-      ranges: { aFrom: isoFrom(by, bm - 1, 1), aTo: isoFrom(by, bm - 1, lastDay), bFrom: isoFrom(y, m - 1, 1), bTo: t },
-      name: `Melhor mês: ${monthName}/${by}`,
+      ranges: { aFrom: isoFrom(by, bm - 1, 1), aTo: isoFrom(by, bm - 1, cappedDay), bFrom: isoFrom(y, m - 1, 1), bTo: t },
+      name: `Melhor mês: ${monthName}/${by} (1 ao ${cappedDay})`,
     }
   } catch {
     return null
