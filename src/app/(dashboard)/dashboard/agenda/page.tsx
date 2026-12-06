@@ -207,6 +207,7 @@ export default function AgendaPage() {
   const [updatingStatus, setUpdatingStatus] = useState(false)
   const [cancellationReason, setCancellationReason] = useState("")
   const [showCancel, setShowCancel] = useState(false)
+  const [stampInfo, setStampInfo] = useState<{ id: string; text: string } | null>(null)
   const [showNewClient, setShowNewClient] = useState(false)
   const [showPerson2, setShowPerson2] = useState(false)
   const [newClient, setNewClient] = useState({ name: "", phone: "", email: "", birthDate: "", person2Name: "", person2BirthDate: "", tag: "" })
@@ -692,6 +693,32 @@ export default function AgendaPage() {
     }
   }
 
+  // Finalizar atendimento: Realizado + carimbo do dia + cartão na fila do WhatsApp
+  async function finalizeAppointment(id: string) {
+    if (updatingStatus) return
+    setUpdatingStatus(true)
+    try {
+      const res = await fetch(`/api/agendamentos/${id}/finalizar`, { method: "POST" })
+      const data = await res.json().catch(() => null)
+      if (!res.ok) { setStampInfo({ id, text: data?.error ?? "Não consegui finalizar. Tente de novo." }); return }
+      setSelected((prev) => (prev && prev.id === id ? { ...prev, status: "COMPLETED" } : prev))
+      const s = data?.stamp as { position: number; of: number; created: boolean; queued: boolean; reason: string | null } | null
+      if (s) {
+        const base = `Cartão fidelidade: ${s.position} de ${s.of}.`
+        const why: Record<string, string> = {
+          "ja-tinha-carimbo-hoje": " Ela já ganhou o carimbo de hoje, então não vai outro cartão.",
+          "envio-pausado": " O envio do cartão está pausado para esta cliente.",
+          "sem-telefone": " A cliente não tem telefone, o cartão não foi enviado.",
+          "modo-teste": " Carimbo guardado. O envio automático ainda está em teste, então não foi mensagem.",
+        }
+        setStampInfo({ id, text: base + (s.queued ? " O cartão vai sair pelo WhatsApp em uns 2 minutos." : (why[s.reason ?? ""] ?? "")) })
+      }
+      await fetchAppointments()
+    } finally {
+      setUpdatingStatus(false)
+    }
+  }
+
   async function updateDeliveryFormat(id: string, value: string | null) {
     setSelected((prev) => prev ? { ...prev, deliveryFormat: value } : prev)
     setAppointments((prev) => prev.map((a) => a.id === id ? { ...a, deliveryFormat: value } : a))
@@ -1040,12 +1067,17 @@ export default function AgendaPage() {
             {selected.status !== "COMPLETED" && selected.status !== "CANCELLED" && (
               <button
                 disabled={updatingStatus}
-                onClick={() => updateStatus(selected.id, "COMPLETED")}
+                onClick={() => finalizeAppointment(selected.id)}
                 className="w-full mt-3 flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-sm font-semibold bg-green-600 text-white hover:opacity-90 transition-opacity disabled:opacity-50"
               >
                 <CheckCircle size={15} />
                 {updatingStatus ? "Salvando..." : "Finalizar atendimento"}
               </button>
+            )}
+            {stampInfo && stampInfo.id === selected.id && (
+              <p className="mt-2 text-xs rounded-lg px-3 py-2 bg-purple-50 dark:bg-[rgba(170,85,249,0.08)] text-purple-700 dark:text-[#aa55f9]">
+                {stampInfo.text}
+              </p>
             )}
             {showCancel && selected.status !== "CANCELLED" && (
               <div className="flex gap-1.5 mt-1.5">

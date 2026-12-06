@@ -116,10 +116,13 @@ model Client {
   person2Name     String?
   person2BirthDate DateTime?
   tag             String?
+  loyaltyOffset   Int       @default(0)     // carimbos antes do sistema contar sozinho (histórico ou ajuste manual)
+  loyaltyPaused   Boolean   @default(false) // "deixa o cartão para depois": conta carimbo mas não envia
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
   user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  loyaltyStamps    LoyaltyStamp[]
   appointments     Appointment[]
   anamnesisRecords AnamnesisRecord[]
   fichas           Ficha[]
@@ -219,12 +222,61 @@ model WhatsappConfig {
   instanceId  String   @unique
   connected   Boolean  @default(false)
   phoneNumber String?
+  queueNextAt DateTime? // a fila só manda a próxima mensagem depois deste horário (intervalo aleatório)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("whatsapp_configs")
+}
+
+// Cartão fidelidade: 1 carimbo por dia de atendimento finalizado
+model LoyaltyStamp {
+  id            String   @id @default(cuid())
+  userId        String
+  clientId      String
+  day           DateTime @db.Date
+  appointmentId String?
+  createdAt     DateTime @default(now())
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@unique([clientId, day], map: "loyalty_stamps_client_day")
+  @@map("loyalty_stamps")
+}
+
+model LoyaltySettings {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  enabled       Boolean  @default(false) // false = só manda para as clientes de teste
+  testClientIds String[] @default([])
+  message       String?
+  message4      String?
+  message10     String?
+  updatedAt     DateTime @default(now()) @updatedAt
+
+  @@map("loyalty_settings")
+}
+
+// Fila conta-gotas do WhatsApp (Evolution). Processada pelo cron da VPS a cada minuto.
+model WaQueue {
+  id        String    @id @default(cuid())
+  userId    String
+  clientId  String?
+  phone     String
+  kind      String
+  caption   String
+  mediaUrl  String?
+  notBefore DateTime  @default(now())
+  status    String    @default("pending") // pending | sent | failed
+  attempts  Int       @default(0)
+  error     String?
+  sentAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([status, notBefore], map: "wa_queue_status_notbefore")
+  @@map("wa_queue")
 }
 
 model MessageTemplate {

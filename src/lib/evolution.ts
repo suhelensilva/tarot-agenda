@@ -70,8 +70,8 @@ export async function deleteInstance(instanceName: string) {
   return res.ok
 }
 
-/** Envia mensagem de texto */
-export async function sendText(instanceName: string, phone: string, text: string) {
+/** Envia mensagem de texto. delayMs = tempo mostrando "digitando…" antes de enviar. */
+export async function sendText(instanceName: string, phone: string, text: string, delayMs?: number) {
   // Garante formato internacional sem +
   const number = phone.replace(/\D/g, "")
   const res = await fetch(`${BASE_URL}/message/sendText/${instanceName}`, {
@@ -80,8 +80,27 @@ export async function sendText(instanceName: string, phone: string, text: string
     body: JSON.stringify({
       number,
       text,
+      ...(delayMs ? { delay: delayMs } : {}),
     }),
   })
   if (!res.ok) throw new Error(`Evolution sendText: ${res.status} ${await res.text()}`)
+  return res.json()
+}
+
+/** Envia imagem (por URL pública) com legenda, mostrando "digitando…" antes. */
+export async function sendImage(instanceName: string, phone: string, mediaUrl: string, caption: string, delayMs?: number) {
+  const number = phone.replace(/\D/g, "")
+  const res = await fetch(`${BASE_URL}/message/sendMedia/${instanceName}`, {
+    method: "POST",
+    headers: headers(),
+    body: JSON.stringify({
+      number,
+      mediatype: "image",
+      media: mediaUrl,
+      caption,
+      ...(delayMs ? { delay: delayMs } : {}),
+    }),
+  })
+  if (!res.ok) throw new Error(`Evolution sendMedia: ${res.status} ${await res.text()}`)
   return res.json()
 }
