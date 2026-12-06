@@ -2,8 +2,8 @@
 
 export const LOYALTY_TOTAL = 10
 
-export const DEFAULT_LOYALTY_MESSAGE =
-  "Oi {primeiro_nome}! Obrigada pela leitura de hoje 💜\nAqui está seu cartão fidelidade: {carimbo} de 10 carimbos."
+// Texto pedido por ela (06/12): sem nome da cliente e sem "obrigada pela leitura"
+export const DEFAULT_LOYALTY_MESSAGE = "Aqui, meu bem 🌹"
 export const DEFAULT_LOYALTY_MESSAGE_4 = "Na sua próxima leitura você ganha 25% de desconto!"
 export const DEFAULT_LOYALTY_MESSAGE_10 = "Você completou o cartão! Na sua próxima leitura você ganha 10% de desconto."
 
