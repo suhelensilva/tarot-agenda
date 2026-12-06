@@ -64,6 +64,7 @@ export async function GET() {
     expenses,
     services: [...services].sort(byServiceName),
     now: new Date(),
+    windowSize: 12,
   })
 
   return NextResponse.json(await addMeta(userId, data))
