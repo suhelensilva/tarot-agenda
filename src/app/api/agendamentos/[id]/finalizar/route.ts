@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server"
+import { after, NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { brDay, cardPosition, loyaltyCaption, loyaltyImageUrl, LOYALTY_TOTAL } from "@/lib/loyalty"
@@ -62,10 +62,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           kind: "cartao",
           caption: loyaltyCaption(settings ?? {}, client.name, position),
           mediaUrl: loyaltyImageUrl(req.nextUrl.origin, userId, position),
-          notBefore: new Date(Date.now() + 2 * 60_000), // dá tempo de avisar a cliente antes
+          notBefore: new Date(), // sai na hora: entre um atendimento e outro já passa bastante tempo
         },
       })
       queued = true
+      // Processa a fila logo depois de responder, sem esperar o cron da VPS (que roda a cada minuto)
+      const secret = process.env.CRON_SECRET
+      if (secret) {
+        after(() =>
+          fetch(`${req.nextUrl.origin}/api/whatsapp/fila`, { method: "POST", headers: { authorization: `Bearer ${secret}` } }).catch(() => null),
+        )
+      }
     }
   }
 

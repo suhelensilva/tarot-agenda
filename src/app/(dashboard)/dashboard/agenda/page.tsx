@@ -711,7 +711,7 @@ export default function AgendaPage() {
           "sem-telefone": " A cliente não tem telefone, o cartão não foi enviado.",
           "modo-teste": " Carimbo guardado. O envio automático ainda está em teste, então não foi mensagem.",
         }
-        setStampInfo({ id, text: base + (s.queued ? " O cartão vai sair pelo WhatsApp em uns 2 minutos." : (why[s.reason ?? ""] ?? "")) })
+        setStampInfo({ id, text: base + (s.queued ? " O cartão já está saindo pelo WhatsApp (uns 20 segundos com o digitando)." : (why[s.reason ?? ""] ?? "")) })
       }
       await fetchAppointments()
     } finally {
