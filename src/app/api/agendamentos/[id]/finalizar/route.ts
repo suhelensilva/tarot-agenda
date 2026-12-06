@@ -61,7 +61,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           phone: intlPhone(client.phone),
           kind: "cartao",
           caption: loyaltyCaption(settings ?? {}, client.name, position),
-          mediaUrl: loyaltyImageUrl(req.nextUrl.origin, position),
+          mediaUrl: loyaltyImageUrl(req.nextUrl.origin, userId, position),
           notBefore: new Date(Date.now() + 2 * 60_000), // dá tempo de avisar a cliente antes
         },
       })

@@ -34,7 +34,7 @@ export function loyaltyCaption(
     .replace(/\{carimbo\}/gi, String(position))
 }
 
-/** Imagem pronta do cartão com N carimbos (arquivos em public/cartao/1.png ... 10.png). */
-export function loyaltyImageUrl(origin: string, position: number) {
-  return `${origin.replace(/\/$/, "")}/cartao/${position}.png`
+/** Imagem do cartão com N carimbos: a que ela sobe em Perfil > Cartão Fidelidade (slot 1 a 10). */
+export function loyaltyImageUrl(origin: string, userId: string, position: number) {
+  return `${origin.replace(/\/$/, "")}/api/cartao/${userId}/${position}`
 }
