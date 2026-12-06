@@ -1005,8 +1005,14 @@ export default function AgendaPage() {
           <div className="mt-4">
             <p className="text-[10px] font-medium text-gray-400 dark:text-gray-600 uppercase tracking-wide mb-1.5">Status</p>
             <div className="flex flex-wrap gap-1.5">
-              {/* "Faltou" saiu (ela não usa); só aparece em agendamento antigo que já esteja assim */}
-              {([...(selected.status === "NO_SHOW" ? ["NO_SHOW"] : []), "SCHEDULED", "CONFIRMED", "COMPLETED", "CANCELLED"] as Appointment["status"][]).map((st) => {
+              {/* "Faltou" e "Cancelado" saíram (ela não usa). Só aparecem em agendamento antigo que já esteja assim.
+                  Para voltar com eles, é só incluir "NO_SHOW" e/ou "CANCELLED" na lista fixa abaixo. */}
+              {([
+                ...(selected.status === "NO_SHOW" ? ["NO_SHOW"] : []),
+                ...(selected.status === "CANCELLED" ? ["CANCELLED"] : []),
+                "SCHEDULED", "CONFIRMED", "COMPLETED",
+                // "NO_SHOW", "CANCELLED",
+              ] as Appointment["status"][]).map((st) => {
                 const active = selected.status === st
                 return (
                   <button
