@@ -2,7 +2,7 @@
 
 import { activeServicesAZ } from "@/lib/service-order"
 import { useState, useEffect, useCallback, useRef } from "react"
-import { ChevronLeft, ChevronRight, Plus, X, Clock, Package, Link, Pencil, FileText, Lock, Coffee, Trash2, Copy } from "lucide-react"
+import { ChevronLeft, ChevronRight, Plus, X, Clock, Package, Link, Pencil, CheckCircle, FileText, Lock, Coffee, Trash2, Copy } from "lucide-react"
 import { formatCurrency } from "@/lib/utils"
 import { summarizeDay } from "@/lib/worked-hours"
 import { formatHours } from "@/lib/comparativo"
@@ -1010,7 +1010,9 @@ export default function AgendaPage() {
               {([
                 ...(selected.status === "NO_SHOW" ? ["NO_SHOW"] : []),
                 ...(selected.status === "CANCELLED" ? ["CANCELLED"] : []),
-                "SCHEDULED", "CONFIRMED", "COMPLETED",
+                "SCHEDULED", "CONFIRMED",
+                // "Realizado" não é etiqueta para clicar: vem do botão "Finalizar atendimento"
+                ...(selected.status === "COMPLETED" ? ["COMPLETED"] : []),
                 // "NO_SHOW", "CANCELLED",
               ] as Appointment["status"][]).map((st) => {
                 const active = selected.status === st
@@ -1035,6 +1037,16 @@ export default function AgendaPage() {
                 )
               })}
             </div>
+            {selected.status !== "COMPLETED" && selected.status !== "CANCELLED" && (
+              <button
+                disabled={updatingStatus}
+                onClick={() => updateStatus(selected.id, "COMPLETED")}
+                className="w-full mt-3 flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-sm font-semibold bg-green-600 text-white hover:opacity-90 transition-opacity disabled:opacity-50"
+              >
+                <CheckCircle size={15} />
+                {updatingStatus ? "Salvando..." : "Finalizar atendimento"}
+              </button>
+            )}
             {showCancel && selected.status !== "CANCELLED" && (
               <div className="flex gap-1.5 mt-1.5">
                 <input
