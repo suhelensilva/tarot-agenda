@@ -179,8 +179,8 @@ export function PlanejamentoVendas({ storageKey, loadReal }: Props) {
       {/* Cabeçalho */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <Link href="/dashboard/relatorios" className="inline-flex items-center gap-1 text-xs text-gray-500 hover:text-purple-600 mb-1">
-            <ArrowLeft size={13} /> Relatório financeiro
+          <Link href="/dashboard/relatorios" className="inline-flex items-center gap-1.5 text-sm font-medium text-gray-600 dark:text-gray-300 hover:text-purple-600 dark:hover:text-purple-400 bg-gray-100 dark:bg-white/8 hover:bg-purple-50 dark:hover:bg-purple-500/10 rounded-xl px-3 py-1.5 mb-2 transition-colors">
+            <ArrowLeft size={14} /> Relatório financeiro
           </Link>
           <h1 className="text-2xl font-bold bg-gradient-to-r from-violet-600 to-fuchsia-500 bg-clip-text text-transparent">Planejamento de vendas</h1>
           <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">Anúncio, clientes novas e quem volta: veja quanto entra mês a mês.</p>
