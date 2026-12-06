@@ -2,7 +2,7 @@
 
 import { activeServicesAZ } from "@/lib/service-order"
 import { useState, useEffect, useCallback, useRef } from "react"
-import { ChevronLeft, ChevronRight, Plus, X, Clock, User, Package, Link, CheckCircle, XCircle, AlertCircle, Pencil, FileText, Lock, Coffee, Trash2, Copy } from "lucide-react"
+import { ChevronLeft, ChevronRight, Plus, X, Clock, Package, Link, Pencil, FileText, Lock, Coffee, Trash2, Copy } from "lucide-react"
 import { formatCurrency } from "@/lib/utils"
 import { summarizeDay } from "@/lib/worked-hours"
 import { formatHours } from "@/lib/comparativo"
@@ -206,6 +206,7 @@ export default function AgendaPage() {
   const [saving, setSaving] = useState(false)
   const [updatingStatus, setUpdatingStatus] = useState(false)
   const [cancellationReason, setCancellationReason] = useState("")
+  const [showCancel, setShowCancel] = useState(false)
   const [showNewClient, setShowNewClient] = useState(false)
   const [showPerson2, setShowPerson2] = useState(false)
   const [newClient, setNewClient] = useState({ name: "", phone: "", email: "", birthDate: "", person2Name: "", person2BirthDate: "", tag: "" })
@@ -681,8 +682,10 @@ export default function AgendaPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status, ...extra }),
       })
-      setSelected(null)
+      // O painel continua aberto: só troca a etiqueta de status
+      setSelected((prev) => (prev && prev.id === id ? { ...prev, status } : prev))
       setCancellationReason("")
+      setShowCancel(false)
       await fetchAppointments()
     } finally {
       setUpdatingStatus(false)
@@ -968,15 +971,88 @@ export default function AgendaPage() {
             </button>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className={`text-xs px-2.5 py-1 rounded-full font-medium ${statusConfig[selected.status].color}`}>
-              {statusConfig[selected.status].label}
-            </span>
-            {selected.paymentStatus && (
-              <span className={`text-xs px-2.5 py-1 rounded-full font-medium ${paymentStatusConfig[selected.paymentStatus] ?? "bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-400"}`}>
-                {selected.paymentStatus}
-              </span>
+          {/* Quem e quando */}
+          <div className="-mt-3">
+            <p className="text-lg font-semibold text-gray-900 dark:text-white leading-tight">{selected.client.name}</p>
+            <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
+              {new Date(selected.startTime).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" })}
+              {" · "}
+              {new Date(selected.startTime).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
+              {" – "}
+              {new Date(selected.endTime).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
+            </p>
+          </div>
+
+          {/* Ações principais sempre no topo: ficha e editar */}
+          <div className="grid grid-cols-2 gap-2 mt-4">
+            <a
+              href={`/dashboard/clientes/${selected.client.id}?tab=fichas`}
+              className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-sm font-medium bg-purple-600 text-white hover:opacity-90 transition-opacity"
+            >
+              <FileText size={14} />
+              Abrir ficha
+            </a>
+            <button
+              onClick={() => openEdit(selected)}
+              className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-sm font-medium border border-purple-200 dark:border-[rgba(170,85,249,0.3)] text-purple-700 dark:text-[#aa55f9] hover:bg-purple-50 dark:hover:bg-[rgba(170,85,249,0.08)] transition-colors"
+            >
+              <Pencil size={14} />
+              Editar
+            </button>
+          </div>
+
+          {/* Status em etiquetas pequenas (antes eram 4 botões grandes) */}
+          <div className="mt-4">
+            <p className="text-[10px] font-medium text-gray-400 dark:text-gray-600 uppercase tracking-wide mb-1.5">Status</p>
+            <div className="flex flex-wrap gap-1.5">
+              {(["SCHEDULED", "CONFIRMED", "COMPLETED", "NO_SHOW", "CANCELLED"] as const).map((st) => {
+                const active = selected.status === st
+                return (
+                  <button
+                    key={st}
+                    disabled={updatingStatus}
+                    onClick={() => {
+                      if (active) return
+                      if (st === "CANCELLED") { setShowCancel(true); return }
+                      setShowCancel(false)
+                      updateStatus(selected.id, st)
+                    }}
+                    className={`text-xs px-2.5 py-1 rounded-full border font-medium transition-all disabled:opacity-50 ${
+                      active
+                        ? statusConfig[st].color + " border-current"
+                        : "border-gray-200 dark:border-white/10 text-gray-500 dark:text-gray-500 hover:border-gray-300 dark:hover:border-white/20"
+                    }`}
+                  >
+                    {statusConfig[st].label}
+                  </button>
+                )
+              })}
+            </div>
+            {showCancel && selected.status !== "CANCELLED" && (
+              <div className="flex gap-1.5 mt-1.5">
+                <input
+                  autoFocus
+                  value={cancellationReason}
+                  onChange={(e) => setCancellationReason(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") updateStatus(selected.id, "CANCELLED", { cancellationReason: cancellationReason || undefined })
+                    if (e.key === "Escape") setShowCancel(false)
+                  }}
+                  placeholder="Motivo do cancelamento (opcional)"
+                  className="flex-1 text-xs border border-gray-200 dark:border-white/10 dark:bg-white/5 rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-gray-300 dark:focus:border-white/20 dark:text-gray-200 dark:placeholder-gray-600"
+                />
+                <button
+                  disabled={updatingStatus}
+                  onClick={() => updateStatus(selected.id, "CANCELLED", { cancellationReason: cancellationReason || undefined })}
+                  className="text-xs px-3 py-1.5 rounded-lg bg-red-600 text-white disabled:opacity-40"
+                >
+                  Cancelar
+                </button>
+              </div>
             )}
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap mt-3">
             {clientLabels.map((label) => (
               <span
                 key={label.id}
@@ -1064,20 +1140,6 @@ export default function AgendaPage() {
           </div>
 
           <div className="mt-4 space-y-3">
-            <div className="flex items-center gap-3 text-sm">
-              <User size={15} className="text-gray-400 shrink-0" />
-              <span className="font-medium text-gray-900 dark:text-white">{selected.client.name}</span>
-            </div>
-            <div className="flex items-center gap-3 text-sm">
-              <Clock size={15} className="text-gray-400 shrink-0" />
-              <span className="text-gray-700 dark:text-gray-300">
-                {new Date(selected.startTime).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" })}
-                {" · "}
-                {new Date(selected.startTime).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
-                {" – "}
-                {new Date(selected.endTime).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
-              </span>
-            </div>
             {/* Duração real (o fim conta nas horas trabalhadas) */}
             {selected.status !== "CANCELLED" && selected.status !== "NO_SHOW" && (
               <AppointmentDuration
@@ -1122,76 +1184,9 @@ export default function AgendaPage() {
             )}
           </div>
 
-          {/* Ações de status */}
-          {selected.status !== "COMPLETED" && selected.status !== "CANCELLED" && (
-            <div className="mt-6 space-y-2">
-              <p className="text-xs font-medium text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-2">Marcar como</p>
-
-              {selected.status !== "CONFIRMED" && (
-                <button
-                  onClick={() => updateStatus(selected.id, "CONFIRMED")}
-                  disabled={updatingStatus}
-                  className="w-full flex items-center gap-2 py-2 px-3 rounded-lg text-sm font-medium border border-blue-200 dark:border-blue-500/30 text-blue-700 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  <CheckCircle size={15} /> Confirmado
-                </button>
-              )}
-
-              <button
-                onClick={() => updateStatus(selected.id, "COMPLETED")}
-                disabled={updatingStatus}
-                className="w-full flex items-center gap-2 py-2 px-3 rounded-lg text-sm font-medium border border-green-200 dark:border-green-500/30 text-green-700 dark:text-green-400 hover:bg-green-50 dark:hover:bg-green-500/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <CheckCircle size={15} /> {updatingStatus ? "Salvando..." : "Realizado"}
-              </button>
-
-              <button
-                onClick={() => updateStatus(selected.id, "NO_SHOW")}
-                disabled={updatingStatus}
-                className="w-full flex items-center gap-2 py-2 px-3 rounded-lg text-sm font-medium border border-red-200 dark:border-red-500/30 text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <XCircle size={15} /> Faltou
-              </button>
-
-              <div className="pt-1">
-                <input
-                  value={cancellationReason}
-                  onChange={(e) => setCancellationReason(e.target.value)}
-                  placeholder="Motivo do cancelamento (opcional)"
-                  className="w-full border border-gray-200 dark:border-[rgba(170,85,249,0.2)] dark:bg-[rgba(255,255,255,0.04)] rounded-lg px-3 py-2 text-sm mb-2 focus:outline-none focus:ring-2 focus:ring-gray-300 dark:focus:ring-[rgba(170,85,249,0.4)] dark:text-gray-200 dark:placeholder-gray-600"
-                />
-                <button
-                  onClick={() => updateStatus(selected.id, "CANCELLED", { cancellationReason: cancellationReason || undefined })}
-                  disabled={updatingStatus}
-                  className="w-full flex items-center gap-2 py-2 px-3 rounded-lg text-sm font-medium border border-gray-200 dark:border-[rgba(255,255,255,0.08)] text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  <AlertCircle size={15} /> Cancelado
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Botão Editar */}
-          <button
-            onClick={() => openEdit(selected)}
-            className="w-full mt-6 flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-sm font-medium border border-purple-200 dark:border-[rgba(170,85,249,0.3)] text-purple-700 dark:text-[#aa55f9] hover:bg-purple-50 dark:hover:bg-[rgba(170,85,249,0.08)] transition-colors"
-          >
-            <Pencil size={14} />
-            Editar agendamento
-          </button>
-
-          {/* Botão Ficha do cliente */}
-          <a
-            href={`/dashboard/clientes/${selected.client.id}?tab=fichas`}
-            className="w-full mt-2 flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-sm font-medium border border-indigo-200 dark:border-[rgba(99,102,241,0.3)] text-indigo-700 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-[rgba(99,102,241,0.08)] transition-colors"
-          >
-            <FileText size={14} />
-            Abrir ficha do cliente
-          </a>
-
           <button
             onClick={() => handleDelete(selected.id)}
-            className="w-full mt-2 text-sm text-red-500 hover:text-red-700 dark:hover:text-red-400 transition-colors"
+            className="w-full mt-6 text-sm text-red-500 hover:text-red-700 dark:hover:text-red-400 transition-colors"
           >
             Remover agendamento
           </button>
