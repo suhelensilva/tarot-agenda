@@ -500,7 +500,7 @@ function PeriodPicker({ color, letter, from, to, onRange, name, onName }: {
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-2xl p-2.5" style={{ background: `${color}12`, border: `1px solid ${color}45` }}>
-      <span className="w-8 h-8 rounded-xl flex items-center justify-center text-white text-xs font-bold shrink-0" style={{ background: color, boxShadow: `0 0 14px ${color}80` }}>{letter}</span>
+      <span className="w-8 h-8 rounded-xl flex items-center justify-center text-white text-xs font-bold shrink-0" style={{ background: color }}>{letter}</span>
       <DateRangePicker from={from} to={to} onRange={onRange} color={color} />
       <input value={name} onChange={(e) => onName(e.target.value)} placeholder="Nome (ex.: Agosto)"
         className={`${inputCls} flex-1 min-w-[120px] placeholder-gray-400`} maxLength={30} />
@@ -511,8 +511,8 @@ function PeriodPicker({ color, letter, from, to, onRange, name, onName }: {
 function Legend({ labelA, labelB }: { labelA: string; labelB: string }) {
   return (
     <div className="flex flex-wrap items-center gap-4 text-xs text-gray-500 dark:text-gray-400 mt-1">
-      <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full" style={{ background: A_COLOR, boxShadow: `0 0 6px ${A_COLOR}` }} />{labelA}</span>
-      <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full" style={{ background: B_COLOR, boxShadow: `0 0 6px ${B_COLOR}` }} />{labelB}</span>
+      <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full" style={{ background: A_COLOR }} />{labelA}</span>
+      <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full" style={{ background: B_COLOR }} />{labelB}</span>
     </div>
   )
 }
@@ -527,7 +527,7 @@ function ProgressRing({ pct, color, size = 64 }: { pct: number | null; color: st
       <svg width={size} height={size} className="-rotate-90">
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="currentColor" strokeWidth={6} className="text-gray-100 dark:text-white/10" />
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={6} strokeLinecap="round"
-          strokeDasharray={c} strokeDashoffset={c * (1 - fillPct / 100)} style={{ filter: `drop-shadow(0 0 4px ${color})`, transition: "stroke-dashoffset .7s" }} />
+          strokeDasharray={c} strokeDashoffset={c * (1 - fillPct / 100)} style={{ transition: "stroke-dashoffset .7s" }} />
       </svg>
       <span className="absolute inset-0 flex items-center justify-center text-[11px] font-bold text-gray-800 dark:text-white">{formatPct(pct)}</span>
     </div>
@@ -629,9 +629,9 @@ function MainChart({ rows, metric, type }: { rows: AlignedRow[]; metric: Metric;
           <AreaChart data={chartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
             {axes}
             <Area type="monotone" dataKey="a" stroke={A_COLOR} strokeWidth={2.5} fill="url(#cmpAreaA)" dot={false}
-              activeDot={{ r: 5, fill: A_COLOR, stroke: "#fff", strokeWidth: 2 }} style={{ filter: `drop-shadow(0 0 6px ${A_COLOR}90)` }} />
+              activeDot={{ r: 5, fill: A_COLOR, stroke: "#fff", strokeWidth: 2 }} />
             <Area type="monotone" dataKey="b" stroke={B_COLOR} strokeWidth={2.8} fill="url(#cmpAreaB)" dot={false}
-              activeDot={{ r: 5, fill: B_COLOR, stroke: "#fff", strokeWidth: 2 }} style={{ filter: `drop-shadow(0 0 6px ${B_COLOR}90)` }} />
+              activeDot={{ r: 5, fill: B_COLOR, stroke: "#fff", strokeWidth: 2 }} />
           </AreaChart>
         ) : (
           <BarChart data={chartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }} barGap={3}>
@@ -663,7 +663,7 @@ function RingsCard({ metric, a, b, labelA, labelB, headline }: { metric: Metric;
         <ResponsiveContainer width="100%" height="100%">
           <RadialBarChart data={ringData} innerRadius="58%" outerRadius="100%" startAngle={90} endAngle={-270} barSize={14}>
             <PolarAngleAxis type="number" domain={[0, 100]} tick={false} />
-            <RadialBar dataKey="value" cornerRadius={10} background={{ fill: "rgba(150,150,190,0.12)" }} style={{ filter: "drop-shadow(0 0 5px rgba(217,70,239,0.45))" }} />
+            <RadialBar dataKey="value" cornerRadius={10} background={{ fill: "rgba(150,150,190,0.12)" }} />
           </RadialBarChart>
         </ResponsiveContainer>
         <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
@@ -693,7 +693,7 @@ function Donut({ items, which, color, label, kind }: { items: Breakdown["items"]
           <ResponsiveContainer width="100%" height="100%">
             <PieChart>
               <Pie data={values} dataKey="value" innerRadius="70%" outerRadius="100%" paddingAngle={3} strokeWidth={0} cornerRadius={6}>
-                {values.map((_, i) => <Cell key={i} fill={DONUT[i % DONUT.length]} style={{ filter: `drop-shadow(0 0 4px ${DONUT[i % DONUT.length]}70)` }} />)}
+                {values.map((_, i) => <Cell key={i} fill={DONUT[i % DONUT.length]} />)}
               </Pie>
             </PieChart>
           </ResponsiveContainer>
@@ -746,7 +746,7 @@ function BreakdownCard({ bd, labelA, labelB, lowerIsBetter }: { bd: Breakdown; l
                     <div key={k} className="flex items-center gap-2 mt-1" title={`${k === "a" ? labelA : labelB}: ${fmt(v)}`}>
                       <div className="flex-1 h-2 rounded-full bg-gray-100 dark:bg-white/5 overflow-hidden">
                         <div className="h-full rounded-full transition-all duration-700"
-                          style={{ width: `${(Math.max(0, v) / max) * 100}%`, background: `linear-gradient(90deg, ${c}, ${l})`, boxShadow: `0 0 8px ${c}80` }} />
+                          style={{ width: `${(Math.max(0, v) / max) * 100}%`, background: `linear-gradient(90deg, ${c}, ${l})` }} />
                       </div>
                       <span className="text-[11px] text-gray-400 w-20 text-right">{fmt(v)}</span>
                     </div>
@@ -791,7 +791,7 @@ function WeekdayCard({ data, metric, labelA, labelB }: { data: CompareData; metr
           <PolarRadiusAxis tick={false} axisLine={false} />
           <Tooltip content={tip} />
           <Radar dataKey="a" stroke={A_COLOR} strokeWidth={2} fill="url(#cmpRadarA)" />
-          <Radar dataKey="b" stroke={B_COLOR} strokeWidth={2.5} fill="url(#cmpRadarB)" style={{ filter: `drop-shadow(0 0 6px ${B_COLOR}80)` }} />
+          <Radar dataKey="b" stroke={B_COLOR} strokeWidth={2.5} fill="url(#cmpRadarB)" />
         </RadarChart>
       </ResponsiveContainer>
       <Legend labelA={labelA} labelB={labelB} />
@@ -882,7 +882,7 @@ function ClientsView({ data, labelA, labelB }: { data: CompareData; labelA: stri
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="w-8 h-8 rounded-xl text-white flex items-center justify-center" style={{ background: `linear-gradient(135deg, ${g.light}, ${g.color})`, boxShadow: `0 0 14px ${g.color}66` }}>{GROUP_ICONS[g.key]}</span>
+                    <span className="w-8 h-8 rounded-xl text-white flex items-center justify-center" style={{ background: `linear-gradient(135deg, ${g.light}, ${g.color})` }}>{GROUP_ICONS[g.key]}</span>
                     <span className="font-semibold text-gray-800 dark:text-gray-100">{g.label}</span>
                   </div>
                   <p className="text-[11px] text-gray-400 mt-1.5 leading-snug">{g.hint}</p>
@@ -944,7 +944,7 @@ function ClientsView({ data, labelA, labelB }: { data: CompareData; labelA: stri
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie data={donutB} dataKey="value" innerRadius="66%" outerRadius="95%" paddingAngle={3} strokeWidth={0} cornerRadius={8}>
-                    {donutB.map((d, i) => <Cell key={i} fill={d.color} style={{ filter: `drop-shadow(0 0 5px ${d.color}80)` }} />)}
+                    {donutB.map((d, i) => <Cell key={i} fill={d.color} />)}
                   </Pie>
                 </PieChart>
               </ResponsiveContainer>
@@ -1085,7 +1085,7 @@ function HourlyView({ data, labelA, labelB, grouping }: { data: CompareData; lab
             <ResponsiveContainer width="100%" height="100%">
               <RadialBarChart data={ringData} innerRadius="58%" outerRadius="100%" startAngle={90} endAngle={-270} barSize={14}>
                 <PolarAngleAxis type="number" domain={[0, 100]} tick={false} />
-                <RadialBar dataKey="value" cornerRadius={10} background={{ fill: "rgba(150,150,190,0.12)" }} style={{ filter: "drop-shadow(0 0 5px rgba(217,70,239,0.45))" }} />
+                <RadialBar dataKey="value" cornerRadius={10} background={{ fill: "rgba(150,150,190,0.12)" }} />
               </RadialBarChart>
             </ResponsiveContainer>
             <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
@@ -1136,7 +1136,7 @@ function HourlyView({ data, labelA, labelB, grouping }: { data: CompareData; lab
               <PolarRadiusAxis tick={false} axisLine={false} />
               <Tooltip content={radarTip} />
               <Radar dataKey="a" stroke={A_COLOR} strokeWidth={2} fill="url(#cmpRadarHA)" />
-              <Radar dataKey="b" stroke={B_COLOR} strokeWidth={2.5} fill="url(#cmpRadarHB)" style={{ filter: `drop-shadow(0 0 6px ${B_COLOR}80)` }} />
+              <Radar dataKey="b" stroke={B_COLOR} strokeWidth={2.5} fill="url(#cmpRadarHB)" />
             </RadarChart>
           </ResponsiveContainer>
           <Legend labelA={labelA} labelB={labelB} />
