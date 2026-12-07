@@ -32,22 +32,31 @@ export async function POST(req: NextRequest) {
     const msg = pending.find((m) => insideSendWindow(m.phone, now))
     if (!msg) { results[cfg.userId] = pending.length ? "fora-do-horario" : "fila-vazia"; continue }
 
+    // Trava a conta: só uma chamada por vez manda (o "finalizar" e o cron da VPS chamavam juntos e o cartão saía 2x)
+    const lock = await prisma.whatsappConfig.updateMany({
+      where: { id: cfg.id, OR: [{ queueNextAt: null }, { queueNextAt: { lte: now } }] },
+      data: { queueNextAt: new Date(Date.now() + 2 * 60_000) },
+    })
+    if (lock.count === 0) { results[cfg.userId] = "outra-chamada-enviando"; continue }
+
+    // Reserva a mensagem: se outra chamada já pegou, não manda
+    const claim = await prisma.waQueue.updateMany({
+      where: { id: msg.id, status: "pending" },
+      data: { status: "sending", attempts: { increment: 1 } },
+    })
+    if (claim.count === 0) { results[cfg.userId] = "ja-reservada"; continue }
+
     try {
       const typing = randomBetween(12_000, 18_000)
       if (msg.mediaUrl) await sendImage(cfg.instanceId, msg.phone, msg.mediaUrl, msg.caption, typing)
       else await sendText(cfg.instanceId, msg.phone, msg.caption, typing)
-      await prisma.waQueue.update({ where: { id: msg.id }, data: { status: "sent", sentAt: new Date(), attempts: { increment: 1 } } })
+      await prisma.waQueue.update({ where: { id: msg.id }, data: { status: "sent", sentAt: new Date() } })
       results[cfg.userId] = `enviada:${msg.id}`
     } catch (e) {
-      const attempts = msg.attempts + 1
+      // Nunca reenvia sozinho: vai para o aviso do painel e ela decide se tenta de novo
       await prisma.waQueue.update({
         where: { id: msg.id },
-        data: {
-          attempts,
-          error: e instanceof Error ? e.message.slice(0, 500) : String(e),
-          status: attempts >= 3 ? "failed" : "pending",
-          notBefore: new Date(Date.now() + 5 * 60_000),
-        },
+        data: { status: "failed", error: e instanceof Error ? e.message.slice(0, 500) : String(e) },
       })
       results[cfg.userId] = `erro:${msg.id}`
     }
