@@ -842,7 +842,7 @@ export default function AgendaPage() {
           </div>
           <div className="grid grid-cols-7">
             {days.map((day, i) => {
-              if (!day) return <div key={`empty-${i}`} className="h-16 border-b border-r border-gray-50 dark:border-[rgba(255,255,255,0.03)]" />
+              if (!day) return <div key={`empty-${i}`} className="h-14 md:h-16 border-b border-r border-gray-50 dark:border-[rgba(255,255,255,0.03)]" />
               const apts = aptsForDay(day)
               const dayBlocks = blocksForDay(day)
               const isLocked = dayBlocks.some((b) => b.kind === "TRANCADO")
@@ -853,10 +853,10 @@ export default function AgendaPage() {
                 <button
                   key={day.toISOString()}
                   onClick={() => setSelectedDay(day)}
-                  className={`relative h-16 border-b border-r border-gray-50 dark:border-[rgba(255,255,255,0.03)] p-1.5 text-left transition-colors hover:bg-purple-50 dark:hover:bg-[rgba(170,85,249,0.06)] ${isSelected ? "bg-purple-50 dark:bg-[rgba(170,85,249,0.08)]" : isLocked ? "bg-gray-100 dark:bg-white/[0.04]" : ""}`}
+                  className={`relative h-14 md:h-16 border-b border-r border-gray-50 dark:border-[rgba(255,255,255,0.03)] p-1 md:p-1.5 text-left transition-colors hover:bg-purple-50 dark:hover:bg-[rgba(170,85,249,0.06)] ${isSelected ? "bg-purple-50 dark:bg-[rgba(170,85,249,0.08)]" : isLocked ? "bg-gray-100 dark:bg-white/[0.04]" : ""}`}
                 >
                   {(isLocked || hasBreak) && (
-                    <span className="absolute bottom-1 right-1 flex gap-0.5 text-gray-400 dark:text-gray-500">
+                    <span className="hidden md:flex absolute bottom-1 right-1 gap-0.5 text-gray-400 dark:text-gray-500">
                       {hasBreak && <Coffee size={11} />}
                       {isLocked && <Lock size={11} />}
                     </span>
@@ -867,14 +867,14 @@ export default function AgendaPage() {
                     {day.getDate()}
                   </span>
                   {apts.length > 0 && (
-                    <div className="flex flex-wrap gap-0.5 mt-0.5">
-                      {apts.slice(0, 12).map((a) => (
-                        <div key={a.id} className={`w-1.5 h-1.5 rounded-full ${statusConfig[a.status].dot}`} />
+                    <div className="flex md:flex-wrap gap-0.5 mt-0.5 overflow-hidden">
+                      {apts.slice(0, 12).map((a, i) => (
+                        <div key={a.id} className={`w-1.5 h-1.5 shrink-0 rounded-full ${statusConfig[a.status].dot} ${i >= 4 ? "hidden md:block" : ""}`} />
                       ))}
                     </div>
                   )}
                   {apts.length > 0 && (
-                    <span className="absolute top-1 right-1 text-xs font-medium text-gray-400 dark:text-gray-500 leading-none">
+                    <span className="absolute top-1 right-1 text-[10px] md:text-xs font-medium text-gray-400 dark:text-gray-500 leading-none">
                       {apts.length}
                     </span>
                   )}
@@ -1249,9 +1249,9 @@ export default function AgendaPage() {
 
       {/* Modal novo agendamento */}
       {showForm && (
-        <div className="fixed inset-0 bg-black/40 dark:bg-black/60 flex items-center justify-center z-50 p-4">
-          <div className="bg-white dark:bg-[#13131f] rounded-2xl shadow-xl dark:border dark:border-[rgba(170,85,249,0.15)] w-full max-w-lg max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between p-6 border-b border-gray-100 dark:border-[rgba(170,85,249,0.1)]">
+        <div className="fixed inset-0 bg-black/40 dark:bg-black/60 flex items-center justify-center z-50 p-0 md:p-4">
+          <div className="bg-white dark:bg-[#13131f] md:rounded-2xl shadow-xl dark:border dark:border-[rgba(170,85,249,0.15)] w-full max-w-lg h-full md:h-auto md:max-h-[90vh] overflow-y-auto">
+            <div className="sticky top-0 z-10 bg-white dark:bg-[#13131f] flex items-center justify-between px-4 py-4 md:p-6 border-b border-gray-100 dark:border-[rgba(170,85,249,0.1)]">
               <h2 className="font-semibold text-gray-900 dark:text-white">
                 {editingId ? "Editar agendamento" : editingBlockId ? "Editar intervalo" : duplicatingBlock ? "Duplicar intervalo" : formMode === "intervalo" ? "Adicionar intervalo" : formMode === "trancar" ? "Trancar agenda" : "Novo agendamento"}
               </h2>
@@ -1261,7 +1261,7 @@ export default function AgendaPage() {
             </div>
 
             {!editingId && !editingBlockId && !duplicatingBlock && (
-              <div className="px-6 pt-4">
+              <div className="px-4 md:px-6 pt-4">
                 <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-gray-100 dark:bg-white/5">
                   {([
                     ["agendamento", "Agendamento", Plus],
@@ -1292,7 +1292,7 @@ export default function AgendaPage() {
             )}
 
             {formMode === "agendamento" ? (
-            <form onSubmit={handleSave} className="p-6 space-y-4">
+            <form onSubmit={handleSave} className="p-4 md:p-6 space-y-4">
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Cliente *</label>
@@ -1553,8 +1553,8 @@ export default function AgendaPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
-                <div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                <div className="col-span-2 sm:col-span-1">
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Data *</label>
                   <input
                     required
@@ -1725,7 +1725,7 @@ export default function AgendaPage() {
                 />
               </div>
 
-              <div className="flex gap-3 pt-2">
+              <div className="sticky bottom-0 z-10 flex gap-3 -mx-4 md:-mx-6 -mb-4 md:-mb-6 px-4 md:px-6 py-3 md:pb-6 bg-white dark:bg-[#13131f] border-t border-gray-100 dark:border-[rgba(170,85,249,0.1)]">
                 <button
                   type="button"
                   onClick={() => setShowForm(false)}
@@ -1743,7 +1743,7 @@ export default function AgendaPage() {
               </div>
             </form>
             ) : (
-            <form onSubmit={handleSaveBlock} className="p-6 space-y-4">
+            <form onSubmit={handleSaveBlock} className="p-4 md:p-6 space-y-4">
               {formMode === "intervalo" ? (
                 <>
                   <p className="text-xs text-gray-500 dark:text-gray-400">
@@ -1818,7 +1818,7 @@ export default function AgendaPage() {
 
               {blockError && <p className="text-sm text-red-500">{blockError}</p>}
 
-              <div className="flex gap-3 pt-2">
+              <div className="sticky bottom-0 z-10 flex gap-3 -mx-4 md:-mx-6 -mb-4 md:-mb-6 px-4 md:px-6 py-3 md:pb-6 bg-white dark:bg-[#13131f] border-t border-gray-100 dark:border-[rgba(170,85,249,0.1)]">
                 <button
                   type="button"
                   onClick={() => setShowForm(false)}
