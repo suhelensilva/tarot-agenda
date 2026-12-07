@@ -297,14 +297,14 @@ export default function ServicosPage() {
   return (
     <div className="p-4 md:p-8">
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Serviços</h1>
-          <p className="text-gray-500 text-sm mt-0.5">{active.length} serviço{active.length !== 1 ? "s" : ""} ativo{active.length !== 1 ? "s" : ""}</p>
+      <div className="flex items-center justify-between gap-2 mb-5 md:mb-6">
+        <div className="min-w-0">
+          <h1 className="text-xl md:text-2xl font-bold text-gray-900 dark:text-white">Serviços</h1>
+          <p className="text-gray-500 text-xs md:text-sm mt-0.5 whitespace-nowrap">{active.length} serviço{active.length !== 1 ? "s" : ""} ativo{active.length !== 1 ? "s" : ""}</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 md:gap-2 shrink-0">
           {/* View toggle */}
-          <div className="flex items-center border border-gray-200 rounded-lg overflow-hidden">
+          <div className="flex items-center border border-gray-200 dark:border-[rgba(170,85,249,0.25)] rounded-lg overflow-hidden">
             <button
               onClick={() => setViewMode("card")}
               className={`p-2 transition-colors ${viewMode === "card" ? "bg-purple-600 text-white" : "text-gray-400 hover:text-gray-600 hover:bg-gray-50"}`}
@@ -322,15 +322,16 @@ export default function ServicosPage() {
           </div>
           <button
             onClick={openNewCat}
-            className="flex items-center gap-2 border border-gray-200 text-gray-600 hover:border-purple-300 hover:text-purple-600 px-3 py-2 rounded-lg text-sm font-medium transition-colors"
+            title="Nova categoria"
+            className="flex items-center gap-2 border border-gray-200 dark:border-[rgba(170,85,249,0.25)] text-gray-600 dark:text-gray-300 hover:border-purple-300 hover:text-purple-600 p-2 md:px-3 md:py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap"
           >
-            <FolderOpen size={15} /> Nova categoria
+            <FolderOpen size={15} /> <span className="hidden md:inline">Nova categoria</span>
           </button>
           <button
             onClick={openNew}
-            className="flex items-center gap-2 bg-purple-600 hover:bg-purple-500 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors"
+            className="flex items-center gap-1.5 md:gap-2 bg-purple-600 hover:bg-purple-500 text-white px-3 md:px-4 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap"
           >
-            <Plus size={16} /> Novo serviço
+            <Plus size={16} /> <span className="md:hidden">Novo</span><span className="hidden md:inline">Novo serviço</span>
           </button>
         </div>
       </div>
