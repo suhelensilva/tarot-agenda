@@ -274,45 +274,41 @@ export default function ClientesPage() {
                   {c.name[0].toUpperCase()}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <p className="font-medium text-gray-900 dark:text-white truncate">{c.name}</p>
+                  <p className="font-medium text-gray-900 dark:text-white leading-snug line-clamp-2 md:truncate">{c.name}</p>
+                  <p className="text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap mt-0.5">
+                    {formatPhone(c.phone)}
+                    {c.birthDate && <span className="hidden md:inline text-xs text-gray-400 dark:text-gray-500"> · {formatDate(c.birthDate)}</span>}
+                  </p>
+                </div>
+                <div className="shrink-0 flex flex-col items-end gap-1.5">
+                  <div className="flex items-center gap-1 md:gap-1.5 text-[10px] md:text-xs text-gray-400 dark:text-gray-500">
                     {c.tag && (
-                      <span className={`hidden md:inline text-xs font-semibold px-2 py-0.5 rounded-full border shrink-0 ${TAG_STYLES[c.tag] ?? "bg-gray-100 text-gray-600 border-gray-200"}`}>
+                      <span className={`font-medium md:font-semibold px-1.5 md:px-2 py-px md:py-0.5 rounded-full border leading-tight ${TAG_STYLES[c.tag] ?? "bg-gray-100 text-gray-600 border-gray-200"}`}>
                         {c.tag}
                       </span>
                     )}
+                    <span className="whitespace-nowrap">{c._count.appointments} atend.</span>
                   </div>
-                  <p className="text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">{formatPhone(c.phone)}</p>
-                  <div className="md:hidden flex items-center gap-2 mt-1 text-[11px] text-gray-400 dark:text-gray-500">
-                    {c.tag && (
-                      <span className={`font-semibold px-1.5 py-0.5 rounded-full border ${TAG_STYLES[c.tag] ?? "bg-gray-100 text-gray-600 border-gray-200"}`}>
-                        {c.tag}
-                      </span>
-                    )}
-                    <span>{c._count.appointments} atend.</span>
+                  <div className="flex items-center gap-1">
+                    <div className="hidden md:flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        onClick={(e) => openEdit(e, c)}
+                        className="p-1.5 text-gray-400 hover:text-purple-600 dark:hover:text-[#aa55f9] rounded-md hover:bg-purple-50 dark:hover:bg-[rgba(170,85,249,0.1)] transition-colors"
+                        title="Editar"
+                      >
+                        <Edit2 size={14} />
+                      </button>
+                      <button
+                        onClick={(e) => handleDelete(e, c.id)}
+                        className="p-1.5 text-gray-400 hover:text-red-500 rounded-md hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors"
+                        title="Excluir"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                    <ChevronRight size={16} className="text-gray-400 dark:text-gray-600" />
                   </div>
                 </div>
-                <div className="hidden md:block text-right shrink-0 text-xs text-gray-400 dark:text-gray-500">
-                  <p>{c._count.appointments} atend.</p>
-                  {c.birthDate && <p className="mt-0.5">{formatDate(c.birthDate)}</p>}
-                </div>
-                <div className="hidden md:flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
-                  <button
-                    onClick={(e) => openEdit(e, c)}
-                    className="p-1.5 text-gray-400 hover:text-purple-600 dark:hover:text-[#aa55f9] rounded-md hover:bg-purple-50 dark:hover:bg-[rgba(170,85,249,0.1)] transition-colors"
-                    title="Editar"
-                  >
-                    <Edit2 size={14} />
-                  </button>
-                  <button
-                    onClick={(e) => handleDelete(e, c.id)}
-                    className="p-1.5 text-gray-400 hover:text-red-500 rounded-md hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors"
-                    title="Excluir"
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-                <ChevronRight size={16} className="text-gray-400 dark:text-gray-600 shrink-0" />
               </div>
             ))}
           </div>
