@@ -193,52 +193,53 @@ export function PlanejamentoVendas({ storageKey, loadReal }: Props) {
   const trafficMissing = plan.adSpend > 0 && (plan.costPerConversation <= 0 || plan.closeRate <= 0)
 
   return (
-    <div className="p-4 lg:p-8 space-y-5">
+    <div className="p-4 lg:p-8 space-y-4 sm:space-y-5">
 
       {/* Cabeçalho */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-3 sm:gap-4">
         <div className="space-y-2">
-          <Link href="/dashboard/relatorios" className="inline-flex items-center gap-1.5 text-sm font-semibold text-white bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:brightness-110 rounded-xl px-4 py-2 transition shadow-[0_0_16px_rgba(192,38,211,0.3)]">
+          <Link href="/dashboard/relatorios" className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-white bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:brightness-110 rounded-xl px-3 sm:px-4 py-1.5 sm:py-2 transition shadow-[0_0_16px_rgba(192,38,211,0.3)]">
             <ArrowLeft size={14} /> Relatório financeiro
           </Link>
           <div>
-            <h1 className="text-2xl font-bold bg-gradient-to-r from-violet-600 to-fuchsia-500 bg-clip-text text-transparent">Planejamento de vendas</h1>
-            <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Anúncio, clientes novas e quem volta: veja quanto entra mês a mês.</p>
+            <h1 className="text-xl md:text-2xl font-bold bg-gradient-to-r from-violet-600 to-fuchsia-500 bg-clip-text text-transparent">Planejamento de vendas</h1>
+            <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 mt-1">Anúncio, clientes novas e quem volta: veja quanto entra mês a mês.</p>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
           {real?.hasData && (
             <button onClick={applyReal} disabled={loadingMonth}
-              className="flex items-center gap-2 bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:brightness-110 disabled:opacity-60 text-white px-4 py-2.5 rounded-2xl text-sm font-semibold transition shadow-[0_0_20px_rgba(192,38,211,0.3)]">
-              <Sparkles size={15} /> Média histórica
+              className="flex items-center justify-center gap-1.5 sm:gap-2 bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:brightness-110 disabled:opacity-60 text-white px-3 sm:px-4 py-2 sm:py-2.5 rounded-2xl text-xs sm:text-sm font-semibold transition shadow-[0_0_20px_rgba(192,38,211,0.3)]">
+              <Sparkles size={14} /> Média histórica
             </button>
           )}
           {real?.hasData && (
             <button onClick={() => applyMonth("current")} disabled={loadingMonth}
-              className="flex items-center gap-2 border border-purple-300 dark:border-[rgba(170,85,249,0.4)] text-purple-700 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-[rgba(170,85,249,0.1)] disabled:opacity-60 px-4 py-2.5 rounded-2xl text-sm font-semibold transition-colors">
-              <CalendarCheck size={15} /> Mês atual
+              className="flex items-center justify-center gap-1.5 sm:gap-2 border border-purple-300 dark:border-[rgba(170,85,249,0.4)] text-purple-700 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-[rgba(170,85,249,0.1)] disabled:opacity-60 px-3 sm:px-4 py-2 sm:py-2.5 rounded-2xl text-xs sm:text-sm font-semibold transition-colors">
+              <CalendarCheck size={14} /> Mês atual
             </button>
           )}
           {real?.hasData && (
-            <div className="flex items-center gap-1.5 border border-purple-200 dark:border-[rgba(170,85,249,0.3)] rounded-2xl px-3 py-1.5">
+            <div className="flex items-center justify-between gap-1.5 border border-purple-200 dark:border-[rgba(170,85,249,0.3)] rounded-2xl px-3 py-1.5 min-w-0">
               <input
                 type="month"
                 value={specificMonth}
                 onChange={(e) => setSpecificMonth(e.target.value)}
-                className="bg-transparent text-sm text-gray-700 dark:text-gray-200 outline-none"
+                aria-label="Escolher um mês"
+                className="bg-transparent text-xs sm:text-sm text-gray-700 dark:text-gray-200 outline-none min-w-0 w-full sm:w-auto"
               />
               <button
                 onClick={() => specificMonth && applyMonth(specificMonth)}
                 disabled={!specificMonth || loadingMonth}
                 className="text-xs font-semibold text-purple-600 dark:text-purple-400 hover:text-purple-800 disabled:opacity-40 transition-colors whitespace-nowrap"
               >
-                Usar mês
+                Usar
               </button>
             </div>
           )}
           <button onClick={restart}
-            className="flex items-center gap-2 border border-purple-200 dark:border-[rgba(170,85,249,0.3)] text-purple-600 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-[rgba(170,85,249,0.1)] px-4 py-2.5 rounded-2xl text-sm font-semibold transition-colors">
-            <RotateCcw size={15} /> Recomeçar
+            className="flex items-center justify-center gap-1.5 sm:gap-2 border border-purple-200 dark:border-[rgba(170,85,249,0.3)] text-purple-600 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-[rgba(170,85,249,0.1)] px-3 sm:px-4 py-2 sm:py-2.5 rounded-2xl text-xs sm:text-sm font-semibold transition-colors">
+            <RotateCcw size={14} /> Recomeçar
           </button>
         </div>
       </div>
@@ -258,15 +259,19 @@ export function PlanejamentoVendas({ storageKey, loadReal }: Props) {
           )}
 
           {/* Período + números grandes */}
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm text-gray-500 dark:text-gray-400 mr-1">Planejar os próximos</span>
-            {[3, 6, 9, 12].map((m) => (
-              <button key={m} onClick={() => update({ months: m })} className={chip(months === m)}>{m} meses</button>
-            ))}
-            <span className="text-xs text-gray-400 ml-1">a partir de {labels[0]}</span>
+          <div className="space-y-1.5 sm:space-y-0 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
+            <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 sm:mr-1">
+              Planejar os próximos <span className="sm:hidden text-gray-400">· a partir de {labels[0]}</span>
+            </p>
+            <div className="grid grid-cols-4 gap-1.5 sm:flex sm:gap-2">
+              {[3, 6, 9, 12].map((m) => (
+                <button key={m} onClick={() => update({ months: m })} className={chip(months === m)}>{m} meses</button>
+              ))}
+            </div>
+            <span className="hidden sm:inline text-xs text-gray-400 ml-1">a partir de {labels[0]}</span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
             <KpiCard label={`Faturamento em ${months} ${months === 1 ? "mês" : "meses"}`} value={brl(totals.revenue, false)}
               sub={`${brl(totals.revenue / months, false)} por mês em média`} grad="from-violet-500 via-purple-500 to-fuchsia-500" icon={<Wallet size={18} />} />
             <KpiCard label={totals.profit < 0 ? "Prejuízo no período" : "Lucro no período"} value={brl(totals.profit, false)}
@@ -363,16 +368,16 @@ export function PlanejamentoVendas({ storageKey, loadReal }: Props) {
 
 function KpiCard({ label, value, sub, grad, icon }: { label: string; value: string; sub: string; grad: string; icon: React.ReactNode }) {
   return (
-    <div className={`relative overflow-hidden rounded-3xl p-5 bg-gradient-to-br ${grad} text-white shadow-lg`}>
+    <div className={`relative overflow-hidden rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 md:p-4 xl:p-5 bg-gradient-to-br ${grad} text-white shadow-lg`}>
       <div className="absolute -right-5 -top-5 w-28 h-28 rounded-full bg-white/10" />
       <div className="absolute -right-2 -bottom-9 w-20 h-20 rounded-full bg-white/10" />
       <div className="relative">
-        <div className="flex items-center justify-between mb-3">
-          <p className="text-sm font-medium text-white/85">{label}</p>
-          <div className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">{icon}</div>
+        <div className="flex items-start justify-between gap-2 mb-2 sm:mb-3">
+          <p className="text-[11px] sm:text-sm font-medium text-white/85 leading-snug">{label}</p>
+          <div className="hidden sm:flex w-9 h-9 shrink-0 rounded-xl bg-white/20 backdrop-blur-sm items-center justify-center">{icon}</div>
         </div>
-        <p className="text-2xl font-bold leading-tight tabular-nums">{value}</p>
-        <p className="text-xs text-white/75 mt-1.5">{sub}</p>
+        <p className="text-lg sm:text-2xl md:text-lg xl:text-2xl font-bold leading-tight tabular-nums whitespace-nowrap">{value}</p>
+        <p className="text-[10px] sm:text-xs text-white/75 mt-1 sm:mt-1.5 leading-snug">{sub}</p>
       </div>
     </div>
   )
@@ -384,7 +389,7 @@ function StepCard({ n, icon, title, subtitle, grad, children }: {
   n: number; icon: React.ReactNode; title: string; subtitle: string; grad: string; children: React.ReactNode
 }) {
   return (
-    <section className={`${card} p-5`}>
+    <section className={`${card} p-4 sm:p-5`}>
       <div className="flex items-center gap-3 mb-4">
         <div className={`relative w-10 h-10 rounded-2xl bg-gradient-to-br ${grad} text-white flex items-center justify-center shadow-[0_6px_18px_rgba(139,92,246,0.25)]`}>
           {icon}
@@ -555,7 +560,7 @@ function RealCard({ real, onApply }: { real: RealNumbers; onApply: () => void })
     ["1ª leitura · recompra", `${brl(real.ticketFirst, false)} · ${brl(real.ticketRepeat, false)}`],
   ]
   return (
-    <section className={`${card} p-5 overflow-hidden`}>
+    <section className={`${card} p-4 sm:p-5 overflow-hidden`}>
       <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-violet-500 via-fuchsia-500 to-pink-500" />
       <div className="flex items-start justify-between gap-3 mb-3">
         <div className="flex items-center gap-3">
@@ -618,7 +623,7 @@ function FlowCard({ plan, result, months }: { plan: PlanInput; result: PlanResul
   const { totals, insights } = result
   const per = (v: number) => v / months
   return (
-    <section className={`${card} p-5 md:p-6`}>
+    <section className={`${card} p-4 sm:p-5 md:p-6`}>
       <div className="flex flex-wrap items-end justify-between gap-2 mb-5">
         <div>
           <h2 className="font-semibold text-gray-900 dark:text-white text-base">O caminho do dinheiro</h2>
@@ -626,8 +631,8 @@ function FlowCard({ plan, result, months }: { plan: PlanInput; result: PlanResul
         </div>
       </div>
 
-      <div className="overflow-x-auto cmp-scroll pb-2 -mx-1 px-1">
-        <div className="min-w-[500px] space-y-6">
+      <div className="md:overflow-x-auto cmp-scroll md:pb-2 md:-mx-1 md:px-1">
+        <div className="md:min-w-[500px] space-y-6">
           <Lane title="Clientes novas" dot="bg-violet-500">
             <FlowStep icon={<Megaphone size={22} />} grad="from-violet-500 to-indigo-500" title="Anúncio" value={brl(totals.adSpend, false)}
               sub={plan.growth > 0 ? `+${dec(plan.growth)}% ao mês` : `${brl(per(totals.adSpend), false)}/mês`} />
@@ -672,31 +677,36 @@ function Lane({ title, dot, children }: { title: string; dot: string; children: 
       <p className="flex items-center gap-2 text-xs font-semibold text-gray-500 dark:text-gray-400 mb-3">
         <span className={`w-2.5 h-2.5 rounded-full ${dot}`} /> {title}
       </p>
-      <div className="flex items-start">{children}</div>
+      <div className="flex flex-col md:flex-row md:items-start">{children}</div>
     </div>
   )
 }
 
 function FlowStep({ icon, grad, title, value, sub }: { icon: React.ReactNode; grad: string; title: string; value: string; sub?: string }) {
   return (
-    <div className="flex flex-col items-center text-center flex-1 min-w-[84px]">
-      <div className={`w-14 h-14 rounded-full bg-gradient-to-br ${grad} text-white flex items-center justify-center shadow-[0_8px_22px_rgba(139,92,246,0.28)] ring-4 ring-purple-50 dark:ring-white/5`}>
+    <div className="flex md:flex-col items-center gap-3 md:gap-0 md:text-center md:flex-1 md:min-w-[84px]">
+      <div className={`w-10 h-10 md:w-14 md:h-14 shrink-0 rounded-full bg-gradient-to-br ${grad} text-white flex items-center justify-center shadow-[0_8px_22px_rgba(139,92,246,0.28)] ring-2 md:ring-4 ring-purple-50 dark:ring-white/5 [&_svg]:size-[18px] md:[&_svg]:size-[22px]`}>
         {icon}
       </div>
-      <p className="mt-2 text-[13px] font-bold text-gray-900 dark:text-white leading-tight">{title}</p>
-      <p className="text-[13px] font-semibold text-gray-600 dark:text-gray-300 tabular-nums leading-tight mt-0.5">{value}</p>
-      {sub && <p className="text-[10px] text-gray-400 leading-snug mt-0.5">{sub}</p>}
+      <div className="flex-1 min-w-0 flex items-center justify-between gap-2 md:flex-none md:flex-col md:gap-0">
+        <div className="min-w-0 md:contents">
+          <p className="md:order-1 md:mt-2 text-[13px] font-bold text-gray-900 dark:text-white leading-tight">{title}</p>
+          {sub && <p className="md:order-3 text-[10px] text-gray-400 leading-snug mt-0.5">{sub}</p>}
+        </div>
+        <p className="md:order-2 text-[13px] font-semibold text-gray-600 dark:text-gray-300 tabular-nums leading-tight md:mt-0.5 whitespace-nowrap">{value}</p>
+      </div>
     </div>
   )
 }
 
 function FlowArrow({ label, warn = false }: { label: string; warn?: boolean }) {
   return (
-    <div className="flex flex-col items-center shrink-0 w-[60px] pt-3">
+    <div className="flex md:flex-col items-center gap-3 md:gap-0 shrink-0 md:w-[60px] md:pt-3 pl-[19px] md:pl-0">
+      <span className="md:hidden h-6 border-l-2 border-dotted border-purple-300 dark:border-purple-500/60" aria-hidden />
       <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full text-center leading-tight ${
         warn ? "bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-300" : "bg-purple-50 text-purple-600 dark:bg-white/5 dark:text-purple-300"
       }`}>{label}</span>
-      <span className="mt-1 flex items-center text-purple-300 dark:text-purple-500/60" aria-hidden>
+      <span className="hidden mt-1 md:flex items-center text-purple-300 dark:text-purple-500/60" aria-hidden>
         <span className="w-8 border-t-2 border-dotted border-current" />
         <ChevronRight size={14} className="-ml-1" />
       </span>
@@ -741,7 +751,7 @@ function ChartCard({ rows, labels }: { rows: MonthResult[]; labels: string[] }) 
     adSpend: r.adSpend,
   }))
   return (
-    <section className={`${card} p-5 md:p-6`}>
+    <section className={`${card} p-4 sm:p-5 md:p-6`}>
       <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
         <div>
           <h2 className="font-semibold text-gray-900 dark:text-white text-base">Mês a mês</h2>
@@ -849,7 +859,7 @@ function InsightsCard({ plan, result, real }: { plan: PlanInput; result: PlanRes
   }
 
   return (
-    <section className={`${card} p-5 md:p-6`}>
+    <section className={`${card} p-4 sm:p-5 md:p-6`}>
       <h2 className="font-semibold text-gray-900 dark:text-white text-base">O que esses números dizem</h2>
       <p className="text-xs text-gray-400 mt-0.5 mb-4">Tráfego olhado do jeito de quem vende leitura: a cliente não compra uma vez só</p>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -906,10 +916,76 @@ function MonthTable({ rows, labels, totals, onAdSpend }: {
   const th = "text-right font-medium py-2 px-2 whitespace-nowrap"
   const td = "py-2 px-2 text-right tabular-nums whitespace-nowrap"
   return (
-    <section className={`${card} p-5 md:p-6`}>
+    <section className={`${card} p-4 sm:p-5 md:p-6`}>
       <h2 className="font-semibold text-gray-900 dark:text-white text-base">Tabela mês a mês</h2>
       <p className="text-xs text-gray-400 mt-0.5 mb-4">Quer mudar o anúncio de um mês só (uma promoção, uma data forte)? Mude direto na coluna Anúncio.</p>
-      <div className="overflow-x-auto cmp-scroll -mx-1 px-1">
+      {/* Celular: um cartão por mês */}
+      <div className="md:hidden space-y-2.5">
+        {rows.map((r, i) => (
+          <div key={r.index} className="rounded-2xl bg-purple-50/60 dark:bg-white/[0.03] p-3">
+            <div className="flex items-center justify-between gap-2 mb-2.5">
+              <span className="text-sm font-semibold text-gray-800 dark:text-gray-100">{labels[i]}</span>
+              <div className="flex items-center gap-1">
+                <span className="text-[11px] text-gray-400">Anúncio</span>
+                <div className={`w-[112px] rounded-xl ${r.adSpendManual ? "ring-2 ring-fuchsia-400/60" : ""}`}>
+                  <NumField value={r.adSpend} onChange={(v) => onAdSpend(i, v)} prefix="R$" decimals={2} ariaLabel={`Anúncio em ${labels[i]}`} compact />
+                </div>
+                {r.adSpendManual && (
+                  <button onClick={() => onAdSpend(i, null)} aria-label={`Voltar o anúncio de ${labels[i]} ao valor do plano`}
+                    className="p-1 rounded-lg text-fuchsia-500 hover:bg-fuchsia-50 dark:hover:bg-fuchsia-500/10">
+                    <Undo2 size={13} />
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className="grid grid-cols-4 gap-1 text-center">
+              {([["Conversas", int(r.conversations), "text-gray-700 dark:text-gray-200"], ["Novas", int(r.newClients), "text-violet-600 dark:text-violet-300"],
+                ["Voltaram", int(r.returning), "text-pink-600 dark:text-pink-300"], ["Leituras", int(r.readings), "text-gray-700 dark:text-gray-200"]] as const).map(([k, v, c]) => (
+                <div key={k}>
+                  <p className="text-[10px] text-gray-400">{k}</p>
+                  <p className={`text-sm font-semibold tabular-nums ${c}`}>{v}</p>
+                </div>
+              ))}
+            </div>
+            <div className="grid grid-cols-3 gap-1 text-center mt-2 pt-2 border-t border-purple-100/70 dark:border-white/[0.05]">
+              <div>
+                <p className="text-[10px] text-gray-400">Faturamento</p>
+                <p className="text-[13px] font-semibold tabular-nums text-gray-900 dark:text-white">{brl(r.revenue, false)}</p>
+              </div>
+              <div>
+                <p className="text-[10px] text-gray-400">Lucro</p>
+                <p className={`text-[13px] font-semibold tabular-nums ${r.profit < 0 ? "text-rose-500" : "text-emerald-600 dark:text-emerald-400"}`}>{brl(r.profit, false)}</p>
+              </div>
+              <div>
+                <p className="text-[10px] text-gray-400">Acumulado</p>
+                <p className={`text-[13px] tabular-nums ${r.cumulativeProfit < 0 ? "text-rose-500" : "text-gray-500 dark:text-gray-400"}`}>{brl(r.cumulativeProfit, false)}</p>
+              </div>
+            </div>
+          </div>
+        ))}
+        <div className="rounded-2xl border border-purple-100 dark:border-[rgba(170,85,249,0.15)] p-3">
+          <p className="text-sm font-semibold text-gray-900 dark:text-white mb-2">Total</p>
+          <div className="grid grid-cols-3 gap-1 text-center">
+            <div>
+              <p className="text-[10px] text-gray-400">Anúncio</p>
+              <p className="text-[13px] font-semibold tabular-nums text-gray-900 dark:text-white">{brl(totals.adSpend, false)}</p>
+            </div>
+            <div>
+              <p className="text-[10px] text-gray-400">Faturamento</p>
+              <p className="text-[13px] font-semibold tabular-nums text-gray-900 dark:text-white">{brl(totals.revenue, false)}</p>
+            </div>
+            <div>
+              <p className="text-[10px] text-gray-400">Lucro</p>
+              <p className={`text-[13px] font-semibold tabular-nums ${totals.profit < 0 ? "text-rose-500" : "text-emerald-600 dark:text-emerald-400"}`}>{brl(totals.profit, false)}</p>
+            </div>
+          </div>
+          <p className="text-[11px] text-gray-400 text-center mt-2">
+            {int(totals.conversations)} conversas · {int(totals.newClients)} novas · {int(totals.returning)} voltaram · {int(totals.readings)} leituras
+          </p>
+        </div>
+      </div>
+
+      <div className="hidden md:block overflow-x-auto cmp-scroll -mx-1 px-1">
         <table className="w-full text-sm">
           <thead>
             <tr className="text-[11px] text-gray-400 dark:text-gray-500 border-b border-purple-100/70 dark:border-[rgba(170,85,249,0.1)]">
