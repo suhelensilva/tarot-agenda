@@ -55,6 +55,29 @@ function extensoParaNumeros(fala: string): string {
   return saida.join(" ")
 }
 
+// Campos de texto: troca números falados por extenso por algarismos, mantendo o resto da frase como foi dito.
+// "um", "uma" e "meia" sozinhos ficam (são artigo: "um amor", "uma pergunta"); "um dois três" vira "1 2 3".
+const SEM_ACENTO = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "")
+function textoComNumeros(fala: string): string {
+  const tokens = fala.split(/\s+/).filter(Boolean)
+  const ehNum = (t: string) => { const w = SEM_ACENTO(t).replace(/[^\p{L}]/gu, ""); return w in UNIDADES || w === "mil" }
+  const saida: string[] = []
+  let i = 0
+  while (i < tokens.length) {
+    if (!ehNum(tokens[i])) { saida.push(tokens[i]); i++; continue }
+    // junta "quarenta e sete", "mil novecentos e oitenta", "um dois três"
+    let j = i + 1
+    while (j < tokens.length && (ehNum(tokens[j]) || (SEM_ACENTO(tokens[j]) === "e" && j + 1 < tokens.length && ehNum(tokens[j + 1])))) j++
+    const grupo = tokens.slice(i, j)
+    const palavra = SEM_ACENTO(grupo[0]).replace(/[^\p{L}]/gu, "")
+    if (grupo.length === 1 && (palavra === "um" || palavra === "uma" || palavra === "meia")) { saida.push(grupo[0]); i = j; continue }
+    const fim = grupo[grupo.length - 1].match(/[^\p{L}\p{N}]+$/u)?.[0] ?? "" // pontuação que veio colada ("três,")
+    saida.push(extensoParaNumeros(grupo.map((t) => t.replace(/[^\p{L}\p{N}]+$/u, "")).join(" ")) + fim)
+    i = j
+  }
+  return saida.join(" ")
+}
+
 const ehTelefone = (el: HTMLInputElement) =>
   el.type === "tel" || el.inputMode === "tel" || /^\(\d{2}\)/.test(el.placeholder)
 
@@ -118,7 +141,8 @@ function colocarNoCampo(fala: string) {
   }
 
   const atual = el.value
-  escrever(el, atual && !/\s$/.test(atual) ? `${atual} ${texto}` : atual + texto)
+  const frase = textoComNumeros(texto)
+  escrever(el, atual && !/\s$/.test(atual) ? `${atual} ${frase}` : atual + frase)
 }
 
 export function VoiceDictation() {
