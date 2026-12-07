@@ -4,7 +4,7 @@ import { formatCurrency } from "@/lib/utils"
 import { summarizeDay } from "@/lib/worked-hours"
 import { formatHours } from "@/lib/comparativo"
 import { CalendarDays, Users, TrendingUp, Clock } from "lucide-react"
-import { BirthdaySummary, type BirthdayItem } from "@/components/birthday-summary"
+import { BirthdaySummary } from "@/components/birthday-summary"
 
 // Datas de nascimento são salvas como UTC midnight (ex: "1988-06-09T00:00:00Z").
 // Usar timeZone:"UTC" preserva o dia original; nunca converter para SP, senão
@@ -14,11 +14,6 @@ function getMMDD(date: Date | string): string {
   const s = d.toLocaleDateString("en-CA", { timeZone: "UTC" }) // "YYYY-MM-DD"
   const parts = s.split("-")
   return `${parts[1]}-${parts[2]}` // "MM-DD"
-}
-function formatBirthday(birthDate: Date | string): string {
-  const d = new Date(birthDate)
-  // getUTC* preserva o dia original armazenado como UTC midnight
-  return `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}`
 }
 export default async function DashboardPage() {
   const session = await auth()
@@ -92,22 +87,14 @@ export default async function DashboardPage() {
   const weekDays = Array.from({ length: 7 }, (_, i) => getMMDD(new Date(nowBR.getTime() + i * 24 * 60 * 60 * 1000)))
   const currentMM = todayMMDD.slice(0, 2)
 
-  const toItem = (c: { id: string; name: string; birthDate: Date | null }): BirthdayItem => ({
-    id: c.id,
-    name: c.name,
-    date: formatBirthday(c.birthDate!),
-    isToday: getMMDD(c.birthDate!) === todayMMDD,
-  })
-  const byDay = (a: { birthDate: Date | null }, b: { birthDate: Date | null }) =>
-    weekDays.indexOf(getMMDD(a.birthDate!)) - weekDays.indexOf(getMMDD(b.birthDate!)) || getMMDD(a.birthDate!).localeCompare(getMMDD(b.birthDate!))
-  const birthdaysWeek = clientsWithBirthday
-    .filter((c) => weekDays.includes(getMMDD(c.birthDate!)))
-    .sort(byDay)
-    .map(toItem)
-  const birthdaysMonth = clientsWithBirthday
+  const birthdaysWeek = clientsWithBirthday.filter((c) => weekDays.includes(getMMDD(c.birthDate!))).length
+  const birthdayNames = clientsWithBirthday
     .filter((c) => getMMDD(c.birthDate!).startsWith(currentMM + "-"))
     .sort((a, b) => getMMDD(a.birthDate!).localeCompare(getMMDD(b.birthDate!)))
-    .map(toItem)
+    .map((c) => {
+      const [mmPart, dd] = getMMDD(c.birthDate!).split("-")
+      return { id: c.id, name: c.name, date: `${dd}/${mmPart}`, thisWeek: weekDays.includes(`${mmPart}-${dd}`) }
+    })
 
   const stats = [
     { label: "Clientes",              value: totalClients,                                   icon: Users,        color: "text-blue-500",   bg: "bg-blue-50   dark:bg-blue-500/10",   glow: "rgba(59,130,246,0.5)"   },
@@ -211,7 +198,7 @@ export default async function DashboardPage() {
 
         {/* Aniversariantes */}
         <div className="order-first xl:order-none">
-          <BirthdaySummary week={birthdaysWeek} month={birthdaysMonth} />
+          <BirthdaySummary week={birthdaysWeek} names={birthdayNames} />
         </div>
 
       </div>
