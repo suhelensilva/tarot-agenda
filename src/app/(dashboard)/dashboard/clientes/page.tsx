@@ -287,7 +287,7 @@ export default function ClientesPage() {
                     <span className="whitespace-nowrap">{c._count.appointments} atend.</span>
                     {c.tag && (
                       <span
-                        className={`inline-block text-center truncate w-16 md:w-[var(--tag-w)] font-medium md:font-semibold px-1.5 md:px-2 py-px md:py-0.5 rounded-full border leading-tight ${labelColor(c.tag) ? "" : TAG_STYLES[c.tag] ?? "bg-gray-100 text-gray-600 border-gray-200"}`}
+                        className={`inline-block text-center truncate w-16 min-[480px]:w-[var(--tag-w)] font-medium md:font-semibold px-1.5 md:px-2 py-px md:py-0.5 rounded-full border leading-tight ${labelColor(c.tag) ? "" : TAG_STYLES[c.tag] ?? "bg-gray-100 text-gray-600 border-gray-200"}`}
                         style={{
                           ["--tag-w" as string]: `calc(${tagWidth}ch + 1.25em)`,
                           ...(labelColor(c.tag) ? { background: labelColor(c.tag) + "22", color: labelColor(c.tag), borderColor: labelColor(c.tag) + "55" } : {}),
