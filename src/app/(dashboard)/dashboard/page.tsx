@@ -136,17 +136,17 @@ export default async function DashboardPage() {
 
   return (
     <div className="p-4 md:p-8">
-      <div className="mb-8">
-        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
+      <div className="mb-5 md:mb-8">
+        <h1 className="text-xl md:text-2xl font-bold text-gray-900 dark:text-white">
           Olá, <span className="dark:text-[#aa55f9]">{session?.user.name?.split(" ")[0]}</span> 👋
         </h1>
         <p className="text-gray-500 dark:text-gray-400 mt-1">Aqui está o resumo de hoje</p>
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4 mb-6">
         {stats.map((stat) => (
-          <div key={stat.label} className="relative bg-white dark:bg-[#13131f] rounded-xl border border-gray-200 dark:border-[rgba(170,85,249,0.15)] p-6 dark:hover:border-[rgba(170,85,249,0.3)] transition-all overflow-hidden group">
+          <div key={stat.label} className="relative bg-white dark:bg-[#13131f] rounded-xl border border-gray-200 dark:border-[rgba(170,85,249,0.15)] p-4 md:p-6 dark:hover:border-[rgba(170,85,249,0.3)] transition-all overflow-hidden group">
             {/* Glow neon embaixo — só no dark */}
             <div
               className="absolute bottom-0 left-1/2 -translate-x-1/2 w-3/4 h-px opacity-0 dark:opacity-100 transition-all duration-300 group-hover:opacity-100 group-hover:h-0.5"
@@ -156,11 +156,11 @@ export default async function DashboardPage() {
               className="absolute bottom-0 left-1/2 -translate-x-1/2 w-2/3 h-8 opacity-0 dark:opacity-100 pointer-events-none"
               style={{ background: `radial-gradient(ellipse at bottom, ${stat.glow} 0%, transparent 80%)` }}
             />
-            <div className={`${stat.bg} ${stat.color} w-10 h-10 rounded-lg flex items-center justify-center mb-4 relative z-10`}>
-              <stat.icon size={20} />
+            <div className={`${stat.bg} ${stat.color} w-8 h-8 md:w-10 md:h-10 rounded-lg flex items-center justify-center mb-2 md:mb-4 relative z-10`}>
+              <stat.icon size={18} />
             </div>
-            <p className="text-2xl font-bold text-gray-900 dark:text-white relative z-10">{stat.value}</p>
-            <p className="text-sm text-gray-500 dark:text-gray-400 mt-1 relative z-10">{stat.label}</p>
+            <p className="text-lg md:text-2xl font-bold text-gray-900 dark:text-white relative z-10 truncate">{stat.value}</p>
+            <p className="text-xs md:text-sm text-gray-500 dark:text-gray-400 mt-0.5 md:mt-1 relative z-10 leading-tight">{stat.label}</p>
           </div>
         ))}
       </div>
