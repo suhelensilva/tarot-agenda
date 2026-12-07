@@ -712,14 +712,12 @@ export default function ClienteDetailPage() {
         {tab === "atendimentos" && (
           <div className="max-w-2xl">
             {paidAppointments.length > 0 && (
-              <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-green-200 dark:border-green-500/25 bg-green-50 dark:bg-green-500/[0.07] px-4 py-3">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-green-700 dark:text-green-400">Total pago</p>
-                  <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                    {paidAppointments.length} {paidAppointments.length === 1 ? "atendimento" : "atendimentos"}
-                  </p>
-                </div>
-                <p className="text-xl font-bold text-green-700 dark:text-green-400 whitespace-nowrap">{formatCurrency(paidTotal)}</p>
+              <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-green-200 dark:border-green-500/20 bg-green-50 dark:bg-green-500/[0.06] px-3 py-1.5 text-xs">
+                <p className="text-gray-500 dark:text-gray-400">
+                  <span className="font-semibold text-green-700 dark:text-green-400">Total pago</span>
+                  {" · "}{paidAppointments.length} {paidAppointments.length === 1 ? "atendimento" : "atendimentos"}
+                </p>
+                <p className="font-semibold text-green-700 dark:text-green-400 whitespace-nowrap">{formatCurrency(paidTotal)}</p>
               </div>
             )}
             {pendingBox && <div className="mb-4">{pendingBox}</div>}
