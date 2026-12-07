@@ -1391,6 +1391,7 @@ export default function AgendaPage() {
                       <input
                         value={newClient.phone}
                         onChange={(e) => setNewClient((p) => ({ ...p, phone: e.target.value }))}
+                        inputMode="tel"
                         placeholder="(00) 00000-0000"
                         className="w-full border border-gray-200 dark:border-[rgba(170,85,249,0.2)] dark:bg-[rgba(255,255,255,0.05)] rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-400 dark:focus:ring-[rgba(170,85,249,0.4)] dark:placeholder-gray-600"
                       />
