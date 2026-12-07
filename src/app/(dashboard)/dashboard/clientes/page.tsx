@@ -276,14 +276,10 @@ export default function ClientesPage() {
                   {c.name[0].toUpperCase()}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="font-medium text-gray-900 dark:text-white leading-snug line-clamp-2 md:truncate">{c.name}</p>
-                  <p className="text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap mt-0.5">
-                    {formatPhone(c.phone)}
-                    {c.birthDate && <span className="hidden md:inline text-xs text-gray-400 dark:text-gray-500"> · {formatDate(c.birthDate)}</span>}
-                  </p>
+                  <p className="text-sm md:text-base font-medium text-gray-900 dark:text-white leading-snug line-clamp-2 md:truncate">{c.name}</p>
                 </div>
                 <div className="shrink-0 flex flex-col items-end gap-1.5">
-                  <div className="flex items-center gap-1 md:gap-1.5 text-[10px] md:text-xs text-gray-400 dark:text-gray-500">
+                  <div className="flex items-center gap-1 md:gap-1.5 text-[11px] md:text-xs text-gray-400 dark:text-gray-500">
                     <span className="whitespace-nowrap">{c._count.appointments} atend.</span>
                     {c.tag && (
                       <span
