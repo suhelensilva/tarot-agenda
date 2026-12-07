@@ -152,16 +152,16 @@ export default function RelatoriosPage() {
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Relatório Financeiro</h1>
+            <h1 className="text-xl md:text-2xl font-bold text-gray-900 dark:text-white">Relatório Financeiro</h1>
             <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">Acompanhe receitas, despesas e lucro</p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
             <Link href="/dashboard/relatorios/planejamento"
-              className="flex items-center gap-2 border border-purple-200 dark:border-[rgba(170,85,249,0.3)] text-purple-600 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-[rgba(170,85,249,0.1)] px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors">
+              className="flex items-center gap-2 border border-purple-200 dark:border-[rgba(170,85,249,0.3)] text-purple-600 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-[rgba(170,85,249,0.1)] justify-center px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap">
               <Calculator size={15} /> Planejar vendas
             </Link>
             <Link href="/dashboard/relatorios/comparar"
-              className="flex items-center gap-2 border border-purple-200 dark:border-[rgba(170,85,249,0.3)] text-purple-600 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-[rgba(170,85,249,0.1)] px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors">
+              className="flex items-center gap-2 border border-purple-200 dark:border-[rgba(170,85,249,0.3)] text-purple-600 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-[rgba(170,85,249,0.1)] justify-center px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap">
               <ArrowLeftRight size={15} /> Comparar períodos
             </Link>
             <button
@@ -185,12 +185,12 @@ export default function RelatoriosPage() {
               }}
               disabled={syncingMeta}
               title="Importar gasto do mês atual direto da Meta Ads"
-              className="flex items-center gap-2 border border-blue-200 dark:border-blue-700 text-blue-600 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-900/30 px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors disabled:opacity-50"
+              className="flex items-center gap-2 border border-blue-200 dark:border-blue-700 text-blue-600 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-900/30 justify-center px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors disabled:opacity-50 whitespace-nowrap"
             >
               {syncingMeta ? "Sincronizando..." : "⬇ Meta Ads"}
             </button>
             <button onClick={openNewExp}
-              className="flex items-center gap-2 bg-purple-600 hover:bg-purple-500 text-white px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors shadow-sm">
+              className="flex items-center justify-center gap-2 bg-purple-600 hover:bg-purple-500 text-white px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors shadow-sm whitespace-nowrap">
               <Plus size={15} /> Registrar despesa
             </button>
           </div>
@@ -200,7 +200,7 @@ export default function RelatoriosPage() {
         <div className="flex flex-wrap items-center gap-2">
           {(Object.keys(PERIOD_LABELS) as Period[]).map((p) => (
             <button key={p} onClick={() => setPeriod(p)}
-              className={`px-4 py-1.5 rounded-full text-sm font-medium transition-all ${
+              className={`px-3 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm font-medium transition-all ${
                 period === p
                   ? "bg-purple-600 text-white shadow-sm"
                   : "bg-white dark:bg-[#13131f] border border-gray-200 dark:border-[rgba(170,85,249,0.15)] text-gray-600 dark:text-gray-400 hover:border-purple-300 dark:hover:border-[rgba(170,85,249,0.4)]"
@@ -226,7 +226,7 @@ export default function RelatoriosPage() {
         ) : data ? (
           <>
             {/* ── 4 Cards gradiente ──────────────────────────────────────── */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
               <GradCard label="Receita total"      value={formatCurrency(data.summary.totalRevenue)}  delta={data.summary.revenueDelta}  gradient="from-teal-400 via-cyan-400 to-sky-500"        icon={<DollarSign size={18}/>} />
               <GradCard label="Entradas"           value={`${data.summary.totalSessions} sessões`} subValue={formatCurrency(data.summary.totalRevenue)} gradient="from-violet-400 via-purple-500 to-indigo-500" icon={<ArrowUpRight size={18}/>} />
               <GradCard label="Saídas"             value={formatCurrency(data.summary.totalExpenses)} delta={data.summary.expensesDelta} deltaInvert gradient="from-rose-400 via-pink-500 to-fuchsia-500"   icon={<ArrowDownRight size={18}/>} />
@@ -237,13 +237,13 @@ export default function RelatoriosPage() {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
 
               {/* AreaChart — 2/3 */}
-              <div className="lg:col-span-2 bg-white dark:bg-[#0f0f1a] border border-gray-100 dark:border-[rgba(170,85,249,0.12)] rounded-2xl p-6 shadow-sm">
-                <div className="flex items-center justify-between mb-6">
+              <div className="lg:col-span-2 bg-white dark:bg-[#0f0f1a] border border-gray-100 dark:border-[rgba(170,85,249,0.12)] rounded-2xl p-4 sm:p-6 shadow-sm">
+                <div className="flex flex-wrap items-start justify-between gap-2 mb-4 sm:mb-6">
                   <div>
                     <h2 className="font-semibold text-gray-900 dark:text-white text-base">Faturamento</h2>
                     <p className="text-xs text-gray-400 mt-0.5">Receita, despesas e lucro no período</p>
                   </div>
-                  <div className="flex items-center gap-4 text-[11px] text-gray-500 dark:text-gray-400">
+                  <div className="flex items-center gap-3 sm:gap-4 text-[11px] text-gray-500 dark:text-gray-400">
                     <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-violet-500 inline-block"/>Receita</span>
                     <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-rose-400 inline-block"/>Despesas</span>
                     <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-emerald-400 inline-block"/>Lucro</span>
@@ -278,7 +278,7 @@ export default function RelatoriosPage() {
               </div>
 
               {/* Donut — 1/3 */}
-              <div className="bg-white dark:bg-[#0f0f1a] border border-gray-100 dark:border-[rgba(170,85,249,0.12)] rounded-2xl p-6 shadow-sm flex flex-col">
+              <div className="bg-white dark:bg-[#0f0f1a] border border-gray-100 dark:border-[rgba(170,85,249,0.12)] rounded-2xl p-4 sm:p-6 shadow-sm flex flex-col">
                 <div className="mb-4">
                   <h2 className="font-semibold text-gray-900 dark:text-white text-base">Despesas</h2>
                   <p className="text-xs text-gray-400 mt-0.5">Pelo nome da despesa</p>
@@ -298,14 +298,14 @@ export default function RelatoriosPage() {
             {/* ── Linha 3: margem + mini gauge ───────────────────────────── */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
               {/* Gauge de lucro */}
-              <div className="bg-white dark:bg-[#0f0f1a] border border-gray-100 dark:border-[rgba(170,85,249,0.12)] rounded-2xl p-6 shadow-sm flex flex-col items-center justify-center">
+              <div className="bg-white dark:bg-[#0f0f1a] border border-gray-100 dark:border-[rgba(170,85,249,0.12)] rounded-2xl p-4 sm:p-6 shadow-sm flex flex-col items-center justify-center">
                 <h2 className="font-semibold text-gray-900 dark:text-white text-base mb-1 w-full">Margem de lucro</h2>
                 <p className="text-xs text-gray-400 mb-4 w-full">Score do período</p>
                 <GaugeChart value={Math.max(0, Math.min(100, data.summary.profitMargin))} />
               </div>
 
               {/* Barras composição — 2/3 */}
-              <div className="lg:col-span-2 bg-white dark:bg-[#0f0f1a] border border-gray-100 dark:border-[rgba(170,85,249,0.12)] rounded-2xl p-6 shadow-sm">
+              <div className="lg:col-span-2 bg-white dark:bg-[#0f0f1a] border border-gray-100 dark:border-[rgba(170,85,249,0.12)] rounded-2xl p-4 sm:p-6 shadow-sm">
                 <h2 className="font-semibold text-gray-900 dark:text-white text-base mb-1">Composição da receita</h2>
                 <p className="text-xs text-gray-400 mb-5">Como a receita bruta se distribui</p>
 
@@ -314,7 +314,7 @@ export default function RelatoriosPage() {
                   <MarginBar label="Despesas"      value={data.summary.totalExpenses} total={data.summary.totalRevenue} color="bg-gradient-to-r from-rose-400 to-pink-500"    colorText="text-rose-400"/>
                 </div>
 
-                <div className="mt-6 grid grid-cols-3 gap-4 pt-5 border-t border-gray-100 dark:border-[rgba(170,85,249,0.08)]">
+                <div className="mt-6 grid grid-cols-3 gap-2 sm:gap-4 pt-5 border-t border-gray-100 dark:border-[rgba(170,85,249,0.08)]">
                   <MiniStat label="Receita bruta"  value={formatCurrency(data.summary.totalRevenue)}  color="text-violet-500"/>
                   <MiniStat label="Total despesas" value={formatCurrency(data.summary.totalExpenses)} color="text-rose-400"/>
                   <MiniStat label="Margem"         value={`${data.summary.profitMargin.toFixed(1)}%`} color="text-emerald-500"/>
@@ -324,7 +324,7 @@ export default function RelatoriosPage() {
 
             {/* ── 3 melhores meses ────────────────────────────────────────── */}
             {data.topMonths && data.topMonths.length > 0 && (
-              <div className="bg-white dark:bg-[#0f0f1a] border border-gray-100 dark:border-[rgba(170,85,249,0.12)] rounded-2xl p-6 shadow-sm">
+              <div className="bg-white dark:bg-[#0f0f1a] border border-gray-100 dark:border-[rgba(170,85,249,0.12)] rounded-2xl p-4 sm:p-6 shadow-sm">
                 <h2 className="font-semibold text-gray-900 dark:text-white text-base mb-1">Seus 3 melhores meses</h2>
                 <p className="text-xs text-gray-400 mb-5">Maior faturamento de todo o histórico</p>
                 <div className="space-y-5">
@@ -353,13 +353,40 @@ export default function RelatoriosPage() {
 
             {/* ── Clientes novas x recorrentes ────────────────────────────── */}
             {data.cohort && (
-              <div className="bg-white dark:bg-[#0f0f1a] border border-gray-100 dark:border-[rgba(170,85,249,0.12)] rounded-2xl p-6 shadow-sm">
+              <div className="bg-white dark:bg-[#0f0f1a] border border-gray-100 dark:border-[rgba(170,85,249,0.12)] rounded-2xl p-4 sm:p-6 shadow-sm">
                 <h2 className="font-semibold text-gray-900 dark:text-white text-base">Clientes novas x recorrentes</h2>
                 <p className="text-xs text-gray-400 mt-0.5 mb-4">Nova = primeiro atendimento pago naquele mês. Recorrente = já tinha pago antes.</p>
                 {data.cohort.months.length === 0 ? (
                   <p className="text-sm text-gray-400 py-6 text-center">Nenhum atendimento pago no período</p>
                 ) : (
-                  <div className="overflow-x-auto">
+                  <>
+                  <div className="md:hidden space-y-2">
+                    {[...data.cohort.months].reverse().map((r) => (
+                      <div key={r.key} className="rounded-xl border border-gray-100 dark:border-[rgba(170,85,249,0.1)] p-3">
+                        <div className="flex items-center justify-between mb-2">
+                          <p className="text-sm font-semibold text-gray-900 dark:text-white capitalize">{r.label ?? r.key}</p>
+                          <p className="text-xs text-gray-500">{r.recurringPct.toFixed(0)}% recorrentes</p>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2 text-xs">
+                          <div className="rounded-lg bg-emerald-50 dark:bg-emerald-500/10 px-2.5 py-2">
+                            <p className="text-gray-500 dark:text-gray-400">Novas</p>
+                            <p className="font-semibold text-emerald-600 dark:text-emerald-400">{r.newCount} · {formatCurrency(r.newRevenue)}</p>
+                          </div>
+                          <div className="rounded-lg bg-violet-50 dark:bg-violet-500/10 px-2.5 py-2">
+                            <p className="text-gray-500 dark:text-gray-400">Recorrentes</p>
+                            <p className="font-semibold text-violet-600 dark:text-violet-400">{r.recurringCount} · {formatCurrency(r.recurringRevenue)}</p>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                    {data.cohort.months.length > 1 && (
+                      <p className="text-xs text-gray-500 dark:text-gray-400 pt-1">
+                        <span className="font-semibold text-gray-900 dark:text-white">Total do período:</span>{" "}
+                        {data.cohort.total.newCount} novas ({formatCurrency(data.cohort.total.newRevenue)}) · {data.cohort.total.recurringCount} recorrentes ({formatCurrency(data.cohort.total.recurringRevenue)}) · {data.cohort.total.recurringPct.toFixed(0)}%
+                      </p>
+                    )}
+                  </div>
+                  <div className="hidden md:block overflow-x-auto">
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="text-[11px] text-gray-400 dark:text-gray-500 font-medium border-b border-gray-100 dark:border-[rgba(170,85,249,0.08)]">
@@ -395,6 +422,7 @@ export default function RelatoriosPage() {
                       </tbody>
                     </table>
                   </div>
+                  </>
                 )}
               </div>
             )}
@@ -403,7 +431,7 @@ export default function RelatoriosPage() {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
 
               {/* Transações — 2/3 */}
-              <div className="lg:col-span-2 bg-white dark:bg-[#0f0f1a] border border-gray-100 dark:border-[rgba(170,85,249,0.12)] rounded-2xl p-6 shadow-sm">
+              <div className="lg:col-span-2 bg-white dark:bg-[#0f0f1a] border border-gray-100 dark:border-[rgba(170,85,249,0.12)] rounded-2xl p-4 sm:p-6 shadow-sm">
                 <div className="flex items-center justify-between mb-4">
                   <div>
                     <h2 className="font-semibold text-gray-900 dark:text-white text-base">Histórico</h2>
@@ -435,7 +463,7 @@ export default function RelatoriosPage() {
               </div>
 
               {/* Top clientes — 1/3 */}
-              <div className="bg-white dark:bg-[#0f0f1a] border border-gray-100 dark:border-[rgba(170,85,249,0.12)] rounded-2xl p-6 shadow-sm">
+              <div className="bg-white dark:bg-[#0f0f1a] border border-gray-100 dark:border-[rgba(170,85,249,0.12)] rounded-2xl p-4 sm:p-6 shadow-sm">
                 <h2 className="font-semibold text-gray-900 dark:text-white text-base mb-1">Top clientes</h2>
                 <p className="text-xs text-gray-400 mb-4">Quem mais investiu · {PERIOD_LABELS[period].toLowerCase()}</p>
 
@@ -475,7 +503,7 @@ export default function RelatoriosPage() {
         ) : null}
 
         {/* ── Todas as despesas ──────────────────────────────────────── */}
-        <div className="bg-white dark:bg-[#0f0f1a] border border-gray-100 dark:border-[rgba(170,85,249,0.12)] rounded-2xl p-6 shadow-sm">
+        <div className="bg-white dark:bg-[#0f0f1a] border border-gray-100 dark:border-[rgba(170,85,249,0.12)] rounded-2xl p-4 sm:p-6 shadow-sm">
           <div className="flex items-center justify-between mb-4">
             <div>
               <h2 className="font-semibold text-gray-900 dark:text-white text-base">Todas as despesas</h2>
@@ -623,19 +651,19 @@ function GradCard({ label, value, subValue, delta, deltaInvert, gradient, icon }
 }) {
   const isPositive = delta != null ? (deltaInvert ? delta < 0 : delta > 0) : null
   return (
-    <div className={`relative overflow-hidden rounded-2xl p-5 bg-gradient-to-br ${gradient} text-white shadow-lg`}>
+    <div className={`relative overflow-hidden rounded-2xl p-3.5 sm:p-5 bg-gradient-to-br ${gradient} text-white shadow-lg`}>
       <div className="absolute -right-4 -top-4 w-28 h-28 rounded-full bg-white/10"/>
       <div className="absolute -right-2 -bottom-8 w-20 h-20 rounded-full bg-white/10"/>
       <div className="relative">
-        <div className="flex items-center justify-between mb-3">
-          <p className="text-sm font-medium text-white/80">{label}</p>
-          <div className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">{icon}</div>
+        <div className="flex items-center justify-between mb-2 sm:mb-3">
+          <p className="text-xs sm:text-sm font-medium text-white/80">{label}</p>
+          <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center [&>svg]:w-4 [&>svg]:h-4 sm:[&>svg]:w-[18px] sm:[&>svg]:h-[18px]">{icon}</div>
         </div>
-        <p className="text-2xl font-bold leading-tight">{value}</p>
-        <div className="flex items-center justify-between mt-1.5 min-h-[18px]">
-          {subValue && <p className="text-xs text-white/70">{subValue}</p>}
+        <p className="text-base sm:text-2xl font-bold leading-tight whitespace-nowrap">{value}</p>
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 mt-1 sm:mt-1.5 min-h-[18px]">
+          {subValue && <p className="text-[11px] sm:text-xs text-white/70">{subValue}</p>}
           {delta != null && (
-            <div className="flex items-center gap-0.5 text-xs font-semibold text-white/90">
+            <div className="flex items-center gap-0.5 text-[11px] sm:text-xs font-semibold text-white/90">
               {isPositive ? <TrendingUp size={11}/> : <TrendingDown size={11}/>}
               {Math.abs(delta).toFixed(1)}% vs ant.
             </div>
@@ -825,7 +853,7 @@ function MarginBar({ label, value, total, color, colorText }: { label: string; v
 function MiniStat({ label, value, color }: { label: string; value: string; color: string }) {
   return (
     <div className="text-center">
-      <p className={`text-xl font-bold ${color}`}>{value}</p>
+      <p className={`text-sm sm:text-xl font-bold whitespace-nowrap ${color}`}>{value}</p>
       <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">{label}</p>
     </div>
   )
@@ -858,7 +886,7 @@ function TxRow({ t, onEdit, onDelete }: { t: Transaction; onEdit?: () => void; o
         {isRev ? "+" : "−"}{formatCurrency(t.amount)}
       </span>
 
-      <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+      <div className="hidden sm:flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
         {onEdit   && <button onClick={onEdit}   className="p-1 text-gray-300 hover:text-purple-500"><Pencil  size={11}/></button>}
         {onDelete && <button onClick={onDelete} className="p-1 text-gray-300 hover:text-rose-500"> <Trash2   size={11}/></button>}
       </div>
