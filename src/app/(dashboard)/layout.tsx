@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth"
 import { redirect } from "next/navigation"
 import Sidebar from "@/components/sidebar"
 import { MobileNav } from "@/components/mobile-nav"
+import { VoiceDictation } from "@/components/voice-dictation"
 import { DashboardShell } from "@/components/dashboard-shell"
 import { TrialBanner } from "@/components/trial-banner"
 
@@ -25,6 +26,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       </div>
       {/* Navegação mobile: bottom tab bar + drawer */}
       <MobileNav user={session.user} />
+      <VoiceDictation />
     </DashboardShell>
   )
 }
