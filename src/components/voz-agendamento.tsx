@@ -24,7 +24,11 @@ export function VozAgendamento({ clients, services, onResult }: {
   const [erro, setErro] = useState<string | null>(null)
   const [suportado, setSuportado] = useState(true)
   const rec = useRef<Recognition | null>(null)
-  const final = useRef("")
+  const final = useRef("") // partes já confirmadas (somam entre as pausas)
+  const ativo = useRef(false) // ela ainda está falando (o celular encerra a escuta a cada pausa; a gente religa)
+  const silencio = useRef<number | null>(null)
+  const ultimo = useRef("") // último trecho confirmado (o Chrome do Android às vezes repete o trecho anterior junto)
+  const terminarRef = useRef<() => void>(() => {})
   // refs para usar as listas atuais dentro dos eventos do reconhecimento
   const dados = useRef({ clients, services, onResult })
   dados.current = { clients, services, onResult }
@@ -35,18 +39,41 @@ export function VozAgendamento({ clients, services, onResult }: {
     if (!SR) { setSuportado(false); return }
     const r = new SR()
     r.lang = "pt-BR"
-    r.continuous = false // para sozinho quando ela termina de falar
+    r.continuous = true // não para na primeira pausa
     r.interimResults = true
+    const terminar = () => {
+      ativo.current = false
+      if (silencio.current) window.clearTimeout(silencio.current)
+      try { r.stop() } catch {}
+    }
+    terminarRef.current = terminar
     r.onresult = (e) => {
-      let txt = ""
-      for (let i = 0; i < e.results.length; i++) txt += e.results[i][0].transcript + " "
-      setParcial(txt.trim())
-      if (e.results[e.results.length - 1].isFinal) final.current = txt.trim()
+      let confirmado = "", provisorio = ""
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        if (e.results[i].isFinal) confirmado += e.results[i][0].transcript + " "
+        else provisorio += e.results[i][0].transcript + " "
+      }
+      const novo = confirmado.trim()
+      if (novo) {
+        const ant = ultimo.current
+        if (ant && novo.toLowerCase().startsWith(ant.toLowerCase())) {
+          // veio repetindo o trecho anterior: troca em vez de somar
+          final.current = `${final.current.slice(0, final.current.length - ant.length)} ${novo}`.trim()
+        } else if (!(ant && ant.toLowerCase() === novo.toLowerCase())) {
+          final.current = `${final.current} ${novo}`.trim()
+        }
+        ultimo.current = novo
+      }
+      setParcial(`${final.current} ${provisorio}`.trim())
+      // 3 s sem falar nada novo: entende que ela terminou
+      if (silencio.current) window.clearTimeout(silencio.current)
+      silencio.current = window.setTimeout(terminar, 3000)
     }
     r.onend = () => {
+      if (ativo.current) { try { r.start() } catch {} ; return } // o celular cortou numa pausa: continua ouvindo
       setOuvindo(false)
       setParcial("")
-      const txt = final.current
+      const txt = final.current.trim()
       final.current = ""
       if (!txt) return
       setOuvido(txt)
@@ -54,21 +81,31 @@ export function VozAgendamento({ clients, services, onResult }: {
       onResult(lerFalaAgendamento(txt, clients, services))
     }
     r.onerror = (e) => {
-      if (e.error === "not-allowed" || e.error === "service-not-allowed") setErro("Libere o microfone no navegador (ícone do cadeado, ao lado do endereço).")
-      else if (e.error === "no-speech") setErro("Não ouvi nada. Toque e fale de novo.")
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+        ativo.current = false
+        setErro("Libere o microfone no navegador (ícone do cadeado, ao lado do endereço).")
+      } else if (e.error === "no-speech" && !final.current) {
+        ativo.current = false
+        setErro("Não ouvi nada. Toque e fale de novo.")
+      }
     }
     rec.current = r
-    return () => { try { r.abort() } catch {} }
+    return () => { ativo.current = false; if (silencio.current) window.clearTimeout(silencio.current); try { r.abort() } catch {} }
   }, [])
 
   function alternar() {
     const r = rec.current
     if (!r) return
     setErro(null)
-    if (ouvindo) { r.stop(); return }
+    if (ouvindo) { terminarRef.current(); return }
     final.current = ""
+    ultimo.current = ""
     setOuvido("")
+    ativo.current = true
     try { r.start(); setOuvindo(true) } catch { /* já estava ouvindo */ }
+    // se ela não falar nada em 8 s, desiste
+    if (silencio.current) window.clearTimeout(silencio.current)
+    silencio.current = window.setTimeout(() => terminarRef.current(), 8000)
   }
 
   if (!suportado) return null
@@ -78,7 +115,7 @@ export function VozAgendamento({ clients, services, onResult }: {
         className={`w-full flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold text-white transition ${
           ouvindo ? "bg-pink-600 animate-pulse" : "bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:brightness-110"
         }`}>
-        {ouvindo ? <><Square size={14} /> Ouvindo... toque para parar</> : <><Mic size={16} /> Falar agendamento</>}
+        {ouvindo ? <><Square size={14} /> Ouvindo... toque quando terminar</> : <><Mic size={16} /> Falar agendamento</>}
       </button>
       {ouvindo ? (
         <p className="text-xs text-gray-500 dark:text-gray-400 min-h-[1rem]">{parcial || "Ex.: Jéssica amanhã às três da tarde, três perguntas"}</p>
