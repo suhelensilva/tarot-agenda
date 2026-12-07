@@ -4,6 +4,8 @@ import { activeServicesAZ } from "@/lib/service-order"
 import { useState, useEffect, useCallback, useRef } from "react"
 import { ChevronLeft, ChevronRight, Plus, X, Clock, Package, Link, Pencil, CheckCircle, FileText, Lock, Coffee, Trash2, Copy } from "lucide-react"
 import { BackButton } from "@/components/back-button"
+import { VozAgendamento } from "@/components/voz-agendamento"
+import type { FalaAgendamento } from "@/lib/voz-agendamento"
 import { formatCurrency } from "@/lib/utils"
 import { summarizeDay } from "@/lib/worked-hours"
 import { formatHours } from "@/lib/comparativo"
@@ -406,6 +408,7 @@ export default function AgendaPage() {
     setNewClient({ name: "", phone: "", email: "", birthDate: "", person2Name: "", person2BirthDate: "", tag: "" })
     setNewClientError(null)
     setClientTag("")
+    setVozEscolha(null)
     setFormMode(mode)
     setEditingBlockId(null)
     setDuplicatingBlock(false)
@@ -603,6 +606,41 @@ export default function AgendaPage() {
     const [h, m] = startHour.split(":").map(Number)
     const end = new Date(0, 0, 0, h, m + duration)
     return `${String(end.getHours()).padStart(2, "0")}:${String(end.getMinutes()).padStart(2, "0")}`
+  }
+
+  // ── Agendamento por voz: preenche o formulário com o que ela falou (nada é salvo sozinho)
+  const [vozEscolha, setVozEscolha] = useState<{ clientes: { id: string; name: string }[]; nomeNovo?: string; telefone?: string } | null>(null)
+
+  function abrirClienteNova(nome: string, telefone?: string) {
+    setForm((f) => ({ ...f, clientId: "" }))
+    setShowNewClient(true)
+    setNewClientError(null)
+    setNewClient((p) => ({ ...p, name: nome, phone: telefone ?? p.phone }))
+  }
+
+  function aplicarFala(r: FalaAgendamento) {
+    const svc = services.find((s) => s.id === r.servicoId)
+    setForm((f) => {
+      const date = r.data ?? f.date
+      // sem hora falada mas com outro dia: 1 minuto depois do último horário desse dia
+      const sug = !r.hora && r.data && r.data !== f.date ? inicioSugerido(r.data) : null
+      const startHour = r.hora ?? (sug !== null ? fmtMin(sug) : f.startHour)
+      const durAtual = toMin(f.endHour) - toMin(f.startHour)
+      const dur = svc && svc.duration > 0 ? svc.duration : durAtual > 0 ? durAtual : 60
+      return {
+        ...f, date, startHour, endHour: calcEndHour(startHour, dur),
+        ...(svc ? { serviceId: svc.id, title: `Agendamento ${svc.name}`, amountPaid: svc.price > 0 ? String(svc.price) : "" } : {}),
+      }
+    })
+    setVozEscolha(null)
+    if (r.clientes.length === 1 && !r.nomeNovo) {
+      onClientChange(r.clientes[0].id)
+      setShowNewClient(false)
+    } else if (r.clientes.length === 0 && r.nomeNovo) {
+      abrirClienteNova(r.nomeNovo, r.telefone)
+    } else if (r.clientes.length > 0) {
+      setVozEscolha({ clientes: r.clientes, nomeNovo: r.nomeNovo, telefone: r.telefone })
+    }
   }
 
   function onServiceChange(serviceId: string) {
@@ -1313,6 +1351,32 @@ export default function AgendaPage() {
 
             {formMode === "agendamento" ? (
             <form onSubmit={handleSave} className="p-4 md:p-6 space-y-4">
+              {!editingId && (
+                <div className="space-y-2">
+                  <VozAgendamento clients={clients} services={services} onResult={aplicarFala} />
+                  {vozEscolha && (
+                    <div className="rounded-xl border border-purple-200 dark:border-[rgba(170,85,249,0.25)] bg-purple-50/70 dark:bg-[rgba(170,85,249,0.06)] p-3">
+                      <p className="text-xs font-semibold text-purple-700 dark:text-[#cc88ff] mb-2">Qual cliente?</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {vozEscolha.clientes.map((c) => (
+                          <button key={c.id} type="button"
+                            onClick={() => { onClientChange(c.id); setShowNewClient(false); setVozEscolha(null) }}
+                            className="text-xs font-medium px-2.5 py-1.5 rounded-lg bg-white dark:bg-white/5 border border-purple-200 dark:border-[rgba(170,85,249,0.3)] text-gray-800 dark:text-gray-100 hover:border-purple-400">
+                            {c.name}
+                          </button>
+                        ))}
+                        {vozEscolha.nomeNovo && (
+                          <button type="button"
+                            onClick={() => { abrirClienteNova(vozEscolha.nomeNovo!, vozEscolha.telefone); setVozEscolha(null) }}
+                            className="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-purple-600 text-white hover:bg-purple-500">
+                            + Cadastrar {vozEscolha.nomeNovo}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Cliente *</label>
