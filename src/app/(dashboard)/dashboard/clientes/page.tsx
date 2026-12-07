@@ -283,6 +283,7 @@ export default function ClientesPage() {
                 </div>
                 <div className="shrink-0 flex flex-col items-end gap-1.5">
                   <div className="flex items-center gap-1 md:gap-1.5 text-[10px] md:text-xs text-gray-400 dark:text-gray-500">
+                    <span className="whitespace-nowrap">{c._count.appointments} atend.</span>
                     {c.tag && (
                       <span
                         className={`font-medium md:font-semibold px-1.5 md:px-2 py-px md:py-0.5 rounded-full border leading-tight ${labelColor(c.tag) ? "" : TAG_STYLES[c.tag] ?? "bg-gray-100 text-gray-600 border-gray-200"}`}
@@ -291,7 +292,6 @@ export default function ClientesPage() {
                         {c.tag}
                       </span>
                     )}
-                    <span className="whitespace-nowrap">{c._count.appointments} atend.</span>
                   </div>
                   <div className="flex items-center gap-1">
                     <div className="hidden md:flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
