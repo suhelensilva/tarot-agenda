@@ -171,12 +171,12 @@ export default function ClientesPage() {
       <div className="flex-1 p-4 md:p-8 overflow-y-auto">
 
         {/* Header */}
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Clientes</h1>
+        <div className="flex items-center justify-between gap-3 mb-4">
+          <div className="min-w-0">
+            <h1 className="text-xl md:text-2xl font-bold text-gray-900 dark:text-white">Clientes</h1>
             <p className="text-gray-500 text-sm mt-0.5">{clients.length} cadastrado{clients.length !== 1 ? "s" : ""}</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             {/* Hidden file input */}
             <input
               ref={fileInputRef}
@@ -190,28 +190,28 @@ export default function ClientesPage() {
                 <button
                   onClick={() => fileInputRef.current?.click()}
                   disabled={importing}
-                  className="flex items-center gap-2 border border-gray-200 hover:border-purple-300 text-gray-600 hover:text-purple-600 px-3 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50"
+                  className="flex items-center gap-2 border border-gray-200 dark:border-[rgba(170,85,249,0.2)] hover:border-purple-300 text-gray-600 dark:text-gray-400 hover:text-purple-600 p-2 md:px-3 rounded-lg text-sm font-medium transition-colors disabled:opacity-50"
                   title="Importar CSV"
                 >
                   <Upload size={15} />
-                  {importing ? "Importando..." : "Importar"}
+                  <span className="hidden md:inline">{importing ? "Importando..." : "Importar"}</span>
                 </button>
                 <button
                   onClick={handleExport}
-                  className="flex items-center gap-2 border border-gray-200 hover:border-purple-300 text-gray-600 hover:text-purple-600 px-3 py-2 rounded-lg text-sm font-medium transition-colors"
+                  className="flex items-center gap-2 border border-gray-200 dark:border-[rgba(170,85,249,0.2)] hover:border-purple-300 text-gray-600 dark:text-gray-400 hover:text-purple-600 p-2 md:px-3 rounded-lg text-sm font-medium transition-colors"
                   title="Exportar CSV"
                 >
                   <Download size={15} />
-                  Exportar
+                  <span className="hidden md:inline">Exportar</span>
                 </button>
               </>
             ) : null}
             <button
               onClick={openNew}
               disabled={limits.clients !== -1 && clients.length >= limits.clients}
-              className="flex items-center gap-2 bg-purple-600 hover:bg-purple-500 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              className="flex items-center gap-1.5 bg-purple-600 hover:bg-purple-500 text-white px-3 md:px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <Plus size={16} /> Novo cliente
+              <Plus size={16} /> <span className="md:hidden">Nova</span><span className="hidden md:inline">Novo cliente</span>
             </button>
           </div>
         </div>
@@ -243,7 +243,7 @@ export default function ClientesPage() {
         )}
 
         {/* Search */}
-        <div className="relative mb-6">
+        <div className="relative mb-4 md:mb-6">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
           <input
             value={search}
@@ -268,27 +268,35 @@ export default function ClientesPage() {
               <div
                 key={c.id}
                 onClick={() => router.push(`/dashboard/clientes/${c.id}`)}
-                className="w-full flex items-center gap-4 p-4 rounded-xl border border-gray-200 dark:border-[rgba(170,85,249,0.12)] bg-white dark:bg-[#13131f] hover:border-purple-200 dark:hover:border-[rgba(170,85,249,0.3)] hover:bg-purple-50/50 dark:hover:bg-[rgba(170,85,249,0.06)] text-left transition-colors cursor-pointer"
+                className="w-full flex items-center gap-3 md:gap-4 p-3 md:p-4 rounded-xl border border-gray-200 dark:border-[rgba(170,85,249,0.12)] bg-white dark:bg-[#13131f] hover:border-purple-200 dark:hover:border-[rgba(170,85,249,0.3)] hover:bg-purple-50/50 dark:hover:bg-[rgba(170,85,249,0.06)] text-left transition-colors cursor-pointer"
               >
                 <div className="w-10 h-10 rounded-full bg-purple-100 dark:bg-[rgba(170,85,249,0.15)] flex items-center justify-center text-purple-700 dark:text-[#aa55f9] font-bold text-sm shrink-0">
                   {c.name[0].toUpperCase()}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <p className="font-medium text-gray-900 dark:text-white">{c.name}</p>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <p className="font-medium text-gray-900 dark:text-white truncate">{c.name}</p>
                     {c.tag && (
-                      <span className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${TAG_STYLES[c.tag] ?? "bg-gray-100 text-gray-600 border-gray-200"}`}>
+                      <span className={`hidden md:inline text-xs font-semibold px-2 py-0.5 rounded-full border shrink-0 ${TAG_STYLES[c.tag] ?? "bg-gray-100 text-gray-600 border-gray-200"}`}>
                         {c.tag}
                       </span>
                     )}
                   </div>
-                  <p className="text-sm text-gray-500 dark:text-gray-400">{formatPhone(c.phone)}</p>
+                  <p className="text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">{formatPhone(c.phone)}</p>
+                  <div className="md:hidden flex items-center gap-2 mt-1 text-[11px] text-gray-400 dark:text-gray-500">
+                    {c.tag && (
+                      <span className={`font-semibold px-1.5 py-0.5 rounded-full border ${TAG_STYLES[c.tag] ?? "bg-gray-100 text-gray-600 border-gray-200"}`}>
+                        {c.tag}
+                      </span>
+                    )}
+                    <span>{c._count.appointments} atend.</span>
+                  </div>
                 </div>
-                <div className="text-right shrink-0 text-xs text-gray-400 dark:text-gray-500">
+                <div className="hidden md:block text-right shrink-0 text-xs text-gray-400 dark:text-gray-500">
                   <p>{c._count.appointments} atend.</p>
                   {c.birthDate && <p className="mt-0.5">{formatDate(c.birthDate)}</p>}
                 </div>
-                <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                <div className="hidden md:flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
                   <button
                     onClick={(e) => openEdit(e, c)}
                     className="p-1.5 text-gray-400 hover:text-purple-600 dark:hover:text-[#aa55f9] rounded-md hover:bg-purple-50 dark:hover:bg-[rgba(170,85,249,0.1)] transition-colors"
@@ -314,7 +322,7 @@ export default function ClientesPage() {
       {/* Create/edit modal */}
       {showForm && (
         <div className="fixed inset-0 bg-black/40 dark:bg-black/60 flex items-center justify-center z-50 p-4">
-          <div className="bg-white dark:bg-[#13131f] dark:border dark:border-[rgba(170,85,249,0.15)] rounded-2xl shadow-xl w-full max-w-md">
+          <div className="bg-white dark:bg-[#13131f] dark:border dark:border-[rgba(170,85,249,0.15)] rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between p-6 border-b border-gray-100 dark:border-[rgba(170,85,249,0.1)]">
               <h2 className="font-semibold text-gray-900 dark:text-white">{editing ? "Editar cliente" : "Novo cliente"}</h2>
               <button onClick={() => setShowForm(false)} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">
