@@ -92,6 +92,7 @@ export default function RelatoriosPage() {
   const [loadingAllExp, setLoadingAllExp] = useState(true)
   const [syncingMeta, setSyncingMeta] = useState(false)
   const [histOpen, setHistOpen] = useState(false)
+  const [expListOpen, setExpListOpen] = useState(false)
 
   const loadAllExpenses = useCallback(async () => {
     setLoadingAllExp(true)
@@ -454,7 +455,7 @@ export default function RelatoriosPage() {
                       <span className="hidden sm:block">Data</span>
                       <span className="text-right">Valor</span>
                     </div>
-                    {data.transactions.slice(0, 12).map((t) => (
+                    {data.transactions.map((t) => (
                       <TxRow key={t.id} t={t}
                         onEdit={t.type==="expense" ? () => openEditExp(t as unknown as Expense) : undefined}
                         onDelete={t.type==="expense" ? () => handleDeleteExp(t.id) : undefined}
@@ -552,14 +553,15 @@ export default function RelatoriosPage() {
                 )}
               </div>
 
-              <div className="grid grid-cols-[1fr_auto_auto_auto_auto] items-center text-[11px] text-gray-400 dark:text-gray-500 font-medium pb-2.5 border-b border-gray-100 dark:border-[rgba(170,85,249,0.08)] gap-3 px-1 mb-1">
-                <span>Descrição</span>
-                <span className="hidden sm:block">Categoria</span>
-                <span className="hidden sm:block">Data</span>
-                <span className="text-right">Valor</span>
-                <span/>
-              </div>
-              <div className="divide-y divide-gray-50 dark:divide-[rgba(255,255,255,0.04)]">
+              <button onClick={() => setExpListOpen((v) => !v)} className="w-full flex items-center justify-between text-left">
+                <div>
+                  <h3 className="font-semibold text-gray-900 dark:text-white text-sm">Lista de despesas</h3>
+                  <p className="text-xs text-gray-400 mt-0.5">{allExpenses.length} despesa{allExpenses.length !== 1 ? "s" : ""} · Total: <span className="font-semibold text-rose-400">{formatCurrency(allExpenses.reduce((s, e) => s + e.amount, 0))}</span></p>
+                </div>
+                <ChevronDown size={18} className={`text-gray-400 transition-transform ${expListOpen ? "rotate-180" : ""}`} />
+              </button>
+              {expListOpen && (
+              <div className="divide-y mt-3 divide-gray-50 dark:divide-[rgba(255,255,255,0.04)]">
                 {allExpenses.map((e) => (
                   <div key={e.id} className="flex items-center gap-3 px-1 py-3 hover:bg-gray-50 dark:hover:bg-[rgba(255,255,255,0.02)] rounded-lg transition-colors">
                     <span className="w-8 h-8 rounded-xl bg-rose-50 dark:bg-rose-500/10 flex items-center justify-center shrink-0">
@@ -589,7 +591,7 @@ export default function RelatoriosPage() {
                   </div>
                 ))}
               </div>
-              <p className="text-xs text-gray-400 dark:text-gray-500 mt-3 text-right">{allExpenses.length} despesa{allExpenses.length !== 1 ? "s" : ""} · Total: <span className="font-semibold text-rose-400">{formatCurrency(allExpenses.reduce((s, e) => s + e.amount, 0))}</span></p>
+              )}
             </>
           )}
         </div>
