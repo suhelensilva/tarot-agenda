@@ -5,7 +5,8 @@ export const LOYALTY_TOTAL = 10
 // Texto pedido por ela (06/12): sem nome da cliente e sem "obrigada pela leitura"
 export const DEFAULT_LOYALTY_MESSAGE = "Aqui, meu bem 🌹"
 export const DEFAULT_LOYALTY_MESSAGE_4 = "Na sua próxima leitura você ganha 25% de desconto!"
-export const DEFAULT_LOYALTY_MESSAGE_10 = "Você completou o cartão! Na sua próxima leitura você ganha 10% de desconto."
+// 07/12: ela pediu para tirar o "10% de desconto" do 10º carimbo; sem frase extra
+export const DEFAULT_LOYALTY_MESSAGE_10 = ""
 
 /** Dia (relógio de Brasília) de uma data, como Date à meia-noite UTC, para a coluna DATE. */
 export function brDay(d: Date) {
@@ -27,7 +28,8 @@ export function loyaltyCaption(
   const first = clientName.trim().split(/\s+/)[0] ?? ""
   let text = (opts.message?.trim() || DEFAULT_LOYALTY_MESSAGE)
   if (position === 4) text += "\n" + (opts.message4?.trim() || DEFAULT_LOYALTY_MESSAGE_4)
-  if (position === LOYALTY_TOTAL) text += "\n" + (opts.message10?.trim() || DEFAULT_LOYALTY_MESSAGE_10)
+  const extra10 = opts.message10?.trim() || DEFAULT_LOYALTY_MESSAGE_10
+  if (position === LOYALTY_TOTAL && extra10) text += "\n" + extra10
   return text
     .replace(/\{primeiro_nome\}/gi, first)
     .replace(/\{nome\}/gi, clientName.trim())
