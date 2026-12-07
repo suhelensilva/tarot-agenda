@@ -156,6 +156,8 @@ model Service {
   type              ServiceType @default(ONE_TIME)
   active            Boolean     @default(true)
   showOnPublicLink  Boolean     @default(true)
+  /// Excluído com histórico: some das listas, mas segue nos atendimentos e relatórios
+  archived          Boolean     @default(false)
   imageUrl          String?
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt

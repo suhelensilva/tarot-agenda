@@ -20,7 +20,7 @@ export async function GET() {
   if (!session) return NextResponse.json({ error: "Não autorizado" }, { status: 401 })
 
   const services = await prisma.service.findMany({
-    where: { userId: session.user.id },
+    where: { userId: session.user.id, archived: false },
     include: {
       _count: { select: { appointments: true } },
       category: { select: { id: true, name: true } },
@@ -38,7 +38,7 @@ export async function POST(req: NextRequest) {
   try {
     const limits = getPlanLimits(session.user.plan)
     if (limits.services !== -1) {
-      const count = await prisma.service.count({ where: { userId: session.user.id } })
+      const count = await prisma.service.count({ where: { userId: session.user.id, archived: false } })
       if (count >= limits.services) {
         return NextResponse.json(
           { error: `Limite de ${limits.services} serviços atingido. Faça upgrade do plano para adicionar mais.`, code: "PLAN_LIMIT" },

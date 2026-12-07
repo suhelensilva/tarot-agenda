@@ -46,7 +46,16 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   const permanent = searchParams.get("permanent") === "true"
 
   if (permanent) {
-    await prisma.service.deleteMany({ where: { id, userId: session.user.id } })
+    // Com atendimentos ou fichas: arquiva (some da lista, mas o histórico e os relatórios mantêm o nome)
+    const used = await prisma.service.findFirst({
+      where: { id, userId: session.user.id, OR: [{ appointments: { some: {} } }, { fichas: { some: {} } }] },
+      select: { id: true },
+    })
+    if (used) {
+      await prisma.service.updateMany({ where: { id, userId: session.user.id }, data: { archived: true, active: false, showOnPublicLink: false } })
+    } else {
+      await prisma.service.deleteMany({ where: { id, userId: session.user.id } })
+    }
   } else {
     await prisma.service.updateMany({ where: { id, userId: session.user.id }, data: { active: false } })
   }
