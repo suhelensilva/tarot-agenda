@@ -384,6 +384,11 @@ export default function ClienteDetailPage() {
     .reverse() // mais antigo primeiro
   const pendingTotal = pendingAppointments.reduce((s, a) => s + pendingValue(a), 0)
 
+  const paidAppointments = sortedAppointments.filter(
+    (a) => a.status !== "CANCELLED" && a.paymentStatus !== "Pendente" && (a.amountPaid ?? 0) > 0,
+  )
+  const paidTotal = paidAppointments.reduce((s, a) => s + (a.amountPaid ?? 0), 0)
+
   const pendingBox = pendingAppointments.length > 0 && (
     <div className="bg-amber-50 dark:bg-[rgba(251,191,36,0.08)] border border-amber-200 dark:border-[rgba(251,191,36,0.3)] rounded-xl p-4">
       <p className="text-xs text-amber-700 dark:text-amber-400 font-semibold uppercase tracking-wide mb-2">
@@ -706,6 +711,17 @@ export default function ClienteDetailPage() {
         {/* ── Tab: Atendimentos ── */}
         {tab === "atendimentos" && (
           <div className="max-w-2xl">
+            {paidAppointments.length > 0 && (
+              <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-green-200 dark:border-green-500/25 bg-green-50 dark:bg-green-500/[0.07] px-4 py-3">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-green-700 dark:text-green-400">Total pago</p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                    {paidAppointments.length} {paidAppointments.length === 1 ? "atendimento" : "atendimentos"}
+                  </p>
+                </div>
+                <p className="text-xl font-bold text-green-700 dark:text-green-400 whitespace-nowrap">{formatCurrency(paidTotal)}</p>
+              </div>
+            )}
             {pendingBox && <div className="mb-4">{pendingBox}</div>}
             {sortedAppointments.length === 0 ? (
               <div className="text-center py-16">
