@@ -84,8 +84,22 @@ export function VoiceDictation() {
   const [suportado, setSuportado] = useState(false)
   const [ouvindo, setOuvindo] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
+  const [noCampo, setNoCampo] = useState(false)
   const rec = useRef<Recognition | null>(null)
   const ligado = useRef(false)
+
+  useEffect(() => {
+    const ehCampo = (el: Element | null) =>
+      (el instanceof HTMLInputElement && !["checkbox", "radio", "button", "submit", "file", "color", "range"].includes(el.type)) ||
+      el instanceof HTMLTextAreaElement
+    const checar = () => setTimeout(() => setNoCampo(ehCampo(document.activeElement)), 0)
+    document.addEventListener("focusin", checar)
+    document.addEventListener("focusout", checar)
+    return () => {
+      document.removeEventListener("focusin", checar)
+      document.removeEventListener("focusout", checar)
+    }
+  }, [])
 
   useEffect(() => {
     const w = window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition }
@@ -115,7 +129,7 @@ export function VoiceDictation() {
     return () => { ligado.current = false; r.stop() }
   }, [])
 
-  if (!suportado) return null
+  if (!suportado || (!noCampo && !ouvindo && !erro)) return null
 
   function alternar() {
     const r = rec.current
