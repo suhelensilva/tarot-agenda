@@ -97,6 +97,8 @@ export default function ClienteDetailPage() {
   const searchParams = useSearchParams()
 
   const [client, setClient] = useState<ClientDetail | null>(null)
+  const [openPayId, setOpenPayId] = useState<string | null>(null)
+  const [payingId, setPayingId] = useState<string | null>(null)
   const [loadingClient, setLoadingClient] = useState(true)
 
   // Etiquetas
@@ -389,6 +391,36 @@ export default function ClienteDetailPage() {
   )
   const paidTotal = paidAppointments.reduce((s, a) => s + (a.amountPaid ?? 0), 0)
 
+  async function markPaid(a: Appointment) {
+    setPayingId(a.id)
+    try {
+      const amount = a.amountPaid && a.amountPaid > 0 ? a.amountPaid : pendingValue(a)
+      const res = await fetch(`/api/agendamentos/${a.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ paymentStatus: "Pago", ...(a.amountPaid && a.amountPaid > 0 ? {} : { amountPaid: amount }) }),
+      })
+      if (!res.ok) { alert("Não consegui marcar como pago. Tente de novo."); return }
+      setClient((c) => c && {
+        ...c,
+        appointments: c.appointments.map((x) => (x.id === a.id ? { ...x, paymentStatus: "Pago", amountPaid: amount } : x)),
+      })
+      setOpenPayId(null)
+    } finally {
+      setPayingId(null)
+    }
+  }
+
+  const payButton = (a: Appointment) => (
+    <button
+      onClick={(e) => { e.stopPropagation(); markPaid(a) }}
+      disabled={payingId === a.id}
+      className="text-xs font-semibold px-3 py-1 rounded-full bg-green-600 hover:bg-green-500 text-white disabled:opacity-60 whitespace-nowrap"
+    >
+      {payingId === a.id ? "Salvando..." : `Marcar como pago · ${formatCurrency(pendingValue(a))}`}
+    </button>
+  )
+
   const pendingBox = pendingAppointments.length > 0 && (
     <div className="bg-amber-50 dark:bg-[rgba(251,191,36,0.08)] border border-amber-200 dark:border-[rgba(251,191,36,0.3)] rounded-xl p-4">
       <p className="text-xs text-amber-700 dark:text-amber-400 font-semibold uppercase tracking-wide mb-2">
@@ -396,12 +428,18 @@ export default function ClienteDetailPage() {
       </p>
       <ul className="space-y-1">
         {pendingAppointments.map((a) => (
-          <li key={a.id} className="flex items-center justify-between gap-3 text-sm">
-            <span className="text-gray-700 dark:text-gray-300 truncate">
-              Atendimento do dia {new Date(a.startTime).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" })}
-              <span className="text-gray-400 dark:text-gray-500"> · {a.title ?? a.service?.name ?? "Atendimento"}</span>
-            </span>
-            <span className="shrink-0 font-medium text-amber-700 dark:text-amber-400">{formatCurrency(pendingValue(a))}</span>
+          <li key={a.id}>
+            <button
+              onClick={() => setOpenPayId(openPayId === a.id ? null : a.id)}
+              className="w-full flex items-center justify-between gap-3 text-sm text-left rounded-md hover:bg-amber-100/60 dark:hover:bg-[rgba(251,191,36,0.08)] -mx-1 px-1 py-0.5"
+            >
+              <span className="text-gray-700 dark:text-gray-300 truncate">
+                Atendimento do dia {new Date(a.startTime).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" })}
+                <span className="text-gray-400 dark:text-gray-500"> · {a.title ?? a.service?.name ?? "Atendimento"}</span>
+              </span>
+              <span className="shrink-0 font-medium text-amber-700 dark:text-amber-400">{formatCurrency(pendingValue(a))}</span>
+            </button>
+            {openPayId === a.id && <div className="flex justify-end mt-1.5 mb-1">{payButton(a)}</div>}
           </li>
         ))}
       </ul>
@@ -754,9 +792,14 @@ export default function ClienteDetailPage() {
                             {status.label}
                           </span>
                           {a.paymentStatus === "Pendente" && a.status !== "CANCELLED" ? (
-                            <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400">
-                              Pendente · {formatCurrency(pendingValue(a))}
-                            </span>
+                            openPayId === a.id ? payButton(a) : (
+                              <button
+                                onClick={() => setOpenPayId(a.id)}
+                                className="text-xs font-medium px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400 hover:opacity-80"
+                              >
+                                Pendente · {formatCurrency(pendingValue(a))}
+                              </button>
+                            )
                           ) : a.amountPaid != null && a.amountPaid > 0 && (
                             <span className="text-xs text-green-600 dark:text-green-400 font-medium">{formatCurrency(a.amountPaid)}</span>
                           )}
