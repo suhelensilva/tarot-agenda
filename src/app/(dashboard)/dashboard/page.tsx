@@ -3,10 +3,8 @@ import { prisma } from "@/lib/prisma"
 import { formatCurrency } from "@/lib/utils"
 import { summarizeDay } from "@/lib/worked-hours"
 import { formatHours } from "@/lib/comparativo"
-import { CalendarDays, Users, TrendingUp, Clock, Cake } from "lucide-react"
-import { BirthdaySendButton } from "@/components/birthday-send-button"
-
-const DEFAULT_BIRTHDAY_MESSAGE = "Oi {primeiro_nome}, parabéns pelo seu novo ciclo!\nQue este ano seja repleto de luz e realizações.\nCom carinho, *{meu_nome}* <3"
+import { CalendarDays, Users, TrendingUp, Clock } from "lucide-react"
+import { BirthdaySummary, type BirthdayItem } from "@/components/birthday-summary"
 
 // Datas de nascimento são salvas como UTC midnight (ex: "1988-06-09T00:00:00Z").
 // Usar timeZone:"UTC" preserva o dia original; nunca converter para SP, senão
@@ -22,24 +20,6 @@ function formatBirthday(birthDate: Date | string): string {
   // getUTC* preserva o dia original armazenado como UTC midnight
   return `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}`
 }
-function whatsappBirthdayLink(phone: string, name: string, isToday: boolean): string {
-  const number = phone.replace(/\D/g, "")
-  const firstName = name.split(" ")[0]
-  const msg = isToday
-    ? `Feliz aniversário, ${firstName}! 🎂🎉 Que este novo ciclo seja cheio de luz, saúde e realizações! ✨`
-    : `Oi ${firstName}! Vi aqui que seu aniversário está chegando 🎂 Desejo um dia incrível! 🎉✨`
-  return `https://wa.me/${number}?text=${encodeURIComponent(msg)}`
-}
-function calcAge(birthDate: Date | string): number {
-  const bd    = new Date(birthDate)
-  // nowBR: subtrai 3h do UTC para representar o horário do Brasil como se fosse UTC
-  const nowBR = new Date(Date.now() - 3 * 60 * 60 * 1000)
-  let age = nowBR.getUTCFullYear() - bd.getUTCFullYear()
-  const m = nowBR.getUTCMonth() - bd.getUTCMonth()
-  if (m < 0 || (m === 0 && nowBR.getUTCDate() < bd.getUTCDate())) age--
-  return age
-}
-
 export default async function DashboardPage() {
   const session = await auth()
   const userId = session!.user.id
@@ -60,7 +40,7 @@ export default async function DashboardPage() {
   const monthStart = new Date(Date.UTC(my, mm - 1, 1,  3,  0,  0,   0))
   const monthEnd   = new Date(Date.UTC(my, mm,     1,  2, 59, 59, 999)) // 1º do próximo mês 02:59 UTC
 
-  const [totalClients, appointmentsThisMonth, allToday, revenue, revenueToday, clientsWithBirthday, autoSettings] = await Promise.all([
+  const [totalClients, appointmentsThisMonth, allToday, revenue, revenueToday, clientsWithBirthday] = await Promise.all([
     prisma.client.count({ where: { userId } }),
     prisma.appointment.count({ where: { userId, startTime: { gte: monthStart, lte: monthEnd } } }),
     // Todos os agendamentos de hoje (qualquer status), ordenados por horário
@@ -81,11 +61,9 @@ export default async function DashboardPage() {
     }),
     prisma.client.findMany({
       where: { userId, birthDate: { not: null } },
-      select: { id: true, name: true, birthDate: true, phone: true },
+      select: { id: true, name: true, birthDate: true },
     }),
-    prisma.automationSettings.findUnique({ where: { userId }, select: { birthdayMessage: true } }),
   ])
-  const birthdayTemplate = autoSettings?.birthdayMessage ?? DEFAULT_BIRTHDAY_MESSAGE
 
   // Jornada de hoje: do 1º ao último atendimento, contando as pausas (mesma regra da agenda: src/lib/worked-hours.ts)
   const workToday = summarizeDay(allToday, now.getTime())
@@ -111,21 +89,25 @@ export default async function DashboardPage() {
   const nowBR = new Date(Date.now() - 3 * 60 * 60 * 1000)
 
   const todayMMDD = getMMDD(nowBR)
-  const next7 = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(nowBR.getTime() + (i + 1) * 24 * 60 * 60 * 1000)
-    return getMMDD(d)
-  })
-  const daysInMonth = new Date(Date.UTC(nowBR.getUTCFullYear(), nowBR.getUTCMonth() + 1, 0)).getUTCDate()
-  const restOfMonth: string[] = []
-  for (let day = nowBR.getUTCDate() + 8; day <= daysInMonth; day++) {
-    restOfMonth.push(`${String(nowBR.getUTCMonth() + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`)
-  }
+  const weekDays = Array.from({ length: 7 }, (_, i) => getMMDD(new Date(nowBR.getTime() + i * 24 * 60 * 60 * 1000)))
+  const currentMM = todayMMDD.slice(0, 2)
 
-  type BirthdayClient = { id: string; name: string; birthDate: Date | null; phone: string }
-  const birthdaysToday = clientsWithBirthday.filter((c: BirthdayClient) => getMMDD(c.birthDate!) === todayMMDD)
-  const birthdaysWeek  = clientsWithBirthday.filter((c: BirthdayClient) => next7.includes(getMMDD(c.birthDate!)))
-  const birthdaysMonth = clientsWithBirthday.filter((c: BirthdayClient) => restOfMonth.includes(getMMDD(c.birthDate!)))
-  const hasBirthdays   = birthdaysToday.length + birthdaysWeek.length + birthdaysMonth.length > 0
+  const toItem = (c: { id: string; name: string; birthDate: Date | null }): BirthdayItem => ({
+    id: c.id,
+    name: c.name,
+    date: formatBirthday(c.birthDate!),
+    isToday: getMMDD(c.birthDate!) === todayMMDD,
+  })
+  const byDay = (a: { birthDate: Date | null }, b: { birthDate: Date | null }) =>
+    weekDays.indexOf(getMMDD(a.birthDate!)) - weekDays.indexOf(getMMDD(b.birthDate!)) || getMMDD(a.birthDate!).localeCompare(getMMDD(b.birthDate!))
+  const birthdaysWeek = clientsWithBirthday
+    .filter((c) => weekDays.includes(getMMDD(c.birthDate!)))
+    .sort(byDay)
+    .map(toItem)
+  const birthdaysMonth = clientsWithBirthday
+    .filter((c) => getMMDD(c.birthDate!).startsWith(currentMM + "-"))
+    .sort((a, b) => getMMDD(a.birthDate!).localeCompare(getMMDD(b.birthDate!)))
+    .map(toItem)
 
   const stats = [
     { label: "Clientes",              value: totalClients,                                   icon: Users,        color: "text-blue-500",   bg: "bg-blue-50   dark:bg-blue-500/10",   glow: "rgba(59,130,246,0.5)"   },
@@ -228,83 +210,8 @@ export default async function DashboardPage() {
         </div>
 
         {/* Aniversariantes */}
-        <div className="order-first xl:order-none relative bg-white dark:bg-[#13131f] rounded-xl border border-gray-200 dark:border-[rgba(170,85,249,0.15)] p-6 overflow-hidden">
-          <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-1/2 h-20 opacity-0 dark:opacity-100 pointer-events-none"
-            style={{ background: "radial-gradient(ellipse at bottom, rgba(236,72,153,0.18) 0%, transparent 70%)" }} />
-          <div className="flex items-center gap-2 mb-4">
-            <Cake size={18} className="text-pink-500" />
-            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Aniversariantes</h2>
-          </div>
-
-          {!hasBirthdays ? (
-            <p className="text-gray-400 dark:text-gray-500 text-sm">Nenhum aniversário nos próximos dias</p>
-          ) : (
-            <div className="space-y-4">
-              {birthdaysToday.length > 0 && (
-                <div>
-                  <p className="text-xs font-semibold text-pink-500 uppercase tracking-wide mb-2">🎂 Hoje</p>
-                  <div className="space-y-2">
-                    {birthdaysToday.map((c) => (
-                      <div key={c.id} className="flex items-center gap-2.5 p-2.5 bg-pink-50 dark:bg-pink-500/10 border border-pink-100 dark:border-pink-500/20 rounded-lg">
-                        <div className="w-8 h-8 rounded-full bg-pink-100 dark:bg-pink-500/20 flex items-center justify-center text-pink-700 dark:text-pink-400 font-bold text-xs shrink-0">
-                          {c.name[0].toUpperCase()}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-semibold text-gray-900 dark:text-white truncate">{c.name}</p>
-                          <p className="text-xs text-pink-500">{calcAge(c.birthDate!) + 1} anos hoje 🎉</p>
-                        </div>
-                        <BirthdaySendButton name={c.name} phone={c.phone} template={birthdayTemplate} senderName={session!.user.name ?? ""} />
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-              {birthdaysWeek.length > 0 && (
-                <div>
-                  <p className="text-xs font-semibold text-purple-500 dark:text-[#aa55f9] uppercase tracking-wide mb-2">📅 Esta semana</p>
-                  <div className="space-y-1.5">
-                    {birthdaysWeek.map((c) => (
-                      <div key={c.id} className="flex items-center gap-2.5 py-1.5">
-                        <div className="w-7 h-7 rounded-full bg-purple-100 dark:bg-[rgba(170,85,249,0.15)] flex items-center justify-center text-purple-700 dark:text-[#aa55f9] font-bold text-xs shrink-0">
-                          {c.name[0].toUpperCase()}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm text-gray-800 dark:text-gray-200 truncate">{c.name}</p>
-                        </div>
-                        <span className="text-xs text-gray-400 dark:text-gray-500 shrink-0">{formatBirthday(c.birthDate!)}</span>
-                        <a href={whatsappBirthdayLink(c.phone, c.name, false)} target="_blank" rel="noopener noreferrer"
-                          className="text-xs font-medium text-green-600 dark:text-green-400 hover:text-green-500 border border-green-200 dark:border-green-500/30 rounded-md px-2 py-1 shrink-0 transition-colors">
-                          WhatsApp
-                        </a>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-              {birthdaysMonth.length > 0 && (
-                <div>
-                  <p className="text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-2">🗓️ Este mês</p>
-                  <div className="space-y-1.5">
-                    {birthdaysMonth.map((c) => (
-                      <div key={c.id} className="flex items-center gap-2.5 py-1.5">
-                        <div className="w-7 h-7 rounded-full bg-gray-100 dark:bg-[rgba(255,255,255,0.05)] flex items-center justify-center text-gray-500 dark:text-gray-400 font-bold text-xs shrink-0">
-                          {c.name[0].toUpperCase()}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm text-gray-600 dark:text-gray-300 truncate">{c.name}</p>
-                        </div>
-                        <span className="text-xs text-gray-400 dark:text-gray-500 shrink-0">{formatBirthday(c.birthDate!)}</span>
-                        <a href={whatsappBirthdayLink(c.phone, c.name, false)} target="_blank" rel="noopener noreferrer"
-                          className="text-xs font-medium text-green-600 dark:text-green-400 hover:text-green-500 border border-green-200 dark:border-green-500/30 rounded-md px-2 py-1 shrink-0 transition-colors">
-                          WhatsApp
-                        </a>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
+        <div className="order-first xl:order-none">
+          <BirthdaySummary week={birthdaysWeek} month={birthdaysMonth} />
         </div>
 
       </div>
