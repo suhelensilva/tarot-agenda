@@ -56,7 +56,16 @@ function extensoParaNumeros(fala: string): string {
 }
 
 // Campos de texto: troca números falados por extenso por algarismos, mantendo o resto da frase como foi dito.
-// "um", "uma" e "meia" sozinhos ficam (são artigo: "um amor", "uma pergunta"); "um dois três" vira "1 2 3".
+// "um"/"uma" viram 1 sempre (pedido dela); só "meia" sozinha fica. "um dois três" vira "1 2 3".
+// Palavras que, antes de "um/uma", indicam número ("pergunta número um", "carta um")
+const CONTEXTO_ANTES = new Set([
+  "numero", "n", "nº", "n°", "pergunta", "perguntas", "item", "opcao", "carta", "casa", "parte", "questao",
+  "topico", "nota", "posicao", "lugar", "fase", "etapa", "passo", "nivel", "sessao", "atendimento", "dia", "mes", "ano", "pacote",
+])
+// Palavras que, depois de "um/uma", indicam quantidade ("um real"); "uma semana" fica por extenso
+const UNIDADES_DEPOIS = new Set([
+  "real", "reais", "carimbo", "x",
+])
 const SEM_ACENTO = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "")
 function textoComNumeros(fala: string): string {
   const tokens = fala.split(/\s+/).filter(Boolean)
@@ -70,7 +79,15 @@ function textoComNumeros(fala: string): string {
     while (j < tokens.length && (ehNum(tokens[j]) || (SEM_ACENTO(tokens[j]) === "e" && j + 1 < tokens.length && ehNum(tokens[j + 1])))) j++
     const grupo = tokens.slice(i, j)
     const palavra = SEM_ACENTO(grupo[0]).replace(/[^\p{L}]/gu, "")
-    if (grupo.length === 1 && (palavra === "um" || palavra === "uma" || palavra === "meia")) { saida.push(grupo[0]); i = j; continue }
+    // "um/uma/meia" sozinhos: decide pelo contexto, como um transcritor.
+    // Vira número em "pergunta número um", "opção um", "um real", ou no fim da frase; fica palavra em "eu quero um amor".
+    if (grupo.length === 1 && (palavra === "um" || palavra === "uma" || palavra === "meia")) {
+      const antes = SEM_ACENTO(tokens[i - 1] ?? "").replace(/[^\p{L}°º]/gu, "")
+      const depois = SEM_ACENTO(tokens[j] ?? "").replace(/[^\p{L}]/gu, "")
+      const colado = /[^\p{L}\p{N}]+$/u.test(grupo[0]) // "um," "um?" "um."
+      const numero = palavra !== "meia" && (CONTEXTO_ANTES.has(antes) || UNIDADES_DEPOIS.has(depois) || j >= tokens.length || colado)
+      if (!numero) { saida.push(grupo[0]); i = j; continue }
+    }
     const fim = grupo[grupo.length - 1].match(/[^\p{L}\p{N}]+$/u)?.[0] ?? "" // pontuação que veio colada ("três,")
     saida.push(extensoParaNumeros(grupo.map((t) => t.replace(/[^\p{L}\p{N}]+$/u, "")).join(" ")) + fim)
     i = j
