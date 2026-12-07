@@ -12,7 +12,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   return (
     <DashboardShell>
-      <div className="flex h-screen bg-gray-50 dark:bg-[#0a0a0f]">
+      {/* h-dvh: no celular acompanha a barra do navegador (h-screen cortava o fim e travava a rolagem) */}
+      <div className="flex h-screen h-dvh bg-gray-50 dark:bg-[#0a0a0f]">
         {/* Sidebar: visível só no desktop */}
         <div className="hidden lg:flex">
           <Sidebar user={session.user} />

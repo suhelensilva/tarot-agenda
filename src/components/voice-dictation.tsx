@@ -200,7 +200,7 @@ export function VoiceDictation() {
         onMouseDown={(e) => e.preventDefault()}
         onClick={alternar}
         title={ouvindo ? "Parar ditado" : "Ditar nos campos"}
-        className={`w-12 h-12 rounded-full flex items-center justify-center shadow-lg text-white transition-colors ${
+        className={`w-9 h-9 md:w-12 md:h-12 rounded-full flex items-center justify-center shadow-lg text-white transition-colors [&_svg]:size-4 md:[&_svg]:size-5 ${
           ouvindo ? "bg-pink-600 animate-pulse" : "bg-purple-600 hover:bg-purple-500"
         }`}
       >
