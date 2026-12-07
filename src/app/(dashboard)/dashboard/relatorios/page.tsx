@@ -7,7 +7,7 @@ import {
 } from "recharts"
 import {
   TrendingUp, TrendingDown, DollarSign, ArrowUpRight, ArrowDownRight,
-  Plus, Trash2, Pencil, X, Check, Calendar, ArrowLeftRight, Calculator,
+  Plus, Trash2, Pencil, X, Check, Calendar, ArrowLeftRight, Calculator, ChevronDown,
 } from "lucide-react"
 import Link from "next/link"
 import { formatCurrency, formatDate } from "@/lib/utils"
@@ -91,6 +91,7 @@ export default function RelatoriosPage() {
   const [allExpenses, setAllExpenses] = useState<Expense[]>([])
   const [loadingAllExp, setLoadingAllExp] = useState(true)
   const [syncingMeta, setSyncingMeta] = useState(false)
+  const [histOpen, setHistOpen] = useState(false)
 
   const loadAllExpenses = useCallback(async () => {
     setLoadingAllExp(true)
@@ -226,7 +227,7 @@ export default function RelatoriosPage() {
         ) : data ? (
           <>
             {/* ── 4 Cards gradiente ──────────────────────────────────────── */}
-            <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
               <GradCard label="Receita total"      value={formatCurrency(data.summary.totalRevenue)}  delta={data.summary.revenueDelta}  gradient="from-teal-400 via-cyan-400 to-sky-500"        icon={<DollarSign size={18}/>} />
               <GradCard label="Entradas"           value={`${data.summary.totalSessions} sessões`} subValue={formatCurrency(data.summary.totalRevenue)} gradient="from-violet-400 via-purple-500 to-indigo-500" icon={<ArrowUpRight size={18}/>} />
               <GradCard label="Saídas"             value={formatCurrency(data.summary.totalExpenses)} delta={data.summary.expensesDelta} deltaInvert gradient="from-rose-400 via-pink-500 to-fuchsia-500"   icon={<ArrowDownRight size={18}/>} />
@@ -432,20 +433,21 @@ export default function RelatoriosPage() {
 
               {/* Transações — 2/3 */}
               <div className="lg:col-span-2 bg-white dark:bg-[#0f0f1a] border border-gray-100 dark:border-[rgba(170,85,249,0.12)] rounded-2xl p-4 sm:p-6 shadow-sm">
-                <div className="flex items-center justify-between mb-4">
+                <button onClick={() => setHistOpen((v) => !v)} className="w-full flex items-center justify-between text-left">
                   <div>
                     <h2 className="font-semibold text-gray-900 dark:text-white text-base">Histórico</h2>
-                    <p className="text-xs text-gray-400 mt-0.5">Entradas e saídas no período</p>
+                    <p className="text-xs text-gray-400 mt-0.5">Entradas e saídas no período · {data.transactions.length}</p>
                   </div>
-                </div>
+                  <ChevronDown size={18} className={`text-gray-400 transition-transform ${histOpen ? "rotate-180" : ""}`} />
+                </button>
 
-                {data.transactions.length === 0 ? (
-                  <div className="flex flex-col items-center py-12 text-gray-400">
+                {!histOpen ? null : data.transactions.length === 0 ? (
+                  <div className="flex flex-col items-center py-12 text-gray-400 mt-4">
                     <p className="text-sm">Nenhuma transação no período</p>
                   </div>
                 ) : (
                   <>
-                    <div className="grid grid-cols-[auto_1fr_auto_auto_auto] items-center text-[11px] text-gray-400 dark:text-gray-500 font-medium pb-2.5 border-b border-gray-100 dark:border-[rgba(170,85,249,0.08)] gap-3 px-1 mb-1">
+                    <div className="grid grid-cols-[auto_1fr_auto_auto_auto] items-center text-[11px] text-gray-400 dark:text-gray-500 font-medium pb-2.5 border-b border-gray-100 dark:border-[rgba(170,85,249,0.08)] gap-3 px-1 mb-1 mt-4">
                       <span/>
                       <span>Descrição</span>
                       <span className="hidden sm:block">Categoria</span>
@@ -651,7 +653,7 @@ function GradCard({ label, value, subValue, delta, deltaInvert, gradient, icon }
 }) {
   const isPositive = delta != null ? (deltaInvert ? delta < 0 : delta > 0) : null
   return (
-    <div className={`relative overflow-hidden rounded-2xl p-3.5 sm:p-5 bg-gradient-to-br ${gradient} text-white shadow-lg`}>
+    <div className={`relative overflow-hidden rounded-2xl p-3.5 sm:p-5 md:p-4 xl:p-5 bg-gradient-to-br ${gradient} text-white shadow-lg`}>
       <div className="absolute -right-4 -top-4 w-28 h-28 rounded-full bg-white/10"/>
       <div className="absolute -right-2 -bottom-8 w-20 h-20 rounded-full bg-white/10"/>
       <div className="relative">
@@ -659,7 +661,7 @@ function GradCard({ label, value, subValue, delta, deltaInvert, gradient, icon }
           <p className="text-xs sm:text-sm font-medium text-white/80">{label}</p>
           <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center [&>svg]:w-4 [&>svg]:h-4 sm:[&>svg]:w-[18px] sm:[&>svg]:h-[18px]">{icon}</div>
         </div>
-        <p className="text-base sm:text-2xl font-bold leading-tight whitespace-nowrap">{value}</p>
+        <p className="text-base sm:text-2xl md:text-lg xl:text-2xl font-bold leading-tight whitespace-nowrap">{value}</p>
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 mt-1 sm:mt-1.5 min-h-[18px]">
           {subValue && <p className="text-[11px] sm:text-xs text-white/70">{subValue}</p>}
           {delta != null && (
