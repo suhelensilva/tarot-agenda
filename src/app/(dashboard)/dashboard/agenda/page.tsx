@@ -943,7 +943,7 @@ export default function AgendaPage() {
                   <button
                     key={apt.id}
                     onClick={() => setSelected(apt)}
-                    className={`w-full flex items-center gap-4 p-4 rounded-xl border text-left transition-colors ${
+                    className={`w-full flex items-center gap-3 md:gap-4 p-3 md:p-4 rounded-xl border text-left transition-colors ${
                       selected?.id === apt.id
                         ? "border-purple-300 bg-purple-50 dark:border-[rgba(170,85,249,0.4)] dark:bg-[rgba(170,85,249,0.1)]"
                         : "border-gray-200 bg-white hover:border-purple-200 dark:border-[rgba(170,85,249,0.12)] dark:bg-[#13131f] dark:hover:border-[rgba(170,85,249,0.3)]"
@@ -954,20 +954,18 @@ export default function AgendaPage() {
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="font-medium text-gray-900 dark:text-white truncate">{apt.client.name}</p>
-                      {(apt.service || apt.deliveryFormat) && (
-                        <p className="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-1.5 flex-wrap">
-                          {apt.service?.name}
-                          {apt.deliveryFormat && (
-                            <span className="px-1.5 py-0.5 rounded-full bg-purple-100 text-purple-700 dark:bg-[rgba(170,85,249,0.15)] dark:text-[#c084fc] text-[10px] font-medium">
-                              {apt.deliveryFormat}
-                            </span>
-                          )}
-                        </p>
-                      )}
+                      {apt.service && <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{apt.service.name}</p>}
+                      <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${statusConfig[apt.status].color}`}>
+                          {statusConfig[apt.status].label}
+                        </span>
+                        {apt.deliveryFormat && (
+                          <span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 dark:bg-[rgba(170,85,249,0.15)] dark:text-[#c084fc] text-[10px] font-medium">
+                            {apt.deliveryFormat}
+                          </span>
+                        )}
+                      </div>
                     </div>
-                    <span className={`text-xs px-2 py-1 rounded-full font-medium shrink-0 ${statusConfig[apt.status].color}`}>
-                      {statusConfig[apt.status].label}
-                    </span>
                   </button>
                 ))}
               </div>
