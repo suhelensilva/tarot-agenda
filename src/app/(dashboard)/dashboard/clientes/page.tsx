@@ -63,6 +63,7 @@ export default function ClientesPage() {
       .then((r) => (r.ok ? r.json() : []))
       .then((d: { id: string; name: string; color: string }[]) => setLabels(d.filter((l) => l.name !== "__blacklist__")))
   }, [])
+  const labelColor = (tag: string) => labels.find((l) => l.name.toLowerCase() === tag.toLowerCase())?.color
   const [importResult, setImportResult] = useState<ImportResult>(null)
   const [importError, setImportError] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -283,7 +284,10 @@ export default function ClientesPage() {
                 <div className="shrink-0 flex flex-col items-end gap-1.5">
                   <div className="flex items-center gap-1 md:gap-1.5 text-[10px] md:text-xs text-gray-400 dark:text-gray-500">
                     {c.tag && (
-                      <span className={`font-medium md:font-semibold px-1.5 md:px-2 py-px md:py-0.5 rounded-full border leading-tight ${TAG_STYLES[c.tag] ?? "bg-gray-100 text-gray-600 border-gray-200"}`}>
+                      <span
+                        className={`font-medium md:font-semibold px-1.5 md:px-2 py-px md:py-0.5 rounded-full border leading-tight ${labelColor(c.tag) ? "" : TAG_STYLES[c.tag] ?? "bg-gray-100 text-gray-600 border-gray-200"}`}
+                        style={labelColor(c.tag) ? { background: labelColor(c.tag) + "22", color: labelColor(c.tag), borderColor: labelColor(c.tag) + "55" } : undefined}
+                      >
                         {c.tag}
                       </span>
                     )}
