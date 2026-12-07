@@ -887,15 +887,15 @@ export default function AgendaPage() {
         {/* Agendamentos do dia selecionado */}
         {selectedDay && (
           <div>
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="font-semibold text-gray-900 dark:text-white">
+            <div className="flex items-center justify-between gap-3 mb-3">
+              <h2 className="font-semibold text-gray-900 dark:text-white min-w-0">
                 {selectedDay.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}
               </h2>
               <button
                 onClick={() => openNew(selectedDay)}
-                className="text-sm text-purple-600 dark:text-[#aa55f9] hover:text-purple-500 font-medium"
+                className="shrink-0 whitespace-nowrap text-sm text-purple-600 dark:text-[#aa55f9] hover:text-purple-500 font-medium"
               >
-                + Agendar neste dia
+                + Novo agendamento
               </button>
             </div>
 
