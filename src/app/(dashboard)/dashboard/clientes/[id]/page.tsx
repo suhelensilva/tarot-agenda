@@ -411,15 +411,27 @@ export default function ClienteDetailPage() {
     }
   }
 
-  const payButton = (a: Appointment) => (
-    <button
-      onClick={(e) => { e.stopPropagation(); markPaid(a) }}
-      disabled={payingId === a.id}
-      className="text-xs font-semibold px-3 py-1 rounded-full bg-green-600 hover:bg-green-500 text-white disabled:opacity-60 whitespace-nowrap"
-    >
-      {payingId === a.id ? "Salvando..." : `Marcar como pago · ${formatCurrency(pendingValue(a))}`}
-    </button>
-  )
+  const payButton = (a: Appointment) => {
+    const d = new Date(a.startTime)
+    const ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+    return (
+      <div className="flex flex-wrap justify-end gap-1.5">
+        <button
+          onClick={(e) => { e.stopPropagation(); router.push(`/dashboard/agenda?apt=${a.id}&d=${ymd}`) }}
+          className="text-xs font-semibold px-3 py-1 rounded-full border border-purple-300 dark:border-[rgba(170,85,249,0.4)] text-purple-700 dark:text-[#c084fc] hover:bg-purple-50 dark:hover:bg-[rgba(170,85,249,0.1)] whitespace-nowrap"
+        >
+          Editar agendamento
+        </button>
+        <button
+          onClick={(e) => { e.stopPropagation(); markPaid(a) }}
+          disabled={payingId === a.id}
+          className="text-xs font-semibold px-3 py-1 rounded-full bg-green-600 hover:bg-green-500 text-white disabled:opacity-60 whitespace-nowrap"
+        >
+          {payingId === a.id ? "Salvando..." : "Marcar como pago"}
+        </button>
+      </div>
+    )
+  }
 
   const pendingBox = pendingAppointments.length > 0 && (
     <div className="bg-amber-50 dark:bg-[rgba(251,191,36,0.08)] border border-amber-200 dark:border-[rgba(251,191,36,0.3)] rounded-xl p-4">

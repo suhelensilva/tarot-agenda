@@ -291,6 +291,27 @@ export default function AgendaPage() {
 
   useEffect(() => { fetchAppointments() }, [fetchAppointments])
 
+  // Vindo da ficha da cliente (?apt=id&d=AAAA-MM-DD): abre o mês/dia e a edição do agendamento
+  const aptToOpen = useRef<string | null>(null)
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search)
+    const apt = q.get("apt"), d = q.get("d")
+    if (!apt) return
+    aptToOpen.current = apt
+    if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) {
+      const [y, m, dd] = d.split("-").map(Number)
+      const day = new Date(y, m - 1, dd)
+      setCurrentDate(day)
+      setSelectedDay(day)
+    }
+    window.history.replaceState(null, "", window.location.pathname)
+  }, [])
+  useEffect(() => {
+    if (!aptToOpen.current) return
+    const found = appointments.find((a) => a.id === aptToOpen.current)
+    if (found) { aptToOpen.current = null; setSelected(found); openEdit(found) }
+  }, [appointments])
+
   useEffect(() => {
     fetch("/api/clientes").then((r) => r.json()).then(setClients)
     fetch("/api/servicos").then((r) => r.json()).then((d) => setServices(
