@@ -454,7 +454,7 @@ export default function ClienteDetailPage() {
     <div className="flex flex-col h-full overflow-hidden">
 
       {/* Back button */}
-      <div className="px-8 pt-6 pb-0 shrink-0">
+      <div className="px-4 md:px-8 pt-4 md:pt-6 pb-0 shrink-0">
         <button
           onClick={() => router.push("/dashboard/clientes")}
           className="flex items-center gap-1.5 text-sm text-gray-500 dark:text-gray-400 hover:text-purple-600 dark:hover:text-[#aa55f9] transition-colors mb-6"
@@ -464,7 +464,7 @@ export default function ClienteDetailPage() {
       </div>
 
       {/* Header */}
-      <div className="px-8 pb-0 shrink-0">
+      <div className="px-4 md:px-8 pb-0 shrink-0">
         <div className="flex items-start justify-between mb-6">
           <div className="flex items-center gap-4">
             <div className="w-16 h-16 rounded-full bg-purple-100 dark:bg-[rgba(170,85,249,0.15)] flex items-center justify-center text-purple-700 dark:text-[#aa55f9] font-bold text-2xl shrink-0">
@@ -540,7 +540,7 @@ export default function ClienteDetailPage() {
       </div>
 
       {/* Tab content */}
-      <div className="flex-1 overflow-y-auto px-8 py-6">
+      <div className="flex-1 overflow-y-auto px-4 md:px-8 py-4 md:py-6">
 
         {/* ── Tab: Dados ── */}
         {tab === "dados" && (

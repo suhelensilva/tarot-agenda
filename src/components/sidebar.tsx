@@ -44,7 +44,7 @@ export default function Sidebar({ user }: {
 
   return (
     <aside className="
-      w-64 flex flex-col relative z-10
+      w-64 flex flex-col relative z-10 shrink-0
       bg-white dark:bg-[#0f0f1a]
       border-r border-[rgba(139,92,246,0.08)] dark:[border-right:1px_solid_rgba(170,85,249,0.12)]
     ">

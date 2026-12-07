@@ -208,7 +208,7 @@ export default function LinkPage() {
     <div className="flex gap-0 h-full min-h-screen">
 
       {/* ── Coluna esquerda: editor ─────────────────────────────────────────── */}
-      <div className="flex-1 overflow-y-auto p-6 lg:p-8 space-y-5">
+      <div className="flex-1 overflow-y-auto p-4 lg:p-8 space-y-5">
 
         {/* Header */}
         <div className="flex items-center justify-between">

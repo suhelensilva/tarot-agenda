@@ -107,6 +107,8 @@ export function PlanejamentoVendas({ storageKey, loadReal }: Props) {
   const [ready, setReady] = useState(false)
   const [startKey, setStartKey] = useState("")
   const [notice, setNotice] = useState("")
+  const [loadingMonth, setLoadingMonth] = useState(false)
+  const [specificMonth, setSpecificMonth] = useState("")
 
   // Abre com o plano salvo; na primeira vez, já preenchido com os números reais
   useEffect(() => {
@@ -154,6 +156,23 @@ export function PlanejamentoVendas({ storageKey, loadReal }: Props) {
       : `Pronto: números de ${monthsText(real.months)} no plano. Custo por conversa e quantas fecham ficaram como estavam.`)
   }
 
+  async function applyMonth(month: string) {
+    setLoadingMonth(true)
+    try {
+      const res = await fetch(`/api/relatorios/planejamento?month=${month}`, { cache: "no-store" })
+      if (!res.ok) return
+      const r: RealNumbers = await res.json()
+      if (!r.hasData) { setNotice("Nenhum dado encontrado para esse mês."); return }
+      setPlan((p) => applyRealNumbers(p, r))
+      const label = month === "current" ? "mês atual" : monthsText(r.months)
+      setNotice(r.meta?.ok
+        ? `Pronto: números de ${label} da agenda e da Meta no plano.`
+        : `Pronto: números de ${label} no plano.`)
+    } finally {
+      setLoadingMonth(false)
+    }
+  }
+
   function restart() {
     if (!confirm("Apagar o que você preencheu e começar de novo?")) return
     setPlan(real ? applyRealNumbers(EMPTY_PLAN, real) : EMPTY_PLAN)
@@ -174,7 +193,7 @@ export function PlanejamentoVendas({ storageKey, loadReal }: Props) {
   const trafficMissing = plan.adSpend > 0 && (plan.costPerConversation <= 0 || plan.closeRate <= 0)
 
   return (
-    <div className="p-6 lg:p-8 space-y-5">
+    <div className="p-4 lg:p-8 space-y-5">
 
       {/* Cabeçalho */}
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -189,10 +208,33 @@ export function PlanejamentoVendas({ storageKey, loadReal }: Props) {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {real?.hasData && (
-            <button onClick={applyReal}
-              className="flex items-center gap-2 bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:brightness-110 text-white px-4 py-2.5 rounded-2xl text-sm font-semibold transition shadow-[0_0_20px_rgba(192,38,211,0.3)]">
-              <Sparkles size={15} /> Usar meus números
+            <button onClick={applyReal} disabled={loadingMonth}
+              className="flex items-center gap-2 bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:brightness-110 disabled:opacity-60 text-white px-4 py-2.5 rounded-2xl text-sm font-semibold transition shadow-[0_0_20px_rgba(192,38,211,0.3)]">
+              <Sparkles size={15} /> Média histórica
             </button>
+          )}
+          {real?.hasData && (
+            <button onClick={() => applyMonth("current")} disabled={loadingMonth}
+              className="flex items-center gap-2 border border-purple-300 dark:border-[rgba(170,85,249,0.4)] text-purple-700 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-[rgba(170,85,249,0.1)] disabled:opacity-60 px-4 py-2.5 rounded-2xl text-sm font-semibold transition-colors">
+              <CalendarCheck size={15} /> Mês atual
+            </button>
+          )}
+          {real?.hasData && (
+            <div className="flex items-center gap-1.5 border border-purple-200 dark:border-[rgba(170,85,249,0.3)] rounded-2xl px-3 py-1.5">
+              <input
+                type="month"
+                value={specificMonth}
+                onChange={(e) => setSpecificMonth(e.target.value)}
+                className="bg-transparent text-sm text-gray-700 dark:text-gray-200 outline-none"
+              />
+              <button
+                onClick={() => specificMonth && applyMonth(specificMonth)}
+                disabled={!specificMonth || loadingMonth}
+                className="text-xs font-semibold text-purple-600 dark:text-purple-400 hover:text-purple-800 disabled:opacity-40 transition-colors whitespace-nowrap"
+              >
+                Usar mês
+              </button>
+            </div>
           )}
           <button onClick={restart}
             className="flex items-center gap-2 border border-purple-200 dark:border-[rgba(170,85,249,0.3)] text-purple-600 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-[rgba(170,85,249,0.1)] px-4 py-2.5 rounded-2xl text-sm font-semibold transition-colors">

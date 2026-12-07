@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server"
+import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { realNumbers, withMeta, monthRange, type RealNumbers } from "@/lib/planejamento"
@@ -33,10 +33,13 @@ async function addMeta(userId: string, data: RealNumbers): Promise<RealNumbers> 
   }
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   const session = await auth()
   if (!session) return NextResponse.json({ error: "Não autorizado" }, { status: 401 })
   const userId = session.user.id
+
+  // ?month=current → mês atual (parcial) · ?month=YYYY-MM → mês específico · sem param → média 12 meses
+  const monthParam = req.nextUrl.searchParams.get("month") ?? ""
 
   const [paid, expenses, services] = await Promise.all([
     // histórico completo: precisa saber o 1º mês de cada cliente
@@ -45,7 +48,7 @@ export async function GET() {
       select: { clientId: true, startTime: true, paidAt: true, amountPaid: true, serviceId: true },
     }),
     prisma.expense.findMany({
-      where: { userId, date: { gte: new Date(Date.now() - 200 * DAY) } },
+      where: { userId, date: { gte: new Date(Date.now() - 400 * DAY) } },
       select: { description: true, category: true, amount: true, date: true },
     }),
     prisma.service.findMany({
@@ -54,17 +57,30 @@ export async function GET() {
     }),
   ])
 
+  const now = new Date()
+  const paidMapped = paid.map((a) => ({
+    clientId: a.clientId,
+    paidAt: a.paidAt ?? a.startTime,
+    amount: a.amountPaid ?? 0,
+    serviceId: a.serviceId,
+  }))
+
+  let specificMonths: string[] | undefined
+  if (monthParam === "current") {
+    // mês atual (mesmo incompleto)
+    const y = now.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }).slice(0, 7)
+    specificMonths = [y]
+  } else if (/^\d{4}-\d{2}$/.test(monthParam)) {
+    specificMonths = [monthParam]
+  }
+
   const data = realNumbers({
-    paid: paid.map((a) => ({
-      clientId: a.clientId,
-      paidAt: a.paidAt ?? a.startTime,
-      amount: a.amountPaid ?? 0,
-      serviceId: a.serviceId,
-    })),
+    paid: paidMapped,
     expenses,
     services: [...services].sort(byServiceName),
-    now: new Date(),
-    windowSize: 12,
+    now,
+    windowSize: specificMonths ? undefined : 12,
+    specificMonths,
   })
 
   return NextResponse.json(await addMeta(userId, data))

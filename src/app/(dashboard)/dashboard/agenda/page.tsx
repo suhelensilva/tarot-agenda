@@ -799,14 +799,14 @@ export default function AgendaPage() {
   return (
     <div className="flex h-full">
       {/* Calendário + lista do dia */}
-      <div className="flex-1 p-8 overflow-y-auto">
+      <div className="flex-1 p-3 md:p-8 overflow-y-auto">
         {/* Cabeçalho */}
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4 md:mb-6">
+          <div className="flex items-center gap-2">
             <button onClick={prevMonth} className="p-1.5 hover:bg-gray-100 dark:hover:bg-white/5 rounded-lg transition-colors text-gray-600 dark:text-gray-400">
               <ChevronLeft size={18} />
             </button>
-            <h1 className="text-xl font-bold text-gray-900 dark:text-white w-48 text-center">
+            <h1 className="text-lg md:text-xl font-bold text-gray-900 dark:text-white w-40 md:w-48 text-center">
               {MONTHS[month]} {year}
             </h1>
             <button onClick={nextMonth} className="p-1.5 hover:bg-gray-100 dark:hover:bg-white/5 rounded-lg transition-colors text-gray-600 dark:text-gray-400">
@@ -816,17 +816,19 @@ export default function AgendaPage() {
           <div className="flex items-center gap-2">
             <button
               onClick={() => openNew()}
-              className="flex items-center gap-2 bg-purple-600 hover:bg-purple-500 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors"
+              className="flex items-center gap-1.5 bg-purple-600 hover:bg-purple-500 text-white px-3 py-2 md:px-4 rounded-lg text-sm font-medium transition-colors"
             >
               <Plus size={16} />
-              Novo agendamento
+              <span className="hidden sm:inline">Novo agendamento</span>
+              <span className="sm:hidden">Novo</span>
             </button>
             <button
               onClick={() => openNew(undefined, "intervalo")}
-              className="flex items-center gap-2 border border-purple-200 dark:border-[rgba(170,85,249,0.3)] text-purple-700 dark:text-[#aa55f9] hover:bg-purple-50 dark:hover:bg-[rgba(170,85,249,0.08)] px-4 py-2 rounded-lg text-sm font-medium transition-colors"
+              className="flex items-center gap-1.5 border border-purple-200 dark:border-[rgba(170,85,249,0.3)] text-purple-700 dark:text-[#aa55f9] hover:bg-purple-50 dark:hover:bg-[rgba(170,85,249,0.08)] px-3 py-2 md:px-4 rounded-lg text-sm font-medium transition-colors"
             >
               <Coffee size={16} />
-              Adicionar intervalo
+              <span className="hidden sm:inline">Adicionar intervalo</span>
+              <span className="sm:hidden">Intervalo</span>
             </button>
           </div>
         </div>
@@ -990,11 +992,12 @@ export default function AgendaPage() {
 
       {/* Painel lateral — detalhe do agendamento */}
       {selected && (
-        <div className="w-96 border-l border-gray-200 dark:border-[rgba(170,85,249,0.12)] bg-white dark:bg-[#0f0f1a] p-6 overflow-y-auto">
+        <div className="fixed inset-0 z-40 md:static md:inset-auto md:z-auto md:w-96 md:border-l border-gray-200 dark:border-[rgba(170,85,249,0.12)] bg-white dark:bg-[#0f0f1a] p-4 md:p-6 overflow-y-auto">
           <div className="flex items-center justify-between mb-6">
             <h2 className="font-semibold text-gray-900 dark:text-white">Detalhes</h2>
-            <button onClick={() => setSelected(null)} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">
-              <X size={18} />
+            <button onClick={() => setSelected(null)} className="flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 px-2 py-1 rounded-lg hover:bg-gray-100 dark:hover:bg-white/5">
+              <X size={16} />
+              <span className="md:hidden">Fechar</span>
             </button>
           </div>
 

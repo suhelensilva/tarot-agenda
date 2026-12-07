@@ -1,6 +1,7 @@
 import { auth } from "@/lib/auth"
 import { redirect } from "next/navigation"
 import Sidebar from "@/components/sidebar"
+import { MobileNav } from "@/components/mobile-nav"
 import { DashboardShell } from "@/components/dashboard-shell"
 import { TrialBanner } from "@/components/trial-banner"
 
@@ -11,14 +12,19 @@ export default async function DashboardLayout({ children }: { children: React.Re
   return (
     <DashboardShell>
       <div className="flex h-screen bg-gray-50 dark:bg-[#0a0a0f]">
-        <Sidebar user={session.user} />
+        {/* Sidebar: visível só no desktop */}
+        <div className="hidden md:flex">
+          <Sidebar user={session.user} />
+        </div>
         <div className="flex-1 flex flex-col overflow-hidden">
           <TrialBanner />
-          <main className="flex-1 overflow-y-auto bg-gray-50 dark:bg-[#0a0a0f]">
+          <main className="flex-1 overflow-y-auto bg-gray-50 dark:bg-[#0a0a0f] pb-16 md:pb-0">
             {children}
           </main>
         </div>
       </div>
+      {/* Navegação mobile: bottom tab bar + drawer */}
+      <MobileNav user={session.user} />
     </DashboardShell>
   )
 }

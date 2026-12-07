@@ -356,6 +356,8 @@ export function realNumbers(input: {
   services: ServiceItem[]
   now: Date
   windowSize?: number
+  /** Se fornecido, ignora a janela e usa exatamente esses meses (pode incluir o mês atual). */
+  specificMonths?: string[]
 }): RealNumbers {
   const size = Math.max(1, input.windowSize ?? 3)
   const current = monthKey(input.now)
@@ -369,15 +371,22 @@ export function realNumbers(input: {
     if (!cur || k < cur) firstMonth.set(a.clientId, k)
   }
 
-  // Janela: últimos meses fechados, sem os meses antes da conta ter qualquer movimento
-  const firstActivity = [
-    ...paid.map((a) => monthKey(a.paidAt)),
-    ...input.expenses.map((e) => monthKey(e.date)),
-  ].filter((k) => k < current).sort()[0]
-  const months: string[] = []
-  for (let i = size; i >= 1; i--) {
-    const k = shiftMonth(current, -i)
-    if (firstActivity && k >= firstActivity) months.push(k)
+  let months: string[]
+  if (input.specificMonths) {
+    months = [...input.specificMonths].sort()
+  } else {
+    // Janela: últimos meses fechados, sem os meses antes da conta ter qualquer movimento
+    const firstActivity = [
+      ...paid.map((a) => monthKey(a.paidAt)),
+      ...input.expenses.map((e) => monthKey(e.date)),
+    ].filter((k) => k <= current).sort()[0]
+    months = []
+    for (let i = size; i >= 1; i--) {
+      const k = shiftMonth(current, -i)
+      if (firstActivity && k >= firstActivity) months.push(k)
+    }
+    // Inclui o mês atual apenas quando windowSize=0 (sinaliza "mês corrente")
+    if (input.windowSize === 0) months.push(current)
   }
   const inWindow = new Set(months)
 

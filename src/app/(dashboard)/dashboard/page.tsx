@@ -135,7 +135,7 @@ export default async function DashboardPage() {
   ]
 
   return (
-    <div className="p-8">
+    <div className="p-4 md:p-8">
       <div className="mb-8">
         <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
           Olá, <span className="dark:text-[#aa55f9]">{session?.user.name?.split(" ")[0]}</span> 👋

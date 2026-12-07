@@ -168,7 +168,7 @@ export default function ClientesPage() {
 
   return (
     <div className="flex flex-col h-full">
-      <div className="flex-1 p-8 overflow-y-auto">
+      <div className="flex-1 p-4 md:p-8 overflow-y-auto">
 
         {/* Header */}
         <div className="flex items-center justify-between mb-4">

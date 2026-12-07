@@ -209,7 +209,7 @@ export default function CompararPage() {
 
   return (
     <PlanGate feature="relatorios" message="Relatórios e métricas estão disponíveis a partir do plano Pró.">
-      <div className="p-6 lg:p-8 space-y-5">
+      <div className="p-4 lg:p-8 space-y-5">
 
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-4">
