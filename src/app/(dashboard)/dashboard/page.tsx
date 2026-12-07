@@ -228,7 +228,7 @@ export default async function DashboardPage() {
         </div>
 
         {/* Aniversariantes */}
-        <div className="relative bg-white dark:bg-[#13131f] rounded-xl border border-gray-200 dark:border-[rgba(170,85,249,0.15)] p-6 overflow-hidden">
+        <div className="order-first xl:order-none relative bg-white dark:bg-[#13131f] rounded-xl border border-gray-200 dark:border-[rgba(170,85,249,0.15)] p-6 overflow-hidden">
           <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-1/2 h-20 opacity-0 dark:opacity-100 pointer-events-none"
             style={{ background: "radial-gradient(ellipse at bottom, rgba(236,72,153,0.18) 0%, transparent 70%)" }} />
           <div className="flex items-center gap-2 mb-4">
