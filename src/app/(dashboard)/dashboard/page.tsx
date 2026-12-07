@@ -146,7 +146,7 @@ export default async function DashboardPage() {
       {/* Stats */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mb-6">
         {stats.map((stat) => (
-          <div key={stat.label} className="relative bg-white dark:bg-[#13131f] rounded-xl border border-gray-200 dark:border-[rgba(170,85,249,0.15)] p-4 lg:p-6 dark:hover:border-[rgba(170,85,249,0.3)] transition-all overflow-hidden group">
+          <div key={stat.label} className="relative bg-white dark:bg-[#13131f] rounded-xl border border-gray-200 dark:border-[rgba(170,85,249,0.15)] p-4 xl:p-6 dark:hover:border-[rgba(170,85,249,0.3)] transition-all overflow-hidden group">
             {/* Glow neon embaixo — só no dark */}
             <div
               className="absolute bottom-0 left-1/2 -translate-x-1/2 w-3/4 h-px opacity-0 dark:opacity-100 transition-all duration-300 group-hover:opacity-100 group-hover:h-0.5"
@@ -159,16 +159,16 @@ export default async function DashboardPage() {
             <div className={`${stat.bg} ${stat.color} w-8 h-8 md:w-10 md:h-10 rounded-lg flex items-center justify-center mb-2 md:mb-4 relative z-10`}>
               <stat.icon size={18} />
             </div>
-            <p className="text-lg md:text-xl lg:text-2xl font-bold text-gray-900 dark:text-white relative z-10 truncate">{stat.value}</p>
+            <p className="text-lg md:text-xl xl:text-2xl font-bold text-gray-900 dark:text-white relative z-10 truncate">{stat.value}</p>
             <p className="text-xs md:text-sm text-gray-500 dark:text-gray-400 mt-0.5 md:mt-1 relative z-10 leading-tight">{stat.label}</p>
           </div>
         ))}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 xl:grid-cols-2 2xl:grid-cols-3 gap-6">
 
         {/* Agenda do dia */}
-        <div className="lg:col-span-2 relative bg-white dark:bg-[#13131f] rounded-xl border border-gray-200 dark:border-[rgba(170,85,249,0.15)] p-6 overflow-hidden">
+        <div className="2xl:col-span-2 relative bg-white dark:bg-[#13131f] rounded-xl border border-gray-200 dark:border-[rgba(170,85,249,0.15)] p-6 overflow-hidden">
           <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-1/2 h-20 opacity-0 dark:opacity-100 pointer-events-none"
             style={{ background: "radial-gradient(ellipse at bottom, rgba(170,85,249,0.18) 0%, transparent 70%)" }} />
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 mb-4">
