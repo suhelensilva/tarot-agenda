@@ -15,6 +15,8 @@ const norm = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLo
 
 /** Nome limpo da despesa: sem datas, números, meses e palavras de ligação nas pontas. */
 export function expenseGroup(description: string): { key: string; label: string } {
+  // Tráfego (e erros como "tafego", "trefego") é tudo Meta Ads
+  if (/^\s*tr?[ae]fego/.test(norm(description))) return { key: "meta ads", label: "Meta Ads" }
   const tokens = description.split(/[^\p{L}\p{N}]+/u).filter(Boolean)
   let kept = tokens.filter((t) => !/\d/.test(t) && !MONTHS.has(norm(t)))
   while (kept.length && EDGE.has(norm(kept[0]))) kept.shift()

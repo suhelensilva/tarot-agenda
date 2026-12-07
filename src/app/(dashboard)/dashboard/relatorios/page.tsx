@@ -533,7 +533,7 @@ export default function RelatoriosPage() {
                 <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
                   <div>
                     <h3 className="font-semibold text-gray-900 dark:text-white text-sm">Para onde foi o dinheiro</h3>
-                    <p className="text-xs text-gray-400 mt-0.5">Somado pelo nome da despesa: &quot;Tráfego&quot;, &quot;tráfego 10/11&quot; e &quot;Tráfego novembro&quot; contam juntas</p>
+                    <p className="text-xs text-gray-400 mt-0.5">Somado pelo nome da despesa. Tudo que for tráfego entra em Meta Ads</p>
                   </div>
                   <div className="flex items-center gap-1 bg-gray-50 dark:bg-white/5 rounded-full p-1">
                     {([["period", PERIOD_LABELS[period]], ["all", "Tudo"]] as const).map(([k, label]) => (
