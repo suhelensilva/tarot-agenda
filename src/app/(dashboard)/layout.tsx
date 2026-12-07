@@ -13,12 +13,12 @@ export default async function DashboardLayout({ children }: { children: React.Re
     <DashboardShell>
       <div className="flex h-screen bg-gray-50 dark:bg-[#0a0a0f]">
         {/* Sidebar: visível só no desktop */}
-        <div className="hidden md:flex">
+        <div className="hidden lg:flex">
           <Sidebar user={session.user} />
         </div>
         <div className="flex-1 flex flex-col overflow-hidden">
           <TrialBanner />
-          <main className="flex-1 overflow-y-auto bg-gray-50 dark:bg-[#0a0a0f] pb-16 md:pb-0">
+          <main className="flex-1 overflow-y-auto bg-gray-50 dark:bg-[#0a0a0f] pb-16 lg:pb-0">
             {children}
           </main>
         </div>

@@ -144,9 +144,9 @@ export default async function DashboardPage() {
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4 mb-6">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mb-6">
         {stats.map((stat) => (
-          <div key={stat.label} className="relative bg-white dark:bg-[#13131f] rounded-xl border border-gray-200 dark:border-[rgba(170,85,249,0.15)] p-4 md:p-6 dark:hover:border-[rgba(170,85,249,0.3)] transition-all overflow-hidden group">
+          <div key={stat.label} className="relative bg-white dark:bg-[#13131f] rounded-xl border border-gray-200 dark:border-[rgba(170,85,249,0.15)] p-4 lg:p-6 dark:hover:border-[rgba(170,85,249,0.3)] transition-all overflow-hidden group">
             {/* Glow neon embaixo — só no dark */}
             <div
               className="absolute bottom-0 left-1/2 -translate-x-1/2 w-3/4 h-px opacity-0 dark:opacity-100 transition-all duration-300 group-hover:opacity-100 group-hover:h-0.5"
@@ -159,7 +159,7 @@ export default async function DashboardPage() {
             <div className={`${stat.bg} ${stat.color} w-8 h-8 md:w-10 md:h-10 rounded-lg flex items-center justify-center mb-2 md:mb-4 relative z-10`}>
               <stat.icon size={18} />
             </div>
-            <p className="text-lg md:text-2xl font-bold text-gray-900 dark:text-white relative z-10 truncate">{stat.value}</p>
+            <p className="text-lg md:text-xl lg:text-2xl font-bold text-gray-900 dark:text-white relative z-10 truncate">{stat.value}</p>
             <p className="text-xs md:text-sm text-gray-500 dark:text-gray-400 mt-0.5 md:mt-1 relative z-10 leading-tight">{stat.label}</p>
           </div>
         ))}

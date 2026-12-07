@@ -43,7 +43,7 @@ export function MobileNav({ user }: {
   return (
     <>
       {/* Bottom tab bar */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white dark:bg-[#0f0f1a] border-t border-gray-200 dark:border-[rgba(170,85,249,0.15)] safe-area-pb">
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white dark:bg-[#0f0f1a] border-t border-gray-200 dark:border-[rgba(170,85,249,0.15)] safe-area-pb">
         <div className="flex items-stretch h-16">
           {bottomTabs.map(({ href, icon: Icon, label, exact }) => {
             const active = isActive(href, exact)
@@ -75,7 +75,7 @@ export function MobileNav({ user }: {
 
       {/* Drawer overlay */}
       {open && (
-        <div className="md:hidden fixed inset-0 z-50 flex flex-col justify-end">
+        <div className="lg:hidden fixed inset-0 z-50 flex flex-col justify-end">
           <div className="absolute inset-0 bg-black/50" onClick={() => setOpen(false)} />
           <div className="relative bg-white dark:bg-[#0f0f1a] rounded-t-2xl max-h-[85vh] overflow-y-auto">
             {/* Handle */}
