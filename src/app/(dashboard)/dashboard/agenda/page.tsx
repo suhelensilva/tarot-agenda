@@ -3,6 +3,7 @@
 import { activeServicesAZ } from "@/lib/service-order"
 import { useState, useEffect, useCallback, useRef } from "react"
 import { ChevronLeft, ChevronRight, Plus, X, Clock, Package, Link, Pencil, CheckCircle, FileText, Lock, Coffee, Trash2, Copy } from "lucide-react"
+import { BackButton } from "@/components/back-button"
 import { formatCurrency } from "@/lib/utils"
 import { summarizeDay } from "@/lib/worked-hours"
 import { formatHours } from "@/lib/comparativo"
@@ -1315,13 +1316,17 @@ export default function AgendaPage() {
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Cliente *</label>
-                  <button
-                    type="button"
-                    onClick={() => { setShowNewClient((v) => !v); setNewClientError(null) }}
-                    className="text-xs text-purple-600 dark:text-[#aa55f9] hover:text-purple-500 font-medium flex items-center gap-1"
-                  >
-                    {showNewClient ? "← Voltar" : "+ Nova cliente"}
-                  </button>
+                  {showNewClient ? (
+                    <BackButton onClick={() => { setShowNewClient(false); setNewClientError(null) }}>Voltar</BackButton>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => { setShowNewClient(true); setNewClientError(null) }}
+                      className="text-xs text-purple-600 dark:text-[#aa55f9] hover:text-purple-500 font-medium flex items-center gap-1"
+                    >
+                      + Nova cliente
+                    </button>
+                  )}
                 </div>
 
                 {showNewClient ? (

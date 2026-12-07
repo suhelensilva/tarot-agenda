@@ -3,6 +3,7 @@
 import { activeServicesAZ } from "@/lib/service-order"
 import { useState, useEffect, useRef, useCallback } from "react"
 import { ArrowLeft, ClipboardList, FileText, Maximize2, Pencil, Plus, Trash2 } from "lucide-react"
+import { BackButton } from "@/components/back-button"
 import { FONT_OPTIONS } from "@/lib/fonts"
 import { formatDate, formatCurrency } from "@/lib/utils"
 import {
@@ -575,12 +576,7 @@ export default function ClientFichasView({
     <div className="max-w-full">
       {/* Back + title */}
       <div className="flex items-center gap-3 mb-6">
-        <button
-          onClick={() => setView("list")}
-          className="flex items-center gap-1.5 text-sm text-gray-500 hover:text-purple-600 transition-colors"
-        >
-          <ArrowLeft size={15} /> Voltar
-        </button>
+        <BackButton onClick={() => setView("list")}>Voltar</BackButton>
         <span className="text-gray-300">·</span>
         <h2 className="text-base font-semibold text-gray-900 dark:text-gray-100">
           {editId

@@ -13,6 +13,7 @@ import {
   ChevronLeft, ChevronRight,
 } from "lucide-react"
 import { PlanGate } from "@/components/plan-gate"
+import { BackButton } from "@/components/back-button"
 import {
   type CompareData, type Metric, type Grouping, type AlignedRow, type Breakdown, type ClientMix,
   METRIC_LABELS, GROUPING_LABELS, LOWER_IS_BETTER, WEEKDAY_ORDER, CLIENT_GROUPS,
@@ -212,34 +213,32 @@ export default function CompararPage() {
       <div className="p-4 lg:p-8 space-y-5">
 
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-2">
-            <Link href="/dashboard/relatorios" className="inline-flex items-center gap-1.5 text-sm font-semibold text-white bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:brightness-110 rounded-xl px-4 py-2 transition shadow-[0_0_16px_rgba(192,38,211,0.3)]">
-              <ArrowLeft size={14} /> Relatório financeiro
-            </Link>
-            <h1 className="text-2xl font-bold bg-gradient-to-r from-violet-600 to-fuchsia-500 bg-clip-text text-transparent">Comparar períodos</h1>
+        <div className="space-y-2">
+          <BackButton href="/dashboard/relatorios">Relatório financeiro</BackButton>
+          <div className="flex items-center justify-between gap-3">
+            <h1 className="text-xl md:text-2xl font-bold bg-gradient-to-r from-violet-600 to-fuchsia-500 bg-clip-text text-transparent">Comparar períodos</h1>
+            <button onClick={downloadPdf} disabled={!data || pdfBusy}
+              className="flex items-center gap-1.5 sm:gap-2 shrink-0 bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:brightness-110 disabled:opacity-50 text-white px-3 sm:px-5 py-2 sm:py-2.5 rounded-2xl text-xs sm:text-sm font-semibold transition shadow-[0_0_20px_rgba(192,38,211,0.35)]">
+              {pdfBusy ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
+              {pdfBusy ? "Gerando…" : <><span className="sm:hidden">PDF</span><span className="hidden sm:inline">Baixar relatório (PDF)</span></>}
+            </button>
           </div>
-          <button onClick={downloadPdf} disabled={!data || pdfBusy}
-            className="flex items-center gap-2 bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:brightness-110 disabled:opacity-50 text-white px-5 py-2.5 rounded-2xl text-sm font-semibold transition shadow-[0_0_20px_rgba(192,38,211,0.35)]">
-            {pdfBusy ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
-            {pdfBusy ? "Gerando PDF…" : "Baixar relatório (PDF)"}
-          </button>
         </div>
 
         {/* Períodos */}
         <div className={`${card} p-4 space-y-3`}>
-          <div className="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] gap-3 items-center">
+          <div className="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] gap-2 md:gap-3 items-center">
             <PeriodPicker color={A_COLOR} letter="A" from={ranges.aFrom} to={ranges.aTo} onRange={(f, t) => setRanges(r => ({ ...r, aFrom: f, aTo: t }))} name={nameA} onName={setNameA} />
             <button onClick={swap} title="Trocar A e B"
-              className="justify-self-center p-2.5 rounded-2xl bg-purple-50 dark:bg-white/5 text-purple-500 hover:bg-purple-100 dark:hover:bg-white/10">
-              <ArrowLeftRight size={15} />
+              className="justify-self-center p-1.5 md:p-2.5 rounded-xl md:rounded-2xl bg-purple-50 dark:bg-white/5 text-purple-500 hover:bg-purple-100 dark:hover:bg-white/10">
+              <ArrowLeftRight size={15} className="rotate-90 md:rotate-0" />
             </button>
             <PeriodPicker color={B_COLOR} letter="B" from={ranges.bFrom} to={ranges.bTo} onRange={(f, t) => setRanges(r => ({ ...r, bFrom: f, bTo: t }))} name={nameB} onName={setNameB} />
           </div>
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="cmp-scroll flex sm:flex-wrap items-center gap-1.5 overflow-x-auto sm:overflow-visible -mx-4 px-4 sm:mx-0 sm:px-0 pb-1 sm:pb-0 [&>button]:shrink-0 [&>button]:whitespace-nowrap">
             <button onClick={applyBestMonth} className={chip(false)}>Melhor mês x este mês</button>
             {PRESETS.map((p) => <button key={p.kind} onClick={() => { setRanges(presetRanges(p.kind)); setNameA("") }} className={chip(false)}>{p.label}</button>)}
-            <span className="text-gray-300 dark:text-gray-600 mx-1">|</span>
+            <span className="text-gray-300 dark:text-gray-600 mx-1 shrink-0">|</span>
             <button onClick={aBeforeB} className={chip(false)}>A = período antes do B</button>
             <button onClick={aLastYear} className={chip(false)}>A = B no ano passado</button>
             {loading && <Loader2 size={14} className="animate-spin text-fuchsia-500 ml-1" />}
@@ -258,18 +257,18 @@ export default function CompararPage() {
 
             {/* Cartões = escolher o que comparar */}
             {/* Faixa de cartões: não espreme — se não couber, rola para o lado */}
-            <div className="cmp-scroll flex gap-4 overflow-x-auto pt-1 pb-3 -mx-1 px-1 snap-x">
+            <div className="cmp-scroll grid grid-cols-2 gap-2.5 md:flex md:gap-4 md:overflow-x-auto md:pt-1 md:pb-3 md:-mx-1 md:px-1 md:snap-x [&>div]:min-w-0 md:[&>div]:shrink-0 md:[&>div]:w-[250px] md:[&>div]:snap-start">
               {(Object.keys(METRIC_LABELS) as Metric[]).map((m) => (
-                <div key={m} className="snap-start shrink-0 w-[250px]">
+                <div key={m}>
                   <MetricCard metric={m} active={view === m} onClick={() => setView(m)}
                     a={metricTotal(m, data.a.summary)} b={metricTotal(m, data.b.summary)} />
                 </div>
               ))}
-              <div className="snap-start shrink-0 w-[250px]">
+              <div>
                 <ClientsCard active={view === "clients"} onClick={() => setView("clients")}
                   a={mixTotals(data.a.clientMix).clients} b={mixTotals(data.b.clientMix).clients} />
               </div>
-              <div className="snap-start shrink-0 w-[250px]">
+              <div>
                 <HourCard active={view === "hourly"} onClick={() => setView("hourly")}
                   a={data.a.summary.revenuePerHour} b={data.b.summary.revenuePerHour} />
               </div>
@@ -283,7 +282,7 @@ export default function CompararPage() {
 
             {/* Gráfico principal + anéis */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-              <div className={`${card} p-6 lg:col-span-2`}>
+              <div className={`${card} p-4 sm:p-6 lg:col-span-2`}>
                 <div className="flex flex-wrap items-center justify-between gap-3 mb-1">
                   <div>
                     <h2 className="font-semibold text-gray-900 dark:text-white">{METRIC_LABELS[metric]} {GROUPING_LABELS[effGrouping].toLowerCase()}</h2>
@@ -312,7 +311,7 @@ export default function CompararPage() {
 
             {/* Resumo */}
             {story.lines.length > 0 && (
-              <div className={`${card} p-5 overflow-hidden`}>
+              <div className={`${card} p-4 sm:p-5 overflow-hidden`}>
                 <div className="absolute -right-10 -top-10 w-40 h-40 rounded-full bg-fuchsia-500/10 blur-2xl pointer-events-none" />
                 <h2 className="font-semibold text-gray-900 dark:text-white text-sm mb-2 flex items-center gap-1.5"><Sparkles size={15} className="text-fuchsia-500" /> Resumo</h2>
                 <ul className="space-y-1.5 text-sm text-gray-600 dark:text-gray-300">
@@ -463,10 +462,9 @@ function DateRangePicker({ from, to, onRange, color }: {
     : "Selecionar"
 
   return (
-    <div className="relative" ref={ref}>
+    <div className="relative flex-1 sm:flex-none min-w-0" ref={ref}>
       <button onClick={() => { setOpen(o => !o) }}
-        className={`${inputCls} text-left whitespace-nowrap`}
-        style={{ minWidth: 190 }}>
+        className={`${inputCls} text-left whitespace-nowrap w-full sm:w-auto sm:min-w-[190px]`}>
         {label}
       </button>
       {open && (
@@ -483,7 +481,7 @@ function DateRangePicker({ from, to, onRange, color }: {
           </div>
           <div className="flex gap-6 flex-wrap">
             <CalMonth y={vy} m={vm} hlStart={hlStart} hlEnd={hlEnd} pending={pending} onDay={handleDay} onHover={setHover} color={color} />
-            <CalMonth y={vy2} m={vm2} hlStart={hlStart} hlEnd={hlEnd} pending={pending} onDay={handleDay} onHover={setHover} color={color} />
+            <div className="hidden sm:block"><CalMonth y={vy2} m={vm2} hlStart={hlStart} hlEnd={hlEnd} pending={pending} onDay={handleDay} onHover={setHover} color={color} /></div>
           </div>
         </div>
       )}
@@ -499,11 +497,11 @@ function PeriodPicker({ color, letter, from, to, onRange, name, onName }: {
   name: string; onName: (v: string) => void
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-2xl p-2.5" style={{ background: `${color}12`, border: `1px solid ${color}45` }}>
+    <div className="flex sm:flex-wrap items-center gap-2 rounded-2xl p-2 sm:p-2.5" style={{ background: `${color}12`, border: `1px solid ${color}45` }}>
       <span className="w-8 h-8 rounded-xl flex items-center justify-center text-white text-xs font-bold shrink-0" style={{ background: color }}>{letter}</span>
       <DateRangePicker from={from} to={to} onRange={onRange} color={color} />
       <input value={name} onChange={(e) => onName(e.target.value)} placeholder="Nome (ex.: Agosto)"
-        className={`${inputCls} flex-1 min-w-[120px] placeholder-gray-400`} maxLength={30} />
+        className={`${inputCls} hidden sm:block flex-1 min-w-[120px] placeholder-gray-400`} maxLength={30} />
     </div>
   )
 }
@@ -541,18 +539,19 @@ function MetricCard({ metric, active, onClick, a, b }: { metric: Metric; active:
   const meta = METRIC_META[metric]
   return (
     <button onClick={onClick}
-      className={`${card} w-full h-full p-4 text-left transition-all hover:-translate-y-0.5 ${active ? "ring-2 ring-fuchsia-500/70 shadow-[0_0_28px_rgba(217,70,239,0.25)]" : "opacity-90 hover:opacity-100"}`}>
+      className={`${card} w-full h-full p-3 sm:p-4 text-left transition-all hover:-translate-y-0.5 ${active ? "ring-2 ring-fuchsia-500/70 shadow-[0_0_28px_rgba(217,70,239,0.25)]" : "opacity-90 hover:opacity-100"}`}>
       {active && <div className="absolute inset-x-6 -top-px h-px bg-gradient-to-r from-transparent via-fuchsia-500 to-transparent" />}
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <div className="flex items-center gap-2 mb-2">
-            <span className={`w-8 h-8 rounded-xl bg-gradient-to-br ${meta.grad} text-white flex items-center justify-center shadow-md`}>{meta.icon}</span>
-            <span className="text-sm font-semibold text-gray-700 dark:text-gray-200">{METRIC_LABELS[metric]}</span>
+          <div className="flex items-center gap-2 mb-2 pr-9 sm:pr-0">
+            <span className={`w-8 h-8 rounded-xl bg-gradient-to-br ${meta.grad} text-white hidden sm:flex items-center justify-center shadow-md`}>{meta.icon}</span>
+            <span className="text-xs sm:text-sm font-semibold text-gray-700 dark:text-gray-200 truncate">{METRIC_LABELS[metric]}</span>
           </div>
-          <p className="text-xl font-bold text-gray-900 dark:text-white truncate">{formatMetric(metric, b)}</p>
+          <p className="text-base sm:text-xl font-bold text-gray-900 dark:text-white truncate">{formatMetric(metric, b)}</p>
           <p className="text-[11px] text-gray-400 truncate">antes: {formatMetric(metric, a)}</p>
         </div>
-        <ProgressRing pct={diff === 0 ? 0 : pctChange(a, b)} color={ringColor} />
+        <div className="hidden sm:block"><ProgressRing pct={diff === 0 ? 0 : pctChange(a, b)} color={ringColor} /></div>
+        <span className="sm:hidden absolute top-3 right-3 text-[11px] font-bold" style={{ color: ringColor }}>{formatPct(diff === 0 ? 0 : pctChange(a, b))}</span>
       </div>
     </button>
   )
@@ -656,7 +655,7 @@ function RingsCard({ metric, a, b, labelA, labelB, headline }: { metric: Metric;
   const Icon = diff > 0 ? TrendingUp : diff < 0 ? TrendingDown : Minus
   const tone = t === "good" ? "text-emerald-500" : t === "bad" ? "text-rose-500" : "text-gray-400"
   return (
-    <div className={`${card} p-6 flex flex-col overflow-hidden`}>
+    <div className={`${card} p-4 sm:p-6 flex flex-col overflow-hidden`}>
       <div className="absolute -left-16 -bottom-16 w-48 h-48 rounded-full bg-violet-500/10 blur-3xl pointer-events-none" />
       <h2 className="font-semibold text-gray-900 dark:text-white">{METRIC_LABELS[metric]}: A x B</h2>
       <div className="relative h-52 my-2">
@@ -715,7 +714,7 @@ function BreakdownCard({ bd, labelA, labelB, lowerIsBetter }: { bd: Breakdown; l
   const max = Math.max(1, ...bd.items.flatMap((i) => [Math.abs(i.a), Math.abs(i.b)]))
 
   return (
-    <div className={`${card} p-6 lg:col-span-2`}>
+    <div className={`${card} p-4 sm:p-6 lg:col-span-2`}>
       <h2 className="font-semibold text-gray-900 dark:text-white mb-4">{bd.title}</h2>
       {empty ? (
         <p className="text-sm text-gray-400 py-12 text-center">Nada registrado nos dois períodos</p>
@@ -775,7 +774,7 @@ function WeekdayCard({ data, metric, labelA, labelB }: { data: CompareData; metr
     ]} />
   }
   return (
-    <div className={`${card} p-6`}>
+    <div className={`${card} p-4 sm:p-6`}>
       <h2 className="font-semibold text-gray-900 dark:text-white">Por dia da semana</h2>
       <p className="text-xs text-gray-400 mt-0.5">
         {bestB.rb > 0 ? <>Em {labelB}, o dia mais forte foi <b className="text-fuchsia-500">{bestB.day}</b></> : "Sem movimento em B"}
@@ -809,18 +808,19 @@ function ClientsCard({ active, onClick, a, b }: { active: boolean; onClick: () =
   const ringColor = t === "good" ? "#10b981" : t === "bad" ? "#f43f5e" : "#a1a1aa"
   return (
     <button onClick={onClick}
-      className={`${card} w-full h-full p-4 text-left transition-all hover:-translate-y-0.5 ${active ? "ring-2 ring-fuchsia-500/70 shadow-[0_0_28px_rgba(217,70,239,0.25)]" : "opacity-90 hover:opacity-100"}`}>
+      className={`${card} w-full h-full p-3 sm:p-4 text-left transition-all hover:-translate-y-0.5 ${active ? "ring-2 ring-fuchsia-500/70 shadow-[0_0_28px_rgba(217,70,239,0.25)]" : "opacity-90 hover:opacity-100"}`}>
       {active && <div className="absolute inset-x-6 -top-px h-px bg-gradient-to-r from-transparent via-fuchsia-500 to-transparent" />}
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <div className="flex items-center gap-2 mb-2">
-            <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-400 to-pink-500 text-white flex items-center justify-center shadow-md"><HeartHandshake size={17} /></span>
-            <span className="text-sm font-semibold text-gray-700 dark:text-gray-200">Clientes</span>
+          <div className="flex items-center gap-2 mb-2 pr-9 sm:pr-0">
+            <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-400 to-pink-500 text-white hidden sm:flex items-center justify-center shadow-md"><HeartHandshake size={17} /></span>
+            <span className="text-xs sm:text-sm font-semibold text-gray-700 dark:text-gray-200 truncate">Clientes</span>
           </div>
-          <p className="text-xl font-bold text-gray-900 dark:text-white">{num(b)}</p>
+          <p className="text-base sm:text-xl font-bold text-gray-900 dark:text-white">{num(b)}</p>
           <p className="text-[11px] text-gray-400">antes: {num(a)}</p>
         </div>
-        <ProgressRing pct={diff === 0 ? 0 : pctChange(a, b)} color={ringColor} />
+        <div className="hidden sm:block"><ProgressRing pct={diff === 0 ? 0 : pctChange(a, b)} color={ringColor} /></div>
+        <span className="sm:hidden absolute top-3 right-3 text-[11px] font-bold" style={{ color: ringColor }}>{formatPct(diff === 0 ? 0 : pctChange(a, b))}</span>
       </div>
     </button>
   )
@@ -877,7 +877,7 @@ function ClientsView({ data, labelA, labelB }: { data: CompareData; labelA: stri
         {CLIENT_GROUPS.map((g) => {
           const a = A[g.key].clients, b = B[g.key].clients
           return (
-            <div key={g.key} className={`${card} p-5 overflow-hidden`}>
+            <div key={g.key} className={`${card} p-4 sm:p-5 overflow-hidden`}>
               <div className="absolute -right-8 -top-8 w-32 h-32 rounded-full blur-2xl pointer-events-none" style={{ background: `${g.color}22` }} />
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
@@ -906,7 +906,7 @@ function ClientsView({ data, labelA, labelB }: { data: CompareData; labelA: stri
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* De onde veio a receita */}
-        <div className={`${card} p-6 lg:col-span-2`}>
+        <div className={`${card} p-4 sm:p-6 lg:col-span-2`}>
           <h2 className="font-semibold text-gray-900 dark:text-white">De onde veio a receita</h2>
           <div className="flex flex-wrap gap-4 mt-1 mb-5 text-xs text-gray-500 dark:text-gray-400">
             {CLIENT_GROUPS.map((g) => (
@@ -934,7 +934,7 @@ function ClientsView({ data, labelA, labelB }: { data: CompareData; labelA: stri
         </div>
 
         {/* Rosca da receita de B */}
-        <div className={`${card} p-6 flex flex-col`}>
+        <div className={`${card} p-4 sm:p-6 flex flex-col`}>
           <h2 className="font-semibold text-gray-900 dark:text-white">Receita de {labelB}</h2>
           <p className="text-xs text-gray-400 mt-0.5">dividida pelos 3 grupos</p>
           <div className="relative h-52 my-3">
@@ -966,7 +966,7 @@ function ClientsView({ data, labelA, labelB }: { data: CompareData; labelA: stri
       </div>
 
       {/* Resumo */}
-      <div className={`${card} p-5 overflow-hidden`}>
+      <div className={`${card} p-4 sm:p-5 overflow-hidden`}>
         <div className="absolute -right-10 -top-10 w-40 h-40 rounded-full bg-fuchsia-500/10 blur-2xl pointer-events-none" />
         <h2 className="font-semibold text-gray-900 dark:text-white text-sm mb-2 flex items-center gap-1.5"><Sparkles size={15} className="text-fuchsia-500" /> Resumo</h2>
         <p className="text-sm font-medium text-gray-800 dark:text-gray-100 mb-1.5">{story.headline}</p>
@@ -986,18 +986,19 @@ function HourCard({ active, onClick, a, b }: { active: boolean; onClick: () => v
   const ringColor = t === "good" ? "#10b981" : t === "bad" ? "#f43f5e" : "#a1a1aa"
   return (
     <button onClick={onClick}
-      className={`${card} w-full h-full p-4 text-left transition-all hover:-translate-y-0.5 ${active ? "ring-2 ring-fuchsia-500/70 shadow-[0_0_28px_rgba(217,70,239,0.25)]" : "opacity-90 hover:opacity-100"}`}>
+      className={`${card} w-full h-full p-3 sm:p-4 text-left transition-all hover:-translate-y-0.5 ${active ? "ring-2 ring-fuchsia-500/70 shadow-[0_0_28px_rgba(217,70,239,0.25)]" : "opacity-90 hover:opacity-100"}`}>
       {active && <div className="absolute inset-x-6 -top-px h-px bg-gradient-to-r from-transparent via-fuchsia-500 to-transparent" />}
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <div className="flex items-center gap-2 mb-2">
-            <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-teal-400 to-violet-500 text-white flex items-center justify-center shadow-md"><Clock size={17} /></span>
-            <span className="text-sm font-semibold text-gray-700 dark:text-gray-200">Valor por hora</span>
+          <div className="flex items-center gap-2 mb-2 pr-9 sm:pr-0">
+            <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-teal-400 to-violet-500 text-white hidden sm:flex items-center justify-center shadow-md"><Clock size={17} /></span>
+            <span className="text-xs sm:text-sm font-semibold text-gray-700 dark:text-gray-200 truncate">Valor por hora</span>
           </div>
-          <p className="text-xl font-bold text-gray-900 dark:text-white truncate">{brl(b)}</p>
+          <p className="text-base sm:text-xl font-bold text-gray-900 dark:text-white truncate">{brl(b)}</p>
           <p className="text-[11px] text-gray-400 truncate">antes: {brl(a)}</p>
         </div>
-        <ProgressRing pct={diff === 0 ? 0 : pctChange(a, b)} color={ringColor} />
+        <div className="hidden sm:block"><ProgressRing pct={diff === 0 ? 0 : pctChange(a, b)} color={ringColor} /></div>
+        <span className="sm:hidden absolute top-3 right-3 text-[11px] font-bold" style={{ color: ringColor }}>{formatPct(diff === 0 ? 0 : pctChange(a, b))}</span>
       </div>
     </button>
   )
@@ -1008,12 +1009,12 @@ function StatTile({ icon, grad, title, a, b, fmt }: { icon: React.ReactNode; gra
   const t = trend(diff)
   const ringColor = t === "good" ? "#10b981" : t === "bad" ? "#f43f5e" : "#a1a1aa"
   return (
-    <div className={`${card} p-5 overflow-hidden`}>
+    <div className={`${card} p-4 sm:p-5 overflow-hidden`}>
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2 mb-3">
             <span className={`w-8 h-8 rounded-xl bg-gradient-to-br ${grad} text-white flex items-center justify-center shadow-md`}>{icon}</span>
-            <span className="text-sm font-semibold text-gray-700 dark:text-gray-200">{title}</span>
+            <span className="text-xs sm:text-sm font-semibold text-gray-700 dark:text-gray-200 truncate">{title}</span>
           </div>
           <p className="text-2xl font-extrabold text-gray-900 dark:text-white">{fmt(b)}</p>
           <p className="text-[11px] text-gray-400 mt-0.5">antes: {fmt(a)}</p>
@@ -1078,7 +1079,7 @@ function HourlyView({ data, labelA, labelB, grouping }: { data: CompareData; lab
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* Anéis: valor da hora */}
-        <div className={`${card} p-6 flex flex-col overflow-hidden`}>
+        <div className={`${card} p-4 sm:p-6 flex flex-col overflow-hidden`}>
           <div className="absolute -left-16 -bottom-16 w-48 h-48 rounded-full bg-teal-500/10 blur-3xl pointer-events-none" />
           <h2 className="font-semibold text-gray-900 dark:text-white">Quanto vale a sua hora</h2>
           <div className="relative h-52 my-2">
@@ -1102,7 +1103,7 @@ function HourlyView({ data, labelA, labelB, grouping }: { data: CompareData; lab
         </div>
 
         {/* Horas por dia */}
-        <div className={`${card} p-6 lg:col-span-2`}>
+        <div className={`${card} p-4 sm:p-6 lg:col-span-2`}>
           <h2 className="font-semibold text-gray-900 dark:text-white">Horas trabalhadas {GROUPING_LABELS[grouping].toLowerCase()}</h2>
           <Legend labelA={labelA} labelB={labelB} />
           <div className="mt-4">
@@ -1123,7 +1124,7 @@ function HourlyView({ data, labelA, labelB, grouping }: { data: CompareData; lab
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className={`${card} p-6`}>
+        <div className={`${card} p-4 sm:p-6`}>
           <h2 className="font-semibold text-gray-900 dark:text-white">Horas por dia da semana</h2>
           <ResponsiveContainer width="100%" height={250}>
             <RadarChart data={radar} outerRadius="72%">
@@ -1142,7 +1143,7 @@ function HourlyView({ data, labelA, labelB, grouping }: { data: CompareData; lab
           <Legend labelA={labelA} labelB={labelB} />
         </div>
 
-        <div className={`${card} p-5 lg:col-span-2 overflow-hidden`}>
+        <div className={`${card} p-4 sm:p-5 lg:col-span-2 overflow-hidden`}>
           <div className="absolute -right-10 -top-10 w-40 h-40 rounded-full bg-fuchsia-500/10 blur-2xl pointer-events-none" />
           <h2 className="font-semibold text-gray-900 dark:text-white text-sm mb-2 flex items-center gap-1.5"><Sparkles size={15} className="text-fuchsia-500" /> Resumo</h2>
           <ul className="space-y-2 text-sm text-gray-600 dark:text-gray-300">

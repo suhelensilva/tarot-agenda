@@ -15,6 +15,7 @@ import {
   type PlanInput, type MixService, type RealNumbers, type PlanResult, type MonthResult,
   EMPTY_PLAN, simulate, mixShare, mixTicket, applyRealNumbers, normalizePlan, parseBR,
 } from "@/lib/planejamento"
+import { BackButton } from "@/components/back-button"
 
 // ── Visual ────────────────────────────────────────────────────────────────────
 
@@ -198,9 +199,7 @@ export function PlanejamentoVendas({ storageKey, loadReal }: Props) {
       {/* Cabeçalho */}
       <div className="flex flex-wrap items-end justify-between gap-3 sm:gap-4">
         <div className="space-y-2">
-          <Link href="/dashboard/relatorios" className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-white bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:brightness-110 rounded-xl px-3 sm:px-4 py-1.5 sm:py-2 transition shadow-[0_0_16px_rgba(192,38,211,0.3)]">
-            <ArrowLeft size={14} /> Relatório financeiro
-          </Link>
+          <BackButton href="/dashboard/relatorios">Relatório financeiro</BackButton>
           <div>
             <h1 className="text-xl md:text-2xl font-bold bg-gradient-to-r from-violet-600 to-fuchsia-500 bg-clip-text text-transparent">Planejamento de vendas</h1>
             <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 mt-1">Anúncio, clientes novas e quem volta: veja quanto entra mês a mês.</p>

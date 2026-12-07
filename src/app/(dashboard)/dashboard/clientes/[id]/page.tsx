@@ -5,6 +5,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation"
 import {
   ArrowLeft, Phone, Mail, Calendar, Edit2, Trash2, X, MessageCircle, Link2, Send, Package,
 } from "lucide-react"
+import { BackButton } from "@/components/back-button"
 import { formatPhone, formatDate, formatCurrency } from "@/lib/utils"
 import { type FichaProfile } from "@/components/ficha-preview"
 import ClientFichasView from "@/components/client-fichas-view"
@@ -476,12 +477,7 @@ export default function ClienteDetailPage() {
     return (
       <div className="flex flex-col items-center justify-center h-full gap-4">
         <p className="text-gray-500">Cliente não encontrada.</p>
-        <button
-          onClick={() => router.push("/dashboard/clientes")}
-          className="text-purple-600 hover:underline text-sm"
-        >
-          Voltar para Clientes
-        </button>
+        <BackButton href="/dashboard/clientes">Voltar para Clientes</BackButton>
       </div>
     )
   }
@@ -491,12 +487,7 @@ export default function ClienteDetailPage() {
 
       {/* Back button */}
       <div className="px-4 md:px-8 pt-4 md:pt-6 pb-0 shrink-0">
-        <button
-          onClick={() => router.push("/dashboard/clientes")}
-          className="flex items-center gap-1.5 text-sm text-gray-500 dark:text-gray-400 hover:text-purple-600 dark:hover:text-[#aa55f9] transition-colors mb-6"
-        >
-          <ArrowLeft size={15} /> Clientes
-        </button>
+        <BackButton href="/dashboard/clientes" className="mb-4 md:mb-6">Clientes</BackButton>
       </div>
 
       {/* Header */}
