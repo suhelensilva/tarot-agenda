@@ -749,8 +749,8 @@ export default function ClienteDetailPage() {
                             {end.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
                           </p>
                         </div>
-                        <div className="shrink-0 flex flex-col items-end gap-1">
-                          <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${status.cls}`}>
+                        <div className="shrink-0 flex flex-col items-end gap-1 min-w-[3.75rem]">
+                          <span className={`w-[3.75rem] text-center text-[10px] font-medium py-px rounded-full ${status.cls}`}>
                             {status.label}
                           </span>
                           {a.paymentStatus === "Pendente" && a.status !== "CANCELLED" ? (
