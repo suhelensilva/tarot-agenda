@@ -616,40 +616,48 @@ export function FichaPreviewModal({
   onEdit?: () => void
 }) {
   const isInternal = data.type === "INTERNAL"
+  // No celular a folha encolhe para caber na largura da tela
+  const [scale, setScale] = useState(0.8)
+  useLayoutEffect(() => {
+    const fit = () => setScale(window.innerWidth < 768 ? Math.min(0.8, (window.innerWidth - 16) / A4_W) : 0.8)
+    fit()
+    window.addEventListener("resize", fit)
+    return () => window.removeEventListener("resize", fit)
+  }, [])
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-0 md:p-4"
       onClick={(e) => { if (e.target === e.currentTarget) onClose() }}
     >
-      <div className="bg-white rounded-2xl shadow-2xl flex flex-col max-h-[90vh] w-auto">
-        <div className="flex items-center justify-between px-5 py-3 border-b border-gray-100">
-          <p className="font-semibold text-gray-800 text-sm">
-            {isInternal ? "Ficha Interna" : "Relatório"} — {client?.name ?? "visualização"}
+      <div className="bg-white md:rounded-2xl shadow-2xl flex flex-col w-full h-full md:w-auto md:h-auto md:max-h-[90vh]">
+        <div className="flex items-center justify-between gap-2 px-3 md:px-5 py-2.5 md:py-3 border-b border-gray-100 shrink-0">
+          <p className="font-semibold text-gray-800 text-sm truncate min-w-0">
+            {isInternal ? "Ficha Interna" : "Relatório"}<span className="hidden md:inline"> · {client?.name ?? "visualização"}</span>
           </p>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 md:gap-2 shrink-0">
             {onEdit && (
               <button
                 onClick={onEdit}
-                className="flex items-center gap-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-medium px-3 py-1.5 rounded-lg transition-colors"
+                className="flex items-center gap-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-medium px-2.5 md:px-3 py-1.5 rounded-lg transition-colors"
               >
                 <Pencil size={13} /> Editar
               </button>
             )}
             <button
               onClick={onDownload}
-              className="flex items-center gap-1.5 bg-purple-600 hover:bg-purple-500 text-white text-xs font-medium px-3 py-1.5 rounded-lg transition-colors"
+              className="flex items-center gap-1.5 bg-purple-600 hover:bg-purple-500 text-white text-xs font-medium px-2.5 md:px-3 py-1.5 rounded-lg transition-colors"
             >
-              <Download size={13} /> Baixar PDF
+              <Download size={13} /> <span className="hidden md:inline">Baixar</span> PDF
             </button>
-            <button onClick={onClose} className="text-gray-400 hover:text-gray-600 ml-1">
+            <button onClick={onClose} aria-label="Fechar" className="p-1.5 rounded-lg bg-gray-100 md:bg-transparent text-gray-500 hover:text-gray-700 ml-0.5">
               <X size={18} />
             </button>
           </div>
         </div>
-        <div className="overflow-auto p-4">
+        <div className="overflow-auto p-2 md:p-4 flex-1 min-h-0">
           {isInternal
-            ? <FichaInternaPreview data={data} client={client} service={service} profile={profile} scale={0.8} />
-            : <RelatorioPreview data={data} client={client} service={service} profile={profile} scale={0.8} />
+            ? <FichaInternaPreview data={data} client={client} service={service} profile={profile} scale={scale} />
+            : <RelatorioPreview data={data} client={client} service={service} profile={profile} scale={scale} />
           }
         </div>
       </div>
