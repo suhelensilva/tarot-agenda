@@ -9,7 +9,7 @@ import { ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip, Respons
 import {
   ArrowLeft, Megaphone, MessageCircle, UserPlus, Wallet, Repeat, Users, BookHeart, PiggyBank, Receipt,
   Heart, Sparkles, Info, Plus, X, RotateCcw, CalendarCheck, TrendingUp, TrendingDown, HandCoins,
-  ChevronRight, Undo2, Gem, Target, Coins,
+  ChevronRight, ChevronDown, Undo2, Gem, Target, Coins,
 } from "lucide-react"
 import {
   type PlanInput, type MixService, type RealNumbers, type PlanResult, type MonthResult,
@@ -321,7 +321,7 @@ export function PlanejamentoVendas({ storageKey, loadReal }: Props) {
                 </Field>
               </StepCard>
 
-              <StepCard n={3} icon={<Gem size={16} />} title="Serviços" subtitle="Quanto cada leitura pesa nas vendas" grad="from-fuchsia-500 to-purple-500">
+              <StepCard n={3} icon={<Gem size={16} />} title="Serviços" subtitle="Quanto cada leitura pesa nas vendas" grad="from-fuchsia-500 to-purple-500" collapsible>
                 <ServicesEditor services={plan.services} onChange={(services) => update({ services })} />
               </StepCard>
 
@@ -385,22 +385,26 @@ function KpiCard({ label, value, sub, grad, icon }: { label: string; value: stri
 
 // ── Campos ────────────────────────────────────────────────────────────────────
 
-function StepCard({ n, icon, title, subtitle, grad, children }: {
-  n: number; icon: React.ReactNode; title: string; subtitle: string; grad: string; children: React.ReactNode
+function StepCard({ n, icon, title, subtitle, grad, children, collapsible = false }: {
+  n: number; icon: React.ReactNode; title: string; subtitle: string; grad: string; children: React.ReactNode; collapsible?: boolean
 }) {
+  const [open, setOpen] = useState(!collapsible)
+  const Head = collapsible ? "button" : "div"
   return (
     <section className={`${card} p-4 sm:p-5`}>
-      <div className="flex items-center gap-3 mb-4">
+      <Head {...(collapsible ? { type: "button" as const, onClick: () => setOpen((v) => !v) } : {})}
+        className={`w-full text-left flex items-center gap-3 ${open ? "mb-4" : ""}`}>
         <div className={`relative w-10 h-10 rounded-2xl bg-gradient-to-br ${grad} text-white flex items-center justify-center shadow-[0_6px_18px_rgba(139,92,246,0.25)]`}>
           {icon}
           <span className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-white dark:bg-[#110d22] text-[10px] font-bold text-purple-600 dark:text-purple-300 flex items-center justify-center border border-purple-100 dark:border-[rgba(170,85,249,0.3)]">{n}</span>
         </div>
-        <div>
+        <div className="flex-1 min-w-0">
           <h2 className="font-semibold text-gray-900 dark:text-white text-base leading-tight">{title}</h2>
           <p className="text-xs text-gray-400">{subtitle}</p>
         </div>
-      </div>
-      <div className="space-y-3.5">{children}</div>
+        {collapsible && <ChevronDown size={18} className={`text-gray-400 shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />}
+      </Head>
+      {open && <div className="space-y-3.5">{children}</div>}
     </section>
   )
 }
@@ -918,72 +922,9 @@ function MonthTable({ rows, labels, totals, onAdSpend }: {
   return (
     <section className={`${card} p-4 sm:p-5 md:p-6`}>
       <h2 className="font-semibold text-gray-900 dark:text-white text-base">Tabela mês a mês</h2>
-      <p className="text-xs text-gray-400 mt-0.5 mb-4">Quer mudar o anúncio de um mês só (uma promoção, uma data forte)? Mude direto na coluna Anúncio.</p>
-      {/* Celular: um cartão por mês */}
-      <div className="md:hidden space-y-2.5">
-        {rows.map((r, i) => (
-          <div key={r.index} className="rounded-2xl bg-purple-50/60 dark:bg-white/[0.03] p-3">
-            <div className="flex items-center justify-between gap-2 mb-2.5">
-              <span className="text-sm font-semibold text-gray-800 dark:text-gray-100">{labels[i]}</span>
-              <div className="flex items-center gap-1">
-                <span className="text-[11px] text-gray-400">Anúncio</span>
-                <div className={`w-[112px] rounded-xl ${r.adSpendManual ? "ring-2 ring-fuchsia-400/60" : ""}`}>
-                  <NumField value={r.adSpend} onChange={(v) => onAdSpend(i, v)} prefix="R$" decimals={2} ariaLabel={`Anúncio em ${labels[i]}`} compact />
-                </div>
-                {r.adSpendManual && (
-                  <button onClick={() => onAdSpend(i, null)} aria-label={`Voltar o anúncio de ${labels[i]} ao valor do plano`}
-                    className="p-1 rounded-lg text-fuchsia-500 hover:bg-fuchsia-50 dark:hover:bg-fuchsia-500/10">
-                    <Undo2 size={13} />
-                  </button>
-                )}
-              </div>
-            </div>
-            <div className="grid grid-cols-4 gap-1 text-center">
-              {([["Conversas", int(r.conversations), "text-gray-700 dark:text-gray-200"], ["Novas", int(r.newClients), "text-violet-600 dark:text-violet-300"],
-                ["Voltaram", int(r.returning), "text-pink-600 dark:text-pink-300"], ["Leituras", int(r.readings), "text-gray-700 dark:text-gray-200"]] as const).map(([k, v, c]) => (
-                <div key={k}>
-                  <p className="text-[10px] text-gray-400">{k}</p>
-                  <p className={`text-sm font-semibold tabular-nums ${c}`}>{v}</p>
-                </div>
-              ))}
-            </div>
-            <div className="grid grid-cols-3 gap-1 text-center mt-2 pt-2 border-t border-purple-100/70 dark:border-white/[0.05]">
-              <div>
-                <p className="text-[10px] text-gray-400">Faturamento</p>
-                <p className="text-[13px] font-semibold tabular-nums text-gray-900 dark:text-white">{brl(r.revenue, false)}</p>
-              </div>
-              <div>
-                <p className="text-[10px] text-gray-400">Lucro</p>
-                <p className={`text-[13px] font-semibold tabular-nums ${r.profit < 0 ? "text-rose-500" : "text-emerald-600 dark:text-emerald-400"}`}>{brl(r.profit, false)}</p>
-              </div>
-              <div>
-                <p className="text-[10px] text-gray-400">Acumulado</p>
-                <p className={`text-[13px] tabular-nums ${r.cumulativeProfit < 0 ? "text-rose-500" : "text-gray-500 dark:text-gray-400"}`}>{brl(r.cumulativeProfit, false)}</p>
-              </div>
-            </div>
-          </div>
-        ))}
-        <div className="rounded-2xl border border-purple-100 dark:border-[rgba(170,85,249,0.15)] p-3">
-          <p className="text-sm font-semibold text-gray-900 dark:text-white mb-2">Total</p>
-          <div className="grid grid-cols-3 gap-1 text-center">
-            <div>
-              <p className="text-[10px] text-gray-400">Anúncio</p>
-              <p className="text-[13px] font-semibold tabular-nums text-gray-900 dark:text-white">{brl(totals.adSpend, false)}</p>
-            </div>
-            <div>
-              <p className="text-[10px] text-gray-400">Faturamento</p>
-              <p className="text-[13px] font-semibold tabular-nums text-gray-900 dark:text-white">{brl(totals.revenue, false)}</p>
-            </div>
-            <div>
-              <p className="text-[10px] text-gray-400">Lucro</p>
-              <p className={`text-[13px] font-semibold tabular-nums ${totals.profit < 0 ? "text-rose-500" : "text-emerald-600 dark:text-emerald-400"}`}>{brl(totals.profit, false)}</p>
-            </div>
-          </div>
-          <p className="text-[11px] text-gray-400 text-center mt-2">
-            {int(totals.conversations)} conversas · {int(totals.newClients)} novas · {int(totals.returning)} voltaram · {int(totals.readings)} leituras
-          </p>
-        </div>
-      </div>
+      <p className="hidden md:block text-xs text-gray-400 mt-0.5 mb-4">Quer mudar o anúncio de um mês só (uma promoção, uma data forte)? Mude direto na coluna Anúncio.</p>
+      <p className="md:hidden text-xs text-gray-400 mt-0.5 mb-3">Toque num mês para ver os detalhes e mudar o anúncio daquele mês.</p>
+      <MobileMonths rows={rows} labels={labels} totals={totals} onAdSpend={onAdSpend} />
 
       <div className="hidden md:block overflow-x-auto cmp-scroll -mx-1 px-1">
         <table className="w-full text-sm">
@@ -1041,5 +982,74 @@ function MonthTable({ rows, labels, totals, onAdSpend }: {
         </table>
       </div>
     </section>
+  )
+}
+
+// Celular: lista simples (mês, faturamento, lucro). Tocar abre os detalhes do mês.
+function MobileMonths({ rows, labels, totals, onAdSpend }: {
+  rows: MonthResult[]; labels: string[]; totals: PlanResult["totals"]; onAdSpend: (i: number, v: number | null) => void
+}) {
+  const [open, setOpen] = useState<number | null>(null)
+  const money = (v: number) => (v < 0 ? "text-rose-500" : "text-emerald-600 dark:text-emerald-400")
+  const line = "grid grid-cols-[3.25rem_1fr_1fr_1rem] items-center gap-2"
+  return (
+    <div className="md:hidden">
+      <div className={`${line} text-[11px] font-medium text-gray-400 pb-2 border-b border-purple-100/70 dark:border-[rgba(170,85,249,0.1)]`}>
+        <span>Mês</span>
+        <span className="text-right">Faturamento</span>
+        <span className="text-right">Lucro</span>
+        <span />
+      </div>
+      {rows.map((r, i) => {
+        const isOpen = open === i
+        return (
+          <div key={r.index} className="border-b border-purple-50 dark:border-white/[0.05]">
+            <button onClick={() => setOpen(isOpen ? null : i)} className={`${line} w-full py-3 text-left`}>
+              <span className="text-sm font-medium text-gray-700 dark:text-gray-200">{labels[i]}</span>
+              <span className="text-sm font-semibold text-right tabular-nums text-gray-900 dark:text-white">{brl(r.revenue, false)}</span>
+              <span className={`text-sm font-semibold text-right tabular-nums ${money(r.profit)}`}>{brl(r.profit, false)}</span>
+              <ChevronDown size={15} className={`text-gray-400 transition-transform ${isOpen ? "rotate-180" : ""}`} />
+            </button>
+            {isOpen && (
+              <div className="mb-3 rounded-2xl bg-purple-50/60 dark:bg-white/[0.03] px-3 py-2 text-sm">
+                <div className="flex items-center justify-between gap-2 py-1.5">
+                  <span className="text-gray-500 dark:text-gray-400">Anúncio</span>
+                  <div className="flex items-center gap-1">
+                    {r.adSpendManual && (
+                      <button onClick={() => onAdSpend(i, null)} aria-label={`Voltar o anúncio de ${labels[i]} ao valor do plano`}
+                        className="p-1 rounded-lg text-fuchsia-500 hover:bg-fuchsia-50 dark:hover:bg-fuchsia-500/10">
+                        <Undo2 size={13} />
+                      </button>
+                    )}
+                    <div className={`w-[120px] rounded-xl ${r.adSpendManual ? "ring-2 ring-fuchsia-400/60" : ""}`}>
+                      <NumField value={r.adSpend} onChange={(v) => onAdSpend(i, v)} prefix="R$" decimals={2} ariaLabel={`Anúncio em ${labels[i]}`} compact />
+                    </div>
+                  </div>
+                </div>
+                {([
+                  ["Conversas", int(r.conversations)],
+                  ["Clientes novas", int(r.newClients)],
+                  ["Clientes que voltaram", int(r.returning)],
+                  ["Leituras vendidas", int(r.readings)],
+                  ["Lucro somado até aqui", brl(r.cumulativeProfit, false)],
+                ] as const).map(([k, v]) => (
+                  <div key={k} className="flex items-center justify-between py-1.5 border-t border-purple-100/60 dark:border-white/[0.05]">
+                    <span className="text-gray-500 dark:text-gray-400">{k}</span>
+                    <span className="font-semibold tabular-nums text-gray-800 dark:text-gray-100">{v}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )
+      })}
+      <div className={`${line} pt-3`}>
+        <span className="text-sm font-bold text-gray-900 dark:text-white">Total</span>
+        <span className="text-sm font-bold text-right tabular-nums text-gray-900 dark:text-white">{brl(totals.revenue, false)}</span>
+        <span className={`text-sm font-bold text-right tabular-nums ${money(totals.profit)}`}>{brl(totals.profit, false)}</span>
+        <span />
+      </div>
+      <p className="text-[11px] text-gray-400 mt-1">Anúncio no período: {brl(totals.adSpend, false)}</p>
+    </div>
   )
 }
