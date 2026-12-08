@@ -1,4 +1,4 @@
-import type { Metadata } from "next"
+import type { Metadata, Viewport } from "next"
 import { Geist, Plus_Jakarta_Sans } from "next/font/google"
 import "./globals.css"
 import { SessionProvider } from "@/components/session-provider"
@@ -15,6 +15,13 @@ const jakarta = Plus_Jakarta_Sans({
 export const metadata: Metadata = {
   title: "Mística Agenda",
   description: "Gerencie seus atendimentos — Mística Agenda",
+  applicationName: "Mística Agenda",
+  // iPhone: abre em tela cheia quando adicionado à Tela de Início
+  appleWebApp: { capable: true, title: "Mística", statusBarStyle: "default" },
+}
+
+export const viewport: Viewport = {
+  themeColor: "#7c3aed",
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
