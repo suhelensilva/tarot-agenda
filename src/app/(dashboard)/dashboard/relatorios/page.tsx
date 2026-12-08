@@ -675,9 +675,10 @@ function GradCard({ label, value, subValue, delta, deltaInvert, gradient, icon }
 function StrongDays({ dados }: { dados: { tudo: DiasFortes | null; recente: DiasFortes | null } }) {
   const [escopo, setEscopo] = useState<"recente" | "tudo">(dados.recente ? "recente" : "tudo")
   const d = dados[escopo] ?? dados.tudo!
-  const ordena = (l: DiaForca[]) => [...l].sort((a, b) => b.media - a.media)
+  const ordena = (l: DiaForca[]) => [...l].filter((x) => x.dias > 0).sort((a, b) => b.media - a.media)
   const semana = ordena(d.semana), mes = ordena(d.mes)
   const nomes = (l: DiaForca[]) => l.map((x) => x.label).join(" e ")
+  const diasTxt = (l: DiaForca[]) => "Dias " + l.map((x) => x.label).join(", ")
   return (
     <div className="bg-white dark:bg-[#0f0f1a] border border-gray-100 dark:border-[rgba(170,85,249,0.12)] rounded-2xl p-4 sm:p-6 shadow-sm">
       <div className="flex items-start justify-between gap-3 mb-1">
@@ -695,54 +696,105 @@ function StrongDays({ dados }: { dados: { tudo: DiasFortes | null; recente: Dias
         Quanto você fatura, em média, em cada dia. {escopo === "recente" ? "Últimos 3 meses (mostra a tendência atual)." : `Desde ${formatDate(d.desde)}.`}
       </p>
 
-      <div className="grid grid-cols-2 gap-2 sm:gap-3 mb-5">
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 mb-6">
         <div className="rounded-xl bg-emerald-500/10 px-3 py-2.5">
-          <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">Mais fortes</p>
+          <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">Mais vendem</p>
           <p className="text-sm font-semibold text-gray-900 dark:text-white leading-snug">{nomes(semana.slice(0, 2))}</p>
-          <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">{mes[0].label.replace("Dia", "dia")}</p>
+          <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">{diasTxt(mes.slice(0, 3))}</p>
         </div>
         <div className="rounded-xl bg-rose-500/10 px-3 py-2.5">
-          <p className="text-[11px] font-medium text-rose-500">Mais fracos</p>
+          <p className="text-[11px] font-medium text-rose-500">Menos vendem</p>
           <p className="text-sm font-semibold text-gray-900 dark:text-white leading-snug">{nomes(semana.slice(-2).reverse())}</p>
-          <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">{mes[mes.length - 1].label.replace("Dia", "dia")}</p>
+          <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">{diasTxt(mes.slice(-3).reverse())}</p>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <RankingDias titulo="Dia da semana" itens={semana} forte={2} fraco={2} />
-        <RankingDias titulo="Época do mês" itens={mes} forte={1} fraco={1} />
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+        <ColunasSemana itens={d.semana} ranking={semana} />
+        <CalendarioMes itens={d.mes} ranking={mes} />
       </div>
     </div>
   )
 }
 
-function RankingDias({ titulo, itens, forte, fraco }: { titulo: string; itens: DiaForca[]; forte: number; fraco: number }) {
-  const max = itens[0]?.media || 1
+const tipoDia = (ranking: DiaForca[], label: string, n: number) => {
+  const i = ranking.findIndex((x) => x.label === label)
+  if (i < 0) return null
+  return i < n ? "forte" : i >= ranking.length - n ? "fraco" : null
+}
+const moedaCurta = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(1).replace(".", ",")}k` : Math.round(v).toString())
+
+// Colunas em pé, de segunda a domingo
+function ColunasSemana({ itens, ranking }: { itens: DiaForca[]; ranking: DiaForca[] }) {
+  const ordem = [1, 2, 3, 4, 5, 6, 0].map((i) => itens[i])
+  const max = Math.max(...itens.map((x) => x.media), 1)
   return (
     <div>
-      <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-3">{titulo}</p>
-      <div className="space-y-2.5">
-        {itens.map((x, i) => {
-          const tipo = i < forte ? "forte" : i >= itens.length - fraco ? "fraco" : null
+      <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-3">Dia da semana</p>
+      <div className="grid grid-cols-7 gap-1.5 sm:gap-2 items-end h-44">
+        {ordem.map((x) => {
+          const tipo = tipoDia(ranking, x.label, 2)
           return (
-            <div key={x.label}>
-              <div className="flex items-center justify-between gap-2 mb-1">
-                <span className="text-sm text-gray-700 dark:text-gray-200 truncate">{x.label}</span>
-                <span className="flex items-baseline gap-2 shrink-0">
-                  <span className="text-[11px] text-gray-400">{x.vendas.toFixed(1).replace(".", ",")} vendas/dia</span>
-                  <span className={`text-sm font-semibold ${tipo === "forte" ? "text-emerald-500" : tipo === "fraco" ? "text-rose-400" : "text-gray-900 dark:text-white"}`}>
-                    {formatCurrency(x.media)}
-                  </span>
-                </span>
-              </div>
-              <div className="h-2 rounded-full bg-gray-100 dark:bg-white/5 overflow-hidden">
-                <div className={`h-full rounded-full transition-all duration-700 ${
-                  tipo === "forte" ? "bg-gradient-to-r from-emerald-400 to-teal-500" : tipo === "fraco" ? "bg-gradient-to-r from-rose-400 to-pink-500" : "bg-gradient-to-r from-violet-500 to-fuchsia-500"
-                }`} style={{ width: `${(x.media / max) * 100}%` }} />
-              </div>
+            <div key={x.label} className="flex flex-col items-center justify-end h-full gap-1">
+              <span className={`text-[10px] sm:text-[11px] font-semibold ${tipo === "forte" ? "text-emerald-500" : tipo === "fraco" ? "text-rose-400" : "text-gray-500 dark:text-gray-400"}`}>
+                {moedaCurta(x.media)}
+              </span>
+              <div className={`w-full rounded-t-lg transition-all duration-700 ${
+                tipo === "forte" ? "bg-gradient-to-t from-emerald-500 to-teal-300" : tipo === "fraco" ? "bg-gradient-to-t from-rose-500 to-pink-300" : "bg-gradient-to-t from-violet-600 to-fuchsia-400"
+              }`} style={{ height: `${Math.max(6, (x.media / max) * 100)}%` }} />
             </div>
           )
         })}
+      </div>
+      <div className="grid grid-cols-7 gap-1.5 sm:gap-2 mt-1.5">
+        {ordem.map((x) => (
+          <span key={x.label} className="text-[11px] text-center text-gray-500 dark:text-gray-400">{x.label.slice(0, 3)}</span>
+        ))}
+      </div>
+      <p className="text-[11px] text-gray-400 mt-2 text-center">Média faturada em cada dia (R$)</p>
+    </div>
+  )
+}
+
+// Calendário de 1 a 31: quanto mais forte a cor, mais aquele dia do mês vende
+function CalendarioMes({ itens, ranking }: { itens: DiaForca[]; ranking: DiaForca[] }) {
+  const [sel, setSel] = useState<string | null>(null)
+  const vals = itens.filter((x) => x.dias > 0).map((x) => x.media)
+  const max = Math.max(...vals, 1), min = Math.min(...vals, 0)
+  const s = itens.find((x) => x.label === sel)
+  return (
+    <div>
+      <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-3">Dia do mês</p>
+      <div className="grid grid-cols-7 gap-1.5">
+        {itens.map((x) => {
+          const tipo = tipoDia(ranking, x.label, 3)
+          const t = max > min ? (x.media - min) / (max - min) : 0
+          return (
+            <button key={x.label} type="button" onClick={() => setSel((v) => (v === x.label ? null : x.label))}
+              className={`aspect-square rounded-lg flex items-center justify-center text-xs font-semibold transition ${
+                sel === x.label ? "scale-110 shadow-lg shadow-violet-500/40 z-10" : ""
+              } ${tipo === "forte" ? "ring-2 ring-emerald-400" : tipo === "fraco" ? "ring-2 ring-rose-400" : ""} ${
+                t > 0.45 ? "text-white" : "text-gray-700 dark:text-gray-200"
+              }`}
+              style={{ backgroundColor: `rgba(139, 61, 237, ${0.08 + t * 0.85})` }}>
+              {x.label}
+            </button>
+          )
+        })}
+      </div>
+      <div className="mt-3 min-h-[2.25rem] text-center">
+        {s ? (
+          <p className="text-sm text-gray-700 dark:text-gray-200">
+            Dia <b>{s.label}</b>: <b className="text-violet-500">{formatCurrency(s.media)}</b> em média
+            <span className="text-xs text-gray-400"> · {s.vendas.toFixed(1).replace(".", ",")} vendas</span>
+          </p>
+        ) : (
+          <div className="flex items-center justify-center gap-3 text-[11px] text-gray-400">
+            <span className="flex items-center gap-1"><span className="w-3 h-3 rounded ring-2 ring-emerald-400" /> mais vendem</span>
+            <span className="flex items-center gap-1"><span className="w-3 h-3 rounded ring-2 ring-rose-400" /> menos vendem</span>
+            <span>Toque num dia</span>
+          </div>
+        )}
       </div>
     </div>
   )
