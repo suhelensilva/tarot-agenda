@@ -13,6 +13,7 @@ import Link from "next/link"
 import { formatCurrency, formatDate } from "@/lib/utils"
 import { PlanGate } from "@/components/plan-gate"
 import { groupExpenses, type ExpenseGroup } from "@/lib/expense-groups"
+import type { DiasFortes, DiaForca } from "@/lib/dias-fortes"
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -28,7 +29,7 @@ type Expense     = { id: string; description: string; category: string; amount: 
 const todayBR = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" })
 type CohortRow   = { key: string; label?: string; newCount: number; newRevenue: number; recurringCount: number; recurringRevenue: number; recurringPct: number }
 type TopMonth    = { key: string; label: string; revenue: number }
-type ReportData  = { summary: Summary & { totalSessions: number }; chartData: ChartPoint[]; expenseBreakdown: ExpenseCat[]; transactions: Transaction[]; clientStats: ClientStat[]; cohort?: { months: CohortRow[]; total: CohortRow }; topMonths?: TopMonth[]; period?: { start: string; end: string } }
+type ReportData  = { summary: Summary & { totalSessions: number }; chartData: ChartPoint[]; expenseBreakdown: ExpenseCat[]; transactions: Transaction[]; clientStats: ClientStat[]; cohort?: { months: CohortRow[]; total: CohortRow }; topMonths?: TopMonth[]; strongDays?: { tudo: DiasFortes | null; recente: DiasFortes | null }; period?: { start: string; end: string } }
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -340,6 +341,9 @@ export default function RelatoriosPage() {
                 </div>
               </div>
             )}
+
+            {/* ── Dias mais fortes e mais fracos ──────────────────────────── */}
+            {data.strongDays?.tudo && <StrongDays dados={data.strongDays} />}
 
             {/* ── Clientes novas x recorrentes ────────────────────────────── */}
             {data.cohort && (
@@ -661,6 +665,84 @@ function GradCard({ label, value, subValue, delta, deltaInvert, gradient, icon }
             </div>
           )}
         </div>
+      </div>
+    </div>
+  )
+}
+
+// ── Dias mais fortes e mais fracos ───────────────────────────────────────────
+
+function StrongDays({ dados }: { dados: { tudo: DiasFortes | null; recente: DiasFortes | null } }) {
+  const [escopo, setEscopo] = useState<"recente" | "tudo">(dados.recente ? "recente" : "tudo")
+  const d = dados[escopo] ?? dados.tudo!
+  const ordena = (l: DiaForca[]) => [...l].sort((a, b) => b.media - a.media)
+  const semana = ordena(d.semana), mes = ordena(d.mes)
+  const nomes = (l: DiaForca[]) => l.map((x) => x.label).join(" e ")
+  return (
+    <div className="bg-white dark:bg-[#0f0f1a] border border-gray-100 dark:border-[rgba(170,85,249,0.12)] rounded-2xl p-4 sm:p-6 shadow-sm">
+      <div className="flex items-start justify-between gap-3 mb-1">
+        <h2 className="font-semibold text-gray-900 dark:text-white text-base">Dias mais fortes e mais fracos</h2>
+        <div className="flex shrink-0 rounded-lg bg-gray-100 dark:bg-white/5 p-0.5 text-xs font-medium">
+          {([["recente", "3 meses"], ["tudo", "Tudo"]] as const).map(([k, label]) => (
+            <button key={k} onClick={() => setEscopo(k)} disabled={!dados[k]}
+              className={`px-2.5 py-1 rounded-md transition ${escopo === k ? "bg-violet-600 text-white" : "text-gray-500 dark:text-gray-400"}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="text-xs text-gray-400 mb-4">
+        Quanto você fatura, em média, em cada dia. {escopo === "recente" ? "Últimos 3 meses (mostra a tendência atual)." : `Desde ${formatDate(d.desde)}.`}
+      </p>
+
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 mb-5">
+        <div className="rounded-xl bg-emerald-500/10 px-3 py-2.5">
+          <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">Mais fortes</p>
+          <p className="text-sm font-semibold text-gray-900 dark:text-white leading-snug">{nomes(semana.slice(0, 2))}</p>
+          <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">{mes[0].label.replace("Dia", "dia")}</p>
+        </div>
+        <div className="rounded-xl bg-rose-500/10 px-3 py-2.5">
+          <p className="text-[11px] font-medium text-rose-500">Mais fracos</p>
+          <p className="text-sm font-semibold text-gray-900 dark:text-white leading-snug">{nomes(semana.slice(-2).reverse())}</p>
+          <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">{mes[mes.length - 1].label.replace("Dia", "dia")}</p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <RankingDias titulo="Dia da semana" itens={semana} forte={2} fraco={2} />
+        <RankingDias titulo="Época do mês" itens={mes} forte={1} fraco={1} />
+      </div>
+    </div>
+  )
+}
+
+function RankingDias({ titulo, itens, forte, fraco }: { titulo: string; itens: DiaForca[]; forte: number; fraco: number }) {
+  const max = itens[0]?.media || 1
+  return (
+    <div>
+      <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-3">{titulo}</p>
+      <div className="space-y-2.5">
+        {itens.map((x, i) => {
+          const tipo = i < forte ? "forte" : i >= itens.length - fraco ? "fraco" : null
+          return (
+            <div key={x.label}>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <span className="text-sm text-gray-700 dark:text-gray-200 truncate">{x.label}</span>
+                <span className="flex items-baseline gap-2 shrink-0">
+                  <span className="text-[11px] text-gray-400">{x.vendas.toFixed(1).replace(".", ",")} vendas/dia</span>
+                  <span className={`text-sm font-semibold ${tipo === "forte" ? "text-emerald-500" : tipo === "fraco" ? "text-rose-400" : "text-gray-900 dark:text-white"}`}>
+                    {formatCurrency(x.media)}
+                  </span>
+                </span>
+              </div>
+              <div className="h-2 rounded-full bg-gray-100 dark:bg-white/5 overflow-hidden">
+                <div className={`h-full rounded-full transition-all duration-700 ${
+                  tipo === "forte" ? "bg-gradient-to-r from-emerald-400 to-teal-500" : tipo === "fraco" ? "bg-gradient-to-r from-rose-400 to-pink-500" : "bg-gradient-to-r from-violet-500 to-fuchsia-500"
+                }`} style={{ width: `${(x.media / max) * 100}%` }} />
+              </div>
+            </div>
+          )
+        })}
       </div>
     </div>
   )

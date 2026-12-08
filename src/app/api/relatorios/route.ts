@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { firstMonthByClient, cohortByMonth, cohortTotal, monthKeyBR } from "@/lib/client-cohorts"
 import { groupExpenses } from "@/lib/expense-groups"
+import { diasFortes } from "@/lib/dias-fortes"
 
 type Period = "today" | "week" | "month" | "semester" | "year" | "custom"
 
@@ -279,6 +280,10 @@ export async function GET(req: NextRequest) {
       }
     })
 
+  // ── Dias mais fortes e mais fracos (histórico todo e últimos 90 dias) ──────
+  const pagamentos = allPaid.map((a) => ({ data: a.startTime, valor: a.amountPaid ?? 0 }))
+  const strongDays = { tudo: diasFortes(pagamentos), recente: diasFortes(pagamentos, 90) }
+
   // ── Top clientes ─────────────────────────────────────────────────────────
   const clientStats = topClients
     .map((c) => ({
@@ -298,6 +303,7 @@ export async function GET(req: NextRequest) {
     clientStats,
     cohort,
     topMonths,
+    strongDays,
     statusCounts,
     period: { start: start.toISOString(), end: end.toISOString() },
   })
