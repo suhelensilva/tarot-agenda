@@ -69,6 +69,7 @@ model User {
   automationSettings AutomationSettings?
   birthdayLogs     BirthdayLog[]
   agendaBlocks     AgendaBlock[]
+  waLeadSources    WaLeadSource[]
 
   @@map("users")
 }
@@ -225,12 +226,45 @@ model WhatsappConfig {
   connected   Boolean  @default(false)
   phoneNumber String?
   queueNextAt DateTime? // a fila só manda a próxima mensagem depois deste horário (intervalo aleatório)
+  // WhatsApp Cloud API oficial (coexistência): liga o phone_number_id da Meta a esta usuária.
+  // É por aqui que o webhook descobre de quem é a mensagem recebida.
+  cloudPhoneNumberId String? @unique
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("whatsapp_configs")
+}
+
+/// Origem do lead capturada pela WhatsApp Cloud API: quando a cliente chega
+/// clicando num anúncio (Click-to-WhatsApp), a 1ª mensagem traz `referral`/`ctwa_clid`.
+/// Guardamos o primeiro toque por telefone para depois atribuir a venda ao anúncio.
+model WaLeadSource {
+  id                 String   @id @default(cuid())
+  userId             String
+  phone              String   // internacional só dígitos (ex.: 5551956435660)
+  cloudPhoneNumberId String?  // número da Meta que recebeu (metadata.phone_number_id)
+  profileName        String?  // nome do contato no WhatsApp, quando vem
+  // Dados do anúncio (objeto referral da mensagem)
+  ctwaClid           String?  // click id do clique-pra-WhatsApp — chave da atribuição
+  sourceId           String?  // id do anúncio
+  sourceType         String?  // normalmente "ad"
+  sourceUrl          String?  // link que a cliente clicou
+  headline           String?
+  body               String?
+  mediaType          String?
+  raw                Json?    // objeto referral completo, para auditoria
+  firstMessageAt     DateTime @default(now())
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // 1 origem por telefone por usuária: mantém o primeiro toque (não sobrescreve)
+  @@unique([userId, phone], map: "wa_lead_sources_user_phone")
+  @@index([userId, ctwaClid])
+  @@map("wa_lead_sources")
 }
 
 // Cartão fidelidade: 1 carimbo por dia de atendimento finalizado
