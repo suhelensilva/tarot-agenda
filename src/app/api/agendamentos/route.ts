@@ -9,6 +9,7 @@ import { fitsOnePage } from "@/lib/ficha-fit"
 const schema = z.object({
   clientId: z.string().min(1),
   serviceId: z.string().optional().nullable(),
+  extraServiceIds: z.array(z.string()).optional(),
   title: z.string().min(1),
   startTime: z.string(),
   endTime: z.string(),
@@ -80,6 +81,7 @@ export async function POST(req: NextRequest) {
           userId: session.user.id,
           clientId: data.clientId,
           serviceId: data.serviceId || null,
+          extraServiceIds: data.extraServiceIds ?? [],
           title: data.title,
           startTime: new Date(data.startTime),
           endTime: new Date(data.endTime),

@@ -16,6 +16,7 @@ const statusSchema = z.object({
 const editSchema = z.object({
   clientId: z.string(),
   serviceId: z.string().optional().nullable(),
+  extraServiceIds: z.array(z.string()).optional(),
   title: z.string(),
   startTime: z.string(),
   endTime: z.string(),
@@ -232,6 +233,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       data: {
         clientId: data.clientId,
         serviceId: data.serviceId ?? null,
+        ...(data.extraServiceIds !== undefined ? { extraServiceIds: data.extraServiceIds } : {}),
         title: data.title,
         startTime: new Date(data.startTime),
         endTime: new Date(data.endTime),

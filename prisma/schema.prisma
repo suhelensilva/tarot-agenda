@@ -176,6 +176,7 @@ model Appointment {
   userId             String
   clientId           String
   serviceId          String?
+  extraServiceIds    String[]          @default([]) // serviços incluídos junto ("leitura + 3 perguntas")
   title              String
   startTime          DateTime
   endTime            DateTime

@@ -35,6 +35,7 @@ type Appointment = {
   cancellationReason: string | null
   client: Client & { tag: string | null }
   service: Service | null
+  extraServiceIds?: string[]
 }
 
 type Block = {
@@ -52,6 +53,15 @@ const DELIVERY_FORMATS = ["Foto e áudio", "Vídeo gravado"]
 const DELIVERY_ACTIVE = "bg-purple-100 text-purple-700 border-purple-400 dark:bg-[rgba(170,85,249,0.2)] dark:text-[#c084fc] dark:border-[rgba(170,85,249,0.5)]"
 
 const BLOCK_INPUT = "w-full border border-gray-200 dark:border-[rgba(170,85,249,0.2)] dark:bg-[rgba(255,255,255,0.05)] rounded-lg px-3 py-2.5 text-sm text-gray-900 dark:text-gray-200 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-400 dark:focus:ring-[rgba(170,85,249,0.4)] dark:placeholder-gray-600"
+
+// Valor digitado: aceita "29,90", "29.90", "1.234,50"
+const lerValor = (s: string) => {
+  const t = s.trim()
+  if (!t) return 0
+  const n = parseFloat(t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t)
+  return Number.isFinite(n) ? n : 0
+}
+const formatValor = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(".", ","))
 
 const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`
 const toMin = (t: string) => { const [h, m] = t.split(":").map(Number); return h * 60 + m }
@@ -216,6 +226,8 @@ export default function AgendaPage() {
   const [showCancel, setShowCancel] = useState(false)
   const [stampInfo, setStampInfo] = useState<{ id: string; text: string } | null>(null)
   const [jornada, setJornada] = useState<string | null>(null) // dia do pop-up "Jornada concluída"
+  const [somaAberta, setSomaAberta] = useState(false) // botão "+" do valor
+  const [somaTxt, setSomaTxt] = useState("")
   const [showNewClient, setShowNewClient] = useState(false)
   const [showPerson2, setShowPerson2] = useState(false)
   const [newClient, setNewClient] = useState({ name: "", phone: "", email: "", birthDate: "", person2Name: "", person2BirthDate: "", tag: "" })
@@ -265,6 +277,7 @@ export default function AgendaPage() {
     amountPaid: "",
     paymentStatus: "",
     deliveryFormat: "",
+    extras: [] as string[], // serviços incluídos junto
   })
   const [showPerson2Apt, setShowPerson2Apt] = useState(false)
 
@@ -404,7 +417,7 @@ export default function AgendaPage() {
     const ini = inicioSugerido(dateStr)
     const { startHour, endHour } = ini === null ? { startHour: "09:00", endHour: "10:00" } : faixa(ini, 60)
 
-    setForm({ clientId: "", serviceId: "", title: "", date: dateStr, startHour, endHour, motivo: "", perguntas: "", person2Name: "", person2BirthDate: "", notes: "", meetingLink: "", amountPaid: "", paymentStatus: "", deliveryFormat: "" })
+    setForm({ clientId: "", serviceId: "", title: "", date: dateStr, startHour, endHour, motivo: "", perguntas: "", person2Name: "", person2BirthDate: "", notes: "", meetingLink: "", amountPaid: "", paymentStatus: "", deliveryFormat: "", extras: [] })
     setEditingId(null)
     setSelected(null)
     setShowNewClient(false)
@@ -538,6 +551,7 @@ export default function AgendaPage() {
       amountPaid: apt.amountPaid != null ? String(apt.amountPaid) : "",
       paymentStatus: "",
       deliveryFormat: apt.deliveryFormat ?? "",
+      extras: apt.extraServiceIds ?? [],
     })
     setEditingId(apt.id)
     // Perguntas ficam na ficha: busca as do dia deste agendamento
@@ -648,19 +662,65 @@ export default function AgendaPage() {
     }
   }
 
+  // Título "Agendamento LEITURA + 3 PERGUNTAS": refeito quando ainda é o automático; se ela escreveu outro, só acrescenta/tira o extra
+  function tituloCom(title: string, mainId: string, extras: string[], mudou?: { nome: string; tirar?: boolean }) {
+    const main = services.find((s) => s.id === mainId)
+    if (!title || title.startsWith("Agendamento ")) {
+      const nomes = [main?.name, ...extras.map((id) => services.find((s) => s.id === id)?.name)].filter(Boolean)
+      return nomes.length ? `Agendamento ${nomes.join(" + ")}` : ""
+    }
+    if (!mudou) return title
+    return mudou.tirar ? title.replace(` + ${mudou.nome}`, "") : `${title} + ${mudou.nome}`
+  }
+
   function onServiceChange(serviceId: string) {
     const service = services.find((s) => s.id === serviceId)
-    if (service) {
-      setForm((f) => ({
+    setForm((f) => {
+      const extras = f.extras.map((id) => services.find((s) => s.id === id)).filter((s): s is Service => !!s)
+      const dur = (service?.duration ?? 0) + extras.reduce((t, s) => t + (s.duration || 0), 0)
+      const valor = (service?.price ?? 0) + extras.reduce((t, s) => t + (s.price || 0), 0)
+      return {
         ...f,
         serviceId,
-        endHour: service.duration > 0 ? calcEndHour(f.startHour, service.duration) : f.endHour,
-        title: `Agendamento ${service.name}`,
-        amountPaid: service.price > 0 ? String(service.price) : "",
-      }))
-    } else {
-      setForm((f) => ({ ...f, serviceId, title: "", amountPaid: "" }))
-    }
+        endHour: dur > 0 ? calcEndHour(f.startHour, dur) : f.endHour,
+        title: service || extras.length ? tituloCom("", serviceId, f.extras) : "",
+        amountPaid: valor > 0 ? formatValor(valor) : "",
+      }
+    })
+  }
+
+  // "Incluir outro serviço": soma o tempo e o valor dele no agendamento
+  function incluirExtra(id: string) {
+    const s = services.find((x) => x.id === id)
+    if (!s) return
+    setForm((f) => {
+      const extras = [...f.extras, id]
+      const dur = formDuration(f.startHour, f.endHour) + (s.duration || 0)
+      return {
+        ...f,
+        extras,
+        endHour: s.duration > 0 && f.startHour ? endHourFor(f.startHour, dur) : f.endHour,
+        amountPaid: formatValor(lerValor(f.amountPaid) + (s.price || 0)),
+        title: tituloCom(f.title, f.serviceId, extras, { nome: s.name }),
+      }
+    })
+  }
+
+  function tirarExtra(idx: number) {
+    setForm((f) => {
+      const s = services.find((x) => x.id === f.extras[idx])
+      const extras = f.extras.filter((_, i) => i !== idx)
+      if (!s) return { ...f, extras }
+      const dur = formDuration(f.startHour, f.endHour) - (s.duration || 0)
+      const valor = lerValor(f.amountPaid) - (s.price || 0)
+      return {
+        ...f,
+        extras,
+        endHour: s.duration > 0 && dur > 0 ? endHourFor(f.startHour, dur) : f.endHour,
+        amountPaid: valor > 0 ? formatValor(valor) : "",
+        title: tituloCom(f.title, f.serviceId, extras, { nome: s.name, tirar: true }),
+      }
+    })
   }
 
   async function handleSave(e: React.FormEvent) {
@@ -686,6 +746,7 @@ export default function AgendaPage() {
     const payload = {
       clientId: form.clientId,
       serviceId: form.serviceId || null,
+      extraServiceIds: form.extras,
       title: form.title,
       startTime: startTime.toISOString(),
       endTime: endTime.toISOString(),
@@ -700,7 +761,7 @@ export default function AgendaPage() {
       person2BirthDate: form.person2BirthDate || null,
       notes: form.notes || null,
       meetingLink: form.meetingLink || null,
-      amountPaid: form.amountPaid !== "" ? parseFloat(form.amountPaid) : null,
+      amountPaid: form.amountPaid.trim() !== "" ? lerValor(form.amountPaid) : null,
       deliveryFormat: form.deliveryFormat || null,
       ...(!editingId && form.paymentStatus ? { paymentStatus: form.paymentStatus } : {}),
     }
@@ -1287,12 +1348,20 @@ export default function AgendaPage() {
                 }}
               />
             )}
-            {selected.service && (
-              <div className="flex items-center gap-3 text-sm">
-                <Package size={15} className="text-gray-400 shrink-0" />
-                <span className="text-gray-700 dark:text-gray-300">{selected.service.name}</span>
+            <div className="flex items-start gap-3 text-sm">
+              <Package size={15} className="text-gray-400 shrink-0 mt-0.5" />
+              <div className="flex-1 min-w-0">
+                {selected.service && <p className="text-gray-700 dark:text-gray-300">{selected.service.name}</p>}
+                {(selected.extraServiceIds ?? []).map((id, i) => (
+                  <p key={`${id}-${i}`} className="text-gray-700 dark:text-gray-300">+ {services.find((s) => s.id === id)?.name ?? "Serviço"}</p>
+                ))}
+                {/* Pediu mais no meio do atendimento: abre a edição para incluir (soma tempo e valor) */}
+                <button type="button" onClick={() => openEdit(selected)}
+                  className="mt-0.5 text-xs font-medium text-purple-600 dark:text-[#aa55f9] hover:text-purple-500">
+                  + Incluir serviço
+                </button>
               </div>
-            )}
+            </div>
             {selected.meetingLink && (
               <div className="flex items-center gap-3 text-sm">
                 <Link size={15} className="text-gray-400 shrink-0" />
@@ -1650,6 +1719,39 @@ export default function AgendaPage() {
                     <option key={s.id} value={s.id}>{s.name}</option>
                   ))}
                 </select>
+
+                {/* Serviços incluídos junto: somam tempo e valor */}
+                {form.extras.length > 0 && (
+                  <div className="mt-2 space-y-1.5">
+                    {form.extras.map((id, i) => {
+                      const s = services.find((x) => x.id === id)
+                      return (
+                        <div key={`${id}-${i}`} className="flex items-center gap-2 rounded-lg bg-purple-50 dark:bg-[rgba(170,85,249,0.1)] px-3 py-2 text-sm">
+                          <Plus size={14} className="text-purple-500 shrink-0" />
+                          <span className="flex-1 min-w-0 truncate text-gray-800 dark:text-gray-200">{s?.name ?? "Serviço removido"}</span>
+                          {s && (
+                            <span className="text-xs text-gray-500 dark:text-gray-400 shrink-0">
+                              {s.duration > 0 ? `${s.duration} min` : ""}{s.duration > 0 && s.price > 0 ? " · " : ""}{s.price > 0 ? formatCurrency(s.price) : ""}
+                            </span>
+                          )}
+                          <button type="button" onClick={() => tirarExtra(i)} aria-label="Tirar serviço" className="p-0.5 text-gray-400 hover:text-rose-500 shrink-0">
+                            <X size={14} />
+                          </button>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+                <select
+                  value=""
+                  onChange={(e) => { if (e.target.value) incluirExtra(e.target.value) }}
+                  className="mt-2 w-full border border-dashed border-purple-300 dark:border-[rgba(170,85,249,0.35)] bg-transparent dark:bg-[#1a1a2e] rounded-lg px-3 py-2 text-sm text-purple-700 dark:text-[#c084fc] focus:outline-none focus:ring-2 focus:ring-purple-400 dark:focus:ring-[rgba(170,85,249,0.4)]"
+                >
+                  <option value="">+ Incluir outro serviço (soma tempo e valor)</option>
+                  {services.map((s) => (
+                    <option key={s.id} value={s.id}>{s.name}</option>
+                  ))}
+                </select>
               </div>
 
               <div>
@@ -1752,14 +1854,50 @@ export default function AgendaPage() {
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Valor (R$)</label>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={form.amountPaid}
-                  onChange={(e) => setForm({ ...form, amountPaid: e.target.value })}
-                  className="w-full border border-gray-200 dark:border-[rgba(170,85,249,0.2)] dark:bg-[rgba(255,255,255,0.05)] rounded-lg px-3 py-2.5 text-sm text-gray-900 dark:text-gray-200 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-400 dark:focus:ring-[rgba(170,85,249,0.4)] dark:placeholder-gray-600"
-                  placeholder="0,00"
-                />
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={form.amountPaid}
+                    onChange={(e) => setForm({ ...form, amountPaid: e.target.value })}
+                    className="flex-1 min-w-0 border border-gray-200 dark:border-[rgba(170,85,249,0.2)] dark:bg-[rgba(255,255,255,0.05)] rounded-lg px-3 py-2.5 text-sm text-gray-900 dark:text-gray-200 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-400 dark:focus:ring-[rgba(170,85,249,0.4)] dark:placeholder-gray-600"
+                    placeholder="0,00"
+                  />
+                  <button type="button" onClick={() => { setSomaAberta((v) => !v); setSomaTxt("") }} aria-label="Somar ao valor" title="Somar ao valor"
+                    className={`shrink-0 w-11 rounded-lg border flex items-center justify-center transition-colors ${somaAberta ? "bg-purple-600 border-purple-600 text-white" : "border-purple-200 dark:border-[rgba(170,85,249,0.3)] text-purple-700 dark:text-[#c084fc] hover:bg-purple-50 dark:hover:bg-[rgba(170,85,249,0.08)]"}`}>
+                    <Plus size={18} />
+                  </button>
+                </div>
+                {somaAberta && (() => {
+                  const somar = () => {
+                    const v = lerValor(somaTxt)
+                    if (v) setForm((f) => ({ ...f, amountPaid: formatValor(lerValor(f.amountPaid) + v) }))
+                    setSomaAberta(false); setSomaTxt("")
+                  }
+                  return (
+                    <div className="mt-2 flex items-center gap-2">
+                      <span className="text-sm text-gray-500 dark:text-gray-400 shrink-0">Somar R$</span>
+                      <input
+                        autoFocus
+                        type="text"
+                        inputMode="decimal"
+                        value={somaTxt}
+                        onChange={(e) => setSomaTxt(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); somar() } }}
+                        placeholder="0,00"
+                        className="flex-1 min-w-0 border border-gray-200 dark:border-[rgba(170,85,249,0.2)] dark:bg-[rgba(255,255,255,0.05)] rounded-lg px-3 py-2 text-sm text-gray-900 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-400 dark:focus:ring-[rgba(170,85,249,0.4)]"
+                      />
+                      <button type="button" onClick={somar} className="shrink-0 bg-purple-600 hover:bg-purple-500 text-white rounded-lg px-3 py-2 text-sm font-medium">
+                        Somar
+                      </button>
+                    </div>
+                  )
+                })()}
+                {somaAberta && lerValor(somaTxt) > 0 && (
+                  <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                    {formatCurrency(lerValor(form.amountPaid))} + {formatCurrency(lerValor(somaTxt))} = <b>{formatCurrency(lerValor(form.amountPaid) + lerValor(somaTxt))}</b>
+                  </p>
+                )}
               </div>
 
               {!editingId && (
