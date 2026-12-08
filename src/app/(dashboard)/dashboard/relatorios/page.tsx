@@ -59,18 +59,6 @@ function ChartTooltip({ active, payload, label }: { active?: boolean; payload?: 
   )
 }
 
-// ── DonutTooltip ──────────────────────────────────────────────────────────────
-
-function DonutTooltip({ active, payload }: { active?: boolean; payload?: { name: string; value: number }[] }) {
-  if (!active || !payload?.length) return null
-  return (
-    <div className="bg-[#1a1a2e] border border-[rgba(170,85,249,0.3)] rounded-xl px-3 py-2 shadow-xl">
-      <p className="text-xs text-gray-400">{payload[0].name}</p>
-      <p className="text-sm font-bold text-white">{formatCurrency(payload[0].value)}</p>
-    </div>
-  )
-}
-
 // ── Main ──────────────────────────────────────────────────────────────────────
 
 export default function RelatoriosPage() {
@@ -684,26 +672,45 @@ function GradCard({ label, value, subValue, delta, deltaInvert, gradient, icon }
 const ALLOC_COLORS = ["#7c3aed", "#aa55f9", "#c084fc", "#d946ef", "#ec4899", "#f0abfc", "#6366f1", "#e9d5ff", "#a78bfa", "#f9a8d4"]
 
 function ExpenseAllocation({ items, total }: { items: ExpenseGroup[]; total: number }) {
+  // Fatia tocada: o centro da rosca mostra ela (em vez de uma caixinha por cima do total)
+  const [sel, setSel] = useState<number | null>(null)
+  const s = sel !== null ? items[sel] : null
+  const alternar = (i: number) => setSel((v) => (v === i ? null : i))
   return (
     <div className="grid grid-cols-1 md:grid-cols-[240px_1fr] gap-8 items-center">
-      <div className="relative w-56 h-56 mx-auto">
+      <div className="relative w-56 h-56 mx-auto [&_*]:outline-none">
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
             <Pie data={items} dataKey="amount" nameKey="name" innerRadius="66%" outerRadius="100%"
-              paddingAngle={items.length > 1 ? 2 : 0} strokeWidth={0} startAngle={90} endAngle={-270}>
-              {items.map((_, i) => <Cell key={i} fill={ALLOC_COLORS[i % ALLOC_COLORS.length]} />)}
+              paddingAngle={items.length > 1 ? 2 : 0} strokeWidth={0} startAngle={90} endAngle={-270}
+              onClick={(_, i) => alternar(i)} className="cursor-pointer outline-none">
+              {items.map((_, i) => (
+                <Cell key={i} fill={ALLOC_COLORS[i % ALLOC_COLORS.length]} fillOpacity={sel === null || sel === i ? 1 : 0.25} className="outline-none" />
+              ))}
             </Pie>
-            <Tooltip content={<DonutTooltip />} />
           </PieChart>
         </ResponsiveContainer>
-        <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-          <p className="text-xl font-bold text-gray-900 dark:text-white leading-tight">{formatCurrency(total)}</p>
-          <p className="text-xs text-violet-500 dark:text-[#aa55f9] mt-0.5">Total de despesas</p>
+        <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none px-10 text-center">
+          {s ? (
+            <>
+              <p className="text-xs text-gray-500 dark:text-gray-400 leading-tight line-clamp-2">{s.name}</p>
+              <p className="text-xl font-bold text-gray-900 dark:text-white leading-tight mt-0.5">{formatCurrency(s.amount)}</p>
+              <p className="text-xs text-violet-500 dark:text-[#aa55f9] mt-0.5">{total > 0 ? ((s.amount / total) * 100).toFixed(0) : 0}% do total</p>
+            </>
+          ) : (
+            <>
+              <p className="text-xl font-bold text-gray-900 dark:text-white leading-tight">{formatCurrency(total)}</p>
+              <p className="text-xs text-violet-500 dark:text-[#aa55f9] mt-0.5">Total de despesas</p>
+            </>
+          )}
         </div>
       </div>
-      <div className="space-y-3.5 max-h-72 overflow-y-auto pr-1">
+      <div className="space-y-1 max-h-72 overflow-y-auto pr-1">
         {items.map((d, i) => (
-          <div key={d.name} className="grid grid-cols-[auto_1fr_auto_auto] items-center gap-4">
+          <div key={d.name} onClick={() => alternar(i)}
+            className={`grid grid-cols-[auto_1fr_auto_auto] items-center gap-3 sm:gap-4 rounded-lg px-2 py-1.5 cursor-pointer transition ${
+              sel === i ? "bg-violet-500/10" : sel !== null ? "opacity-50" : ""
+            }`}>
             <span className="w-3.5 h-3.5 rounded-full" style={{ backgroundColor: ALLOC_COLORS[i % ALLOC_COLORS.length] }} />
             <span className="text-sm text-gray-700 dark:text-gray-200 truncate">
               {d.name}
@@ -721,30 +728,36 @@ function ExpenseAllocation({ items, total }: { items: ExpenseGroup[]; total: num
 // ── DonutSection ──────────────────────────────────────────────────────────────
 
 function DonutSection({ data, total }: { data: ExpenseCat[]; total: number }) {
+  const [sel, setSel] = useState<number | null>(null)
+  const s = sel !== null ? data[sel] : null
+  const alternar = (i: number) => setSel((v) => (v === i ? null : i))
   return (
     <div className="flex flex-col items-center gap-5 flex-1">
-      <div className="relative w-44 h-44">
+      <div className="relative w-44 h-44 [&_*]:outline-none">
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
             <Pie data={data} cx="50%" cy="50%" innerRadius={52} outerRadius={72}
-              paddingAngle={3} dataKey="amount" strokeWidth={0}>
-              {data.map((_, i) => <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]}/>)}
+              paddingAngle={3} dataKey="amount" strokeWidth={0}
+              onClick={(_, i) => alternar(i)} className="cursor-pointer outline-none">
+              {data.map((_, i) => (
+                <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} fillOpacity={sel === null || sel === i ? 1 : 0.25} className="outline-none"/>
+              ))}
             </Pie>
-            <Tooltip content={<DonutTooltip/>}/>
           </PieChart>
         </ResponsiveContainer>
-        {/* Centro do donut */}
-        <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-          <p className="text-[10px] text-gray-400 dark:text-gray-500 leading-none">Total</p>
+        {/* Centro do donut: total, ou a fatia tocada */}
+        <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none px-12 text-center">
+          <p className="text-[10px] text-gray-400 dark:text-gray-500 leading-tight line-clamp-2">{s ? s.category : "Total"}</p>
           <p className="text-sm font-bold text-gray-900 dark:text-white mt-0.5 leading-tight">
-            {formatCurrency(total)}
+            {formatCurrency(s ? s.amount : total)}
           </p>
         </div>
       </div>
 
-      <div className="w-full space-y-2">
+      <div className="w-full space-y-0.5">
         {data.slice(0, 5).map((d, i) => (
-          <div key={i} className="flex items-center gap-2.5">
+          <div key={i} onClick={() => alternar(i)}
+            className={`flex items-center gap-2.5 rounded-md px-1.5 py-1 cursor-pointer transition ${sel === i ? "bg-violet-500/10" : sel !== null ? "opacity-50" : ""}`}>
             <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: PIE_COLORS[i % PIE_COLORS.length]}}/>
             <span className="text-xs text-gray-600 dark:text-gray-400 flex-1 truncate">{d.category}</span>
             <span className="text-xs font-semibold text-gray-800 dark:text-white">{((d.amount/total)*100).toFixed(0)}%</span>
