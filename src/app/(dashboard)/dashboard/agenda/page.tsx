@@ -5,6 +5,10 @@ import { useState, useEffect, useCallback, useRef } from "react"
 import { ChevronLeft, ChevronRight, Plus, X, Clock, Package, Link, Pencil, CheckCircle, FileText, Lock, Coffee, Trash2, Copy } from "lucide-react"
 import { BackButton } from "@/components/back-button"
 import { VozAgendamento } from "@/components/voz-agendamento"
+import { JornadaModal } from "@/components/jornada-modal"
+
+// dia no relógio de Brasília (AAAA-MM-DD)
+const diaBR = (d: Date | string) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(d))
 import type { FalaAgendamento } from "@/lib/voz-agendamento"
 import { formatCurrency } from "@/lib/utils"
 import { summarizeDay } from "@/lib/worked-hours"
@@ -211,6 +215,7 @@ export default function AgendaPage() {
   const [cancellationReason, setCancellationReason] = useState("")
   const [showCancel, setShowCancel] = useState(false)
   const [stampInfo, setStampInfo] = useState<{ id: string; text: string } | null>(null)
+  const [jornada, setJornada] = useState<string | null>(null) // dia do pop-up "Jornada concluída"
   const [showNewClient, setShowNewClient] = useState(false)
   const [showPerson2, setShowPerson2] = useState(false)
   const [newClient, setNewClient] = useState({ name: "", phone: "", email: "", birthDate: "", person2Name: "", person2BirthDate: "", tag: "" })
@@ -774,6 +779,13 @@ export default function AgendaPage() {
         setStampInfo({ id, text: base + (s.queued ? " O cartão já está saindo pelo WhatsApp (uns 20 segundos com o digitando)." : (why[s.reason ?? ""] ?? "")) })
       }
       await fetchAppointments()
+      // Último atendimento do dia: abre o pop-up "Jornada concluída" para postar
+      const apt = appointments.find((a) => a.id === id)
+      if (apt) {
+        const dia = diaBR(apt.startTime)
+        const j = await fetch(`/api/jornada?data=${dia}`).then((r) => r.json()).catch(() => null)
+        if (j?.concluida) setJornada(dia)
+      }
     } finally {
       setUpdatingStatus(false)
     }
@@ -858,6 +870,7 @@ export default function AgendaPage() {
 
   return (
     <div className="flex h-full">
+      {jornada && <JornadaModal data={jornada} onClose={() => setJornada(null)} />}
       {/* Calendário + lista do dia */}
       <div className="flex-1 p-3 md:p-8 overflow-y-auto">
         {/* Cabeçalho */}
@@ -951,12 +964,20 @@ export default function AgendaPage() {
               <h2 className="font-semibold text-gray-900 dark:text-white min-w-0">
                 {selectedDay.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}
               </h2>
-              <button
-                onClick={() => openNew(selectedDay)}
-                className="shrink-0 whitespace-nowrap text-sm text-purple-600 dark:text-[#aa55f9] hover:text-purple-500 font-medium"
-              >
-                + Novo agendamento
-              </button>
+              <div className="flex items-center gap-3 shrink-0">
+                {selectedApts.some((a) => a.status === "COMPLETED") && (
+                  <button onClick={() => setJornada(diaBR(selectedApts[0].startTime))}
+                    className="whitespace-nowrap text-sm text-fuchsia-600 dark:text-fuchsia-400 hover:brightness-110 font-medium">
+                    ✨ Jornada
+                  </button>
+                )}
+                <button
+                  onClick={() => openNew(selectedDay)}
+                  className="whitespace-nowrap text-sm text-purple-600 dark:text-[#aa55f9] hover:text-purple-500 font-medium"
+                >
+                  + Novo<span className="hidden sm:inline"> agendamento</span>
+                </button>
+              </div>
             </div>
 
             {selectedLocks.map((b) => (
