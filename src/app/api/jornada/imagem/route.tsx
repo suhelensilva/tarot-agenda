@@ -57,13 +57,10 @@ export async function GET(req: NextRequest) {
   const dataTxt = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(y, m - 1, d, 12)))
   const icone = new URL("/icons/icon-192.png", req.url).toString()
 
-  const cards: { valor: string; label: string }[] = [
+  const cards: { valor: string; label: string; largo?: boolean }[] = [
     { valor: String(j.atendimentos), label: j.atendimentos === 1 ? "atendimento" : "atendimentos" },
     { valor: String(j.clientes), label: j.clientes === 1 ? "cliente atendida" : "clientes atendidas" },
-    { valor: horas(j.minutos), label: "de jornada" },
-    j.novas > 0
-      ? { valor: String(j.novas), label: j.novas === 1 ? "cliente nova" : "clientes novas" }
-      : { valor: String(j.clientes - j.novas), label: j.clientes - j.novas === 1 ? "cliente que voltou" : "clientes que voltaram" },
+    { valor: horas(j.minutos), label: "de jornada", largo: true },
   ]
 
   return new ImageResponse(
@@ -96,7 +93,7 @@ export async function GET(req: NextRequest) {
         <div style={{ display: "flex", flexWrap: "wrap", gap: 30, marginTop: 70 }}>
           {cards.map((c) => (
             <div key={c.label} style={{
-              width: 435, height: 270, display: "flex", flexDirection: "column", justifyContent: "center",
+              width: c.largo ? 900 : 435, height: 270, display: "flex", flexDirection: "column", justifyContent: "center",
               padding: "0 44px", borderRadius: 40, backgroundColor: "rgba(255,255,255,0.06)", border: "2px solid rgba(196,181,253,0.18)",
             }}>
               <div style={{ fontSize: 100, fontWeight: 800, lineHeight: 1 }}>{c.valor}</div>
