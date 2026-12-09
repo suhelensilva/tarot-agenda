@@ -53,7 +53,14 @@ export async function jornadaDoDia(userId: string, data = hojeBR()): Promise<Jor
     atendimentos: feitos.length,
     clientes: ids.length,
     novas: ids.length - antigas.length,
-    minutos: feitos.reduce((s, a) => s + Math.max(0, (a.endTime.getTime() - a.startTime.getTime()) / 60_000), 0),
+    // jornada = do início do primeiro atendimento ao fim do último, intervalos incluídos
+    minutos: feitos.length
+      ? Math.max(
+          0,
+          (Math.max(...feitos.map((a) => a.endTime.getTime())) - Math.min(...feitos.map((a) => a.startTime.getTime()))) /
+            60_000,
+        )
+      : 0,
     faturamento: pagos._sum.amountPaid ?? 0,
     pendentes,
     concluida: feitos.length > 0 && pendentes === 0,

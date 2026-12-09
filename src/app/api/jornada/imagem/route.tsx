@@ -60,7 +60,7 @@ export async function GET(req: NextRequest) {
   const cards: { valor: string; label: string }[] = [
     { valor: String(j.atendimentos), label: j.atendimentos === 1 ? "atendimento" : "atendimentos" },
     { valor: String(j.clientes), label: j.clientes === 1 ? "cliente atendida" : "clientes atendidas" },
-    { valor: horas(j.minutos), label: "de atendimento" },
+    { valor: horas(j.minutos), label: "de jornada" },
     j.novas > 0
       ? { valor: String(j.novas), label: j.novas === 1 ? "cliente nova" : "clientes novas" }
       : { valor: String(j.clientes - j.novas), label: j.clientes - j.novas === 1 ? "cliente que voltou" : "clientes que voltaram" },
