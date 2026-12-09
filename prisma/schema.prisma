@@ -188,6 +188,7 @@ model Appointment {
   amountPaid         Float?
   paymentStatus      String?
   paidAt             DateTime?         // quando foi marcado como Pago (é o dia que entra no financeiro)
+  capiSentAt         DateTime?         // quando a conversão Purchase (CAPI CTWA) foi aceita pela Meta; idempotência
   deliveryFormat    String?           // formato de entrega: "Foto e áudio" | "Vídeo gravado" | outro
   remindersSent      Json              @default("[]")
   // Sinais de correspondência da Meta capturados no agendamento público (navegador da cliente)

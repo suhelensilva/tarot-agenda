@@ -152,54 +152,148 @@ export async function sendPurchaseEvent(payload: CAPIEventPayload): Promise<{ ok
   }
 }
 
-// [META CAPI DESATIVADO] — reativar quando houver solução de atribuição para recompras
-// export async function fireCAPIEvent(
-//   appointmentId: string,
-//   clientId: string | null,
-//   amountPaid: number,
-//   userId: string,
-// ): Promise<unknown> {
-//   if (!clientId) return { skipped: "sem clientId" }
-//   try {
-//     const [client, completedCount, appointment] = await Promise.all([
-//       prisma.client.findUnique({
-//         where: { id: clientId },
-//         select: { id: true, name: true, phone: true, email: true, birthDate: true },
-//       }),
-//       prisma.appointment.count({
-//         where: { clientId, userId, status: "COMPLETED", paymentStatus: "Pago" },
-//       }),
-//       prisma.appointment.findUnique({
-//         where: { id: appointmentId },
-//         select: { fbp: true, fbc: true, clientIp: true, clientUserAgent: true },
-//       }),
-//     ])
-//     if (!client) return { skipped: "cliente nao encontrado" }
-//     const memberships = await prisma.crmListMember.findMany({
-//       where: { clientId, list: { userId } },
-//       include: { list: { include: { metaPixel: { select: { pixelId: true, accessToken: true, testEventCode: true } } } } },
-//     })
-//     const pixelMap = new Map()
-//     for (const m of memberships) {
-//       if (m.list.metaPixel) pixelMap.set(m.list.metaPixel.pixelId, m.list.metaPixel)
-//     }
-//     const pixels = [...pixelMap.values()]
-//     if (pixels.length === 0) return { skipped: "sem pixels" }
-//     const isFirstPurchase = completedCount === 0
-//     const results = await Promise.all(
-//       pixels.map((pixel) =>
-//         sendPurchaseEvent({
-//           appointmentId, clientId: client.id, clientName: client.name, clientPhone: client.phone,
-//           clientEmail: client.email, clientBirthDate: client.birthDate,
-//           fbp: appointment?.fbp, fbc: appointment?.fbc,
-//           clientIp: appointment?.clientIp, clientUserAgent: appointment?.clientUserAgent,
-//           amountPaid, isFirstPurchase, pixelId: pixel.pixelId,
-//           accessToken: pixel.accessToken, testEventCode: pixel.testEventCode,
-//         })
-//       )
-//     )
-//     return { fired: true, results }
-//   } catch (err) {
-//     return { error: err instanceof Error ? err.message : String(err) }
-//   }
-// }
+// ===========================================================================
+// CAPI para Click-to-WhatsApp (CTWA) — Conversions API for Business Messaging
+// ---------------------------------------------------------------------------
+// Devolve a venda concluída pra Meta ligada ao clique no anúncio (ctwa_clid),
+// pra campanha MESSAGING_PURCHASE_CONVERSION atribuir a compra. Spec oficial:
+// action_source "business_messaging" + messaging_channel "whatsapp",
+// user_data.ctwa_clid (texto puro, sem hash) + whatsapp_business_account_id + ph (hash).
+// A Meta NÃO deduplica eventos de business_messaging, então a idempotência é nossa
+// (appointments.capiSentAt). Doc: developers.facebook.com/documentation/ads-commerce/
+// conversions-api/business-messaging
+// ===========================================================================
+
+const CAPI_GRAPH_VERSION = "v21.0"
+
+interface CtwaConfig {
+  token: string
+  datasetId: string
+  wabaId: string
+  ownerUserId: string
+  testEventCode?: string
+}
+
+// Configuração vem de env (token permanente de System User). Se faltar qualquer
+// peça, o envio é no-op — seguro pra deploy antes do token estar provisionado.
+function ctwaConfig(): CtwaConfig | null {
+  const token = process.env.META_CAPI_TOKEN
+  const datasetId = process.env.META_CAPI_DATASET_ID
+  const wabaId = process.env.META_CAPI_WABA_ID
+  const ownerUserId = process.env.META_CAPI_OWNER_USER_ID
+  if (!token || !datasetId || !wabaId || !ownerUserId) return null
+  return {
+    token, datasetId, wabaId, ownerUserId,
+    testEventCode: process.env.META_CAPI_TEST_EVENT_CODE || undefined,
+  }
+}
+
+async function sendCtwaPurchaseEvent(opts: {
+  cfg: CtwaConfig
+  appointmentId: string
+  amount: number
+  phoneHash: string
+  ctwaClid?: string | null
+}): Promise<{ ok: boolean; error?: string; code?: number; raw?: string; events_received?: number; fbtrace_id?: string }> {
+  const userData: Record<string, unknown> = {
+    // Liga o evento ao número de negócio / Página (deriva a Página p/ aceitar o evento)
+    whatsapp_business_account_id: opts.cfg.wabaId,
+    // Telefone hasheado — correspondência extra
+    ph: [opts.phoneHash],
+  }
+  // ctwa_clid em TEXTO PURO (não hashear) — é o que atribui ao anúncio de WhatsApp
+  if (opts.ctwaClid) userData.ctwa_clid = opts.ctwaClid
+
+  const event: Record<string, unknown> = {
+    event_name: "Purchase",
+    event_time: Math.floor(Date.now() / 1000),
+    event_id: `purchase_${opts.appointmentId}`, // rastreio nosso (a Meta não deduplica business_messaging)
+    action_source: "business_messaging",
+    messaging_channel: "whatsapp",
+    user_data: userData,
+    custom_data: {
+      currency: "BRL",
+      value: opts.amount,
+      order_id: opts.appointmentId,
+    },
+  }
+
+  const body: Record<string, unknown> = {
+    data: [event],
+    access_token: opts.cfg.token,
+  }
+  if (opts.cfg.testEventCode) body.test_event_code = opts.cfg.testEventCode
+
+  console.log("[meta-capi-ctwa] PAYLOAD:", JSON.stringify({
+    ...body,
+    access_token: "***",
+    data: [{ ...event, user_data: { ...userData, ctwa_clid: opts.ctwaClid ? "***" : undefined, ph: ["***"] } }],
+  }))
+
+  try {
+    const res = await fetch(
+      `https://graph.facebook.com/${CAPI_GRAPH_VERSION}/${opts.cfg.datasetId}/events`,
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
+    )
+    const rawText = await res.text()
+    console.log(`[meta-capi-ctwa] STATUS ${res.status}:`, rawText)
+    let json: { events_received?: number; fbtrace_id?: string; error?: { message: string; code?: number } }
+    try { json = JSON.parse(rawText) } catch { json = {} }
+    if (!res.ok || json.error) {
+      return { ok: false, error: json.error?.message ?? "Erro desconhecido", code: json.error?.code, raw: rawText }
+    }
+    return { ok: true, events_received: json.events_received, fbtrace_id: json.fbtrace_id }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Erro de rede"
+    console.error("[meta-capi-ctwa] Falha de rede:", msg)
+    return { ok: false, error: msg }
+  }
+}
+
+/**
+ * Dispara o Purchase CTWA de um atendimento pago. Idempotente (capiSentAt).
+ * Envia TODA venda paga do owner configurado; inclui ctwa_clid quando há origem
+ * de anúncio casada por telefone em wa_lead_sources (recompras vão sem atribuição).
+ * No-op se a env CAPI não estiver configurada.
+ */
+export async function fireCtwaPurchase(appointmentId: string): Promise<unknown> {
+  const cfg = ctwaConfig()
+  if (!cfg) return { skipped: "capi nao configurado" }
+  try {
+    const apt = await prisma.appointment.findUnique({
+      where: { id: appointmentId },
+      select: {
+        id: true, userId: true, amountPaid: true, capiSentAt: true,
+        client: { select: { phone: true } },
+      },
+    })
+    if (!apt) return { skipped: "appointment nao encontrado" }
+    if (apt.userId !== cfg.ownerUserId) return { skipped: "outro owner" }
+    if (apt.capiSentAt) return { skipped: "ja enviado" }
+    const amount = apt.amountPaid ?? 0
+    if (amount <= 0) return { skipped: "sem valor" }
+
+    const phoneNorm = normalizePhone(apt.client.phone)
+    // ctwa_clid do primeiro toque de anúncio desse telefone, se houver
+    const lead = await prisma.waLeadSource.findFirst({
+      where: { userId: apt.userId, phone: phoneNorm, ctwaClid: { not: null } },
+      orderBy: { firstMessageAt: "asc" },
+      select: { ctwaClid: true },
+    })
+
+    const res = await sendCtwaPurchaseEvent({
+      cfg,
+      appointmentId: apt.id,
+      amount,
+      phoneHash: h(phoneNorm)!,
+      ctwaClid: lead?.ctwaClid ?? null,
+    })
+
+    if (res.ok) {
+      await prisma.appointment.update({ where: { id: apt.id }, data: { capiSentAt: new Date() } })
+    }
+    return { fired: true, hadCtwaClid: Boolean(lead?.ctwaClid), ok: res.ok, error: res.error }
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : String(err) }
+  }
+}
