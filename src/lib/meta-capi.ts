@@ -251,10 +251,11 @@ async function sendCtwaPurchaseEvent(opts: {
 }
 
 /**
- * Dispara o Purchase CTWA de um atendimento pago. Idempotente (capiSentAt).
- * Envia TODA venda paga do owner configurado; inclui ctwa_clid quando há origem
- * de anúncio casada por telefone em wa_lead_sources (recompras vão sem atribuição).
- * No-op se a env CAPI não estiver configurada.
+ * Dispara o Purchase CTWA de um atendimento pago. Idempotente (capiSentAt só em sucesso).
+ * A Meta EXIGE ctwa_clid em eventos business_messaging (recusa sem ele), então só envia
+ * vendas que vieram de anúncio — origem casada por telefone em wa_lead_sources. Vendas sem
+ * ctwa_clid são puladas (não atribuiriam de qualquer jeito). No-op se a env CAPI não estiver
+ * configurada.
  */
 export async function fireCtwaPurchase(appointmentId: string): Promise<unknown> {
   const cfg = ctwaConfig()
@@ -274,25 +275,32 @@ export async function fireCtwaPurchase(appointmentId: string): Promise<unknown> 
     if (amount <= 0) return { skipped: "sem valor" }
 
     const phoneNorm = normalizePhone(apt.client.phone)
-    // ctwa_clid do primeiro toque de anúncio desse telefone, se houver
+    // ctwa_clid do primeiro toque de anúncio desse telefone
     const lead = await prisma.waLeadSource.findFirst({
       where: { userId: apt.userId, phone: phoneNorm, ctwaClid: { not: null } },
       orderBy: { firstMessageAt: "asc" },
       select: { ctwaClid: true },
     })
 
+    // A Meta exige ctwa_clid em eventos business_messaging; sem origem de anúncio, pula.
+    if (!lead?.ctwaClid) {
+      console.log("[meta-capi-ctwa] sem ctwa_clid, pulando", { appointmentId: apt.id })
+      return { skipped: "sem ctwa_clid" }
+    }
+
     const res = await sendCtwaPurchaseEvent({
       cfg,
       appointmentId: apt.id,
       amount,
       phoneHash: h(phoneNorm)!,
-      ctwaClid: lead?.ctwaClid ?? null,
+      ctwaClid: lead.ctwaClid,
     })
 
+    // capiSentAt só em SUCESSO — uma falha transitória pode retentar numa próxima virada pra Pago.
     if (res.ok) {
       await prisma.appointment.update({ where: { id: apt.id }, data: { capiSentAt: new Date() } })
     }
-    return { fired: true, hadCtwaClid: Boolean(lead?.ctwaClid), ok: res.ok, error: res.error }
+    return { fired: true, hadCtwaClid: true, ok: res.ok, error: res.error }
   } catch (err) {
     return { error: err instanceof Error ? err.message : String(err) }
   }
