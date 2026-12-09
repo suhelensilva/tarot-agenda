@@ -5,7 +5,7 @@ export default auth((req) => {
   const { pathname } = req.nextUrl
   const isLoggedIn = !!req.auth
 
-  const publicRoutes = ["/login", "/cadastro", "/agendar"]
+  const publicRoutes = ["/login", "/cadastro", "/agendar", "/privacidade"]
   const isPublic = publicRoutes.some((r) => pathname.startsWith(r))
 
   if (!isLoggedIn && !isPublic) {
