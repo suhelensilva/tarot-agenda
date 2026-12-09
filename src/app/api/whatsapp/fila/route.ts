@@ -29,7 +29,8 @@ export async function POST(req: NextRequest) {
       orderBy: { notBefore: "asc" },
       take: 30,
     })
-    const msg = pending.find((m) => insideSendWindow(m.phone, now))
+    // Cartão fidelidade sai na hora em que ela finaliza, sem horário; o resto (aniversário) só de 9h às 20h
+    const msg = pending.find((m) => m.kind === "cartao" || insideSendWindow(m.phone, now))
     if (!msg) { results[cfg.userId] = pending.length ? "fora-do-horario" : "fila-vazia"; continue }
 
     // Trava a conta: só uma chamada por vez manda (o "finalizar" e o cron da VPS chamavam juntos e o cartão saía 2x)
