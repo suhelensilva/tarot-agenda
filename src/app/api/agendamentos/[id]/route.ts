@@ -3,7 +3,7 @@ import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { z } from "zod"
 import { dateLabelBR, splitEntries, findEntry, entryText } from "@/lib/ficha-questions"
-// import { fireCAPIEvent } from "@/lib/meta-capi" // META CAPI DESATIVADO
+import { fireCtwaPurchase } from "@/lib/meta-capi"
 
 const statusSchema = z.object({
   status: z.enum(["SCHEDULED", "CONFIRMED", "COMPLETED", "NO_SHOW", "CANCELLED"]).optional(),
@@ -161,10 +161,16 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       data: { ...parsed.data, ...(paidAt !== undefined ? { paidAt } : {}) },
     })
 
-    // [META CAPI DESATIVADO] — reativar quando houver solução de atribuição para recompras
-    // if (parsed.data.paymentStatus === "Pago" && before?.paymentStatus !== "Pago") {
-    //   await fireCAPIEvent(id, before?.clientId ?? null, parsed.data.amountPaid ?? before?.amountPaid ?? 0, session.user.id)
-    // }
+    // CAPI CTWA: ao marcar como Pago (transição), devolve a venda pra Meta ligada ao
+    // clique no anúncio (ctwa_clid). Idempotente (capiSentAt) e no-op se env ausente.
+    // Não falha a requisição se o envio der erro.
+    if (parsed.data.paymentStatus === "Pago" && before?.paymentStatus !== "Pago") {
+      try {
+        await fireCtwaPurchase(id)
+      } catch (e) {
+        console.error("[agendamentos PATCH] fireCtwaPurchase:", e)
+      }
+    }
 
     return NextResponse.json({ ok: true })
   } catch (err) {
