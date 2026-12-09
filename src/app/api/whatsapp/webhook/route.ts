@@ -37,7 +37,11 @@ export async function POST(req: NextRequest) {
   // 1) Corpo cru + assinatura (tem de ser os bytes exatos que a Meta assinou)
   const raw = await req.text()
   const signature = req.headers.get("x-hub-signature-256")
-  if (!verifyWebhookSignature(raw, signature)) {
+  const sigValid = verifyWebhookSignature(raw, signature)
+  // Diagnóstico (sem conteúdo sensível): prova que a Meta entregou e se a assinatura bateu.
+  console.log("[whatsapp/webhook] POST recebido", { sigValid, hasSignature: Boolean(signature), rawLen: raw.length })
+  if (!sigValid) {
+    console.warn("[whatsapp/webhook] assinatura invalida — recusado (401)")
     return new Response("Invalid signature", { status: 401 })
   }
 
@@ -46,11 +50,23 @@ export async function POST(req: NextRequest) {
   try {
     payload = JSON.parse(raw)
   } catch {
+    console.warn("[whatsapp/webhook] corpo nao e JSON valido (400)")
     return new Response("Bad request", { status: 400 })
   }
 
   // 3) Captura de origem (referral / ctwa_clid)
   const referrals = extractReferralMessages(payload)
+  // Conta o total de mensagens no payload para distinguir "chegou sem referral" de "nao chegou".
+  let totalMessages = 0
+  for (const e of payload.entry ?? [])
+    for (const c of e.changes ?? [])
+      if (c.field === "messages") totalMessages += c.value?.messages?.length ?? 0
+  console.log("[whatsapp/webhook] processando", {
+    object: payload.object,
+    totalMessages,
+    comReferral: referrals.length,
+    anuncios: referrals.map((r) => ({ sourceId: r.referral.source_id, temCtwaClid: Boolean(r.referral.ctwa_clid) })),
+  })
 
   try {
     for (const r of referrals) {
@@ -90,8 +106,10 @@ export async function POST(req: NextRequest) {
             firstMessageAt,
           },
         })
+        console.log("[whatsapp/webhook] origem gravada", { sourceId: ref.source_id, temCtwaClid: Boolean(ref.ctwa_clid) })
       } catch {
         // Violação do único (userId, phone): já tinha origem, mantém a primeira.
+        console.log("[whatsapp/webhook] origem ja existia (primeiro toque mantido)")
       }
     }
   } catch (err) {
