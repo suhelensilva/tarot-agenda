@@ -194,15 +194,31 @@ async function sendCtwaPurchaseEvent(opts: {
   amount: number
   phoneHash: string
   ctwaClid?: string | null
+  name?: string | null
+  email?: string | null
+  birthDate?: Date | string | null
+  externalId?: string | null
 }): Promise<{ ok: boolean; error?: string; code?: number; raw?: string; events_received?: number; fbtrace_id?: string }> {
   const userData: Record<string, unknown> = {
     // Liga o evento ao número de negócio / Página (deriva a Página p/ aceitar o evento)
     whatsapp_business_account_id: opts.cfg.wabaId,
     // Telefone hasheado — correspondência extra
     ph: [opts.phoneHash],
+    // País fixo BR
+    country: [h("br")!],
   }
   // ctwa_clid em TEXTO PURO (não hashear) — é o que atribui ao anúncio de WhatsApp
   if (opts.ctwaClid) userData.ctwa_clid = opts.ctwaClid
+  // Chaves de correspondência extras (hasheadas) — quanto mais casar, melhor o EMQ.
+  if (opts.externalId) userData.external_id = [h(opts.externalId)!]
+  if (opts.email) userData.em = [h(opts.email)!]
+  if (opts.name) {
+    const { fn, ln } = splitName(opts.name)
+    if (fn) userData.fn = [h(fn)!]
+    if (ln) userData.ln = [h(ln)!]
+  }
+  const db = formatBirthDate(opts.birthDate)
+  if (db) userData.db = [h(db)!]
 
   const event: Record<string, unknown> = {
     event_name: "Purchase",
@@ -265,7 +281,7 @@ export async function fireCtwaPurchase(appointmentId: string): Promise<unknown> 
       where: { id: appointmentId },
       select: {
         id: true, userId: true, amountPaid: true, capiSentAt: true,
-        client: { select: { phone: true } },
+        client: { select: { id: true, name: true, phone: true, email: true, birthDate: true } },
       },
     })
     if (!apt) return { skipped: "appointment nao encontrado" }
@@ -294,6 +310,10 @@ export async function fireCtwaPurchase(appointmentId: string): Promise<unknown> 
       amount,
       phoneHash: h(phoneNorm)!,
       ctwaClid: lead.ctwaClid,
+      name: apt.client.name,
+      email: apt.client.email,
+      birthDate: apt.client.birthDate,
+      externalId: apt.client.id,
     })
 
     // capiSentAt só em SUCESSO — uma falha transitória pode retentar numa próxima virada pra Pago.
