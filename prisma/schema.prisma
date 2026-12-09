@@ -569,6 +569,7 @@ model CrmList {
   color       String   @default("#8b5cf6")
   order       Int      @default(0)
   metaPixelId String?
+  giftLinkUrl String?  // link de presente (mimo) enviado no 1o atendimento de uma cliente desta etiqueta; null = não envia
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 

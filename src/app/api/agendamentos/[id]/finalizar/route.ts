@@ -73,6 +73,34 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           fetch(`${req.nextUrl.origin}/api/whatsapp/fila`, { method: "POST", headers: { authorization: `Bearer ${secret}` } }).catch(() => null),
         )
       }
+
+      // Link de presente (mimo): só no PRIMEIRO atendimento da cliente, uma única vez na vida.
+      // O link certo vem da etiqueta (lista do CRM) dela que tiver giftLinkUrl configurado.
+      const jaTeveAtendimento =
+        (await prisma.appointment.count({
+          where: { userId, clientId: client.id, status: "COMPLETED", id: { not: appt.id } },
+        })) > 0
+      const jaMandouPresente =
+        (await prisma.waQueue.count({ where: { userId, clientId: client.id, kind: "presente" } })) > 0
+      if (!jaTeveAtendimento && !jaMandouPresente) {
+        const etiqueta = await prisma.crmListMember.findFirst({
+          where: { clientId: client.id, list: { userId, giftLinkUrl: { not: null } } },
+          select: { list: { select: { giftLinkUrl: true } } },
+        })
+        const giftUrl = etiqueta?.list?.giftLinkUrl
+        if (giftUrl) {
+          await prisma.waQueue.create({
+            data: {
+              userId,
+              clientId: client.id,
+              phone: intlPhone(client.phone),
+              kind: "presente",
+              caption: giftUrl,
+              notBefore: new Date(Date.now() + 60_000), // ~1 min depois do cartão
+            },
+          })
+        }
+      }
     }
   }
 
