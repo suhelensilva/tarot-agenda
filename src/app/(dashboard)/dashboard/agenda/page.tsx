@@ -727,6 +727,18 @@ export default function AgendaPage() {
     e.preventDefault()
     setSaving(true)
 
+    // Perguntas digitadas em "Observações" não vão para a ficha: oferece mover
+    let perguntas = form.perguntas
+    let notes = form.notes
+    if (
+      !perguntas.trim() &&
+      /(^|\n)\s*[1-9]\s*[).-]/.test(notes) &&
+      confirm("Parece que as perguntas foram escritas em Observações, e assim elas não vão para a ficha. Quer mover para o campo Perguntas?")
+    ) {
+      perguntas = notes
+      notes = ""
+    }
+
     const startTime = new Date(`${form.date}T${form.startHour}:00`)
     const endTime = new Date(`${form.date}T${form.endHour}:00`)
 
@@ -753,13 +765,13 @@ export default function AgendaPage() {
       motivo: form.motivo || null,
       // Na edição, só mexe nas perguntas se elas foram carregadas (senão apagaria sem querer)
       ...(!editingId
-        ? { perguntas: form.perguntas || null }
-        : perguntasLoadedFor.current === editingId || form.perguntas
-          ? { perguntas: form.perguntas }
+        ? { perguntas: perguntas || null }
+        : perguntasLoadedFor.current === editingId || perguntas
+          ? { perguntas }
           : {}),
       person2Name: form.person2Name || null,
       person2BirthDate: form.person2BirthDate || null,
-      notes: form.notes || null,
+      notes: notes || null,
       meetingLink: form.meetingLink || null,
       amountPaid: form.amountPaid.trim() !== "" ? lerValor(form.amountPaid) : null,
       deliveryFormat: form.deliveryFormat || null,
