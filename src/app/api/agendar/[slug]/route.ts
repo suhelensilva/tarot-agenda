@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { z } from "zod"
 import { addMinutes } from "date-fns"
+import { intlPhone } from "@/lib/wa-queue"
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
@@ -128,13 +129,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
       return NextResponse.json({ error: "Dados inválidos" }, { status: 400 })
     }
 
+    // Normaliza o telefone (BR ganha 55 sozinho) pra casar com o cadastro e pro envio funcionar
+    const clientPhone = intlPhone(data.clientPhone)
+
     let client = await prisma.client.findFirst({
-      where: { userId: slug, phone: data.clientPhone },
+      where: { userId: slug, phone: clientPhone },
     })
 
     if (!client) {
       client = await prisma.client.create({
-        data: { userId: slug, name: data.clientName, phone: data.clientPhone },
+        data: { userId: slug, name: data.clientName, phone: clientPhone },
       })
     }
 

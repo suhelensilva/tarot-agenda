@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { z } from "zod"
 import { applyClientTag, tagListError, TAG_MEMBERSHIP_INCLUDE, withTag } from "@/lib/client-tag"
+import { intlPhone } from "@/lib/wa-queue"
 
 const schema = z.object({
   name: z.string().min(1).optional(),
@@ -59,7 +60,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     // (evita apagar dados como birthDate quando só a tag é alterada)
     const updateData: Record<string, unknown> = {}
     if ("name"           in body) updateData.name           = data.name
-    if ("phone"          in body) updateData.phone          = data.phone || null
+    if ("phone"          in body) updateData.phone          = data.phone ? intlPhone(data.phone) : null
     if ("email"          in body) updateData.email          = data.email || null
     if ("birthDate"      in body) updateData.birthDate      = data.birthDate ? new Date(data.birthDate) : null
     if ("notes"          in body) updateData.notes          = data.notes || null
