@@ -206,6 +206,8 @@ async function sendCtwaPurchaseEvent(opts: {
     ph: [opts.phoneHash],
     // País fixo BR
     country: [h("br")!],
+    // Gênero: a Suhelen só atende mulheres, então toda cliente é feminino ("f"), hasheado.
+    ge: [h("f")!],
   }
   // ctwa_clid em TEXTO PURO (não hashear) — é o que atribui ao anúncio de WhatsApp
   if (opts.ctwaClid) userData.ctwa_clid = opts.ctwaClid
