@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { z } from "zod"
-import { fbcIsFresh } from "@/lib/meta-capi" // fireCAPIEvent comentado — META CAPI DESATIVADO
+import { fbcIsFresh, fireCtwaPurchase } from "@/lib/meta-capi"
 import { TAG_MEMBERSHIP_INCLUDE, withTag } from "@/lib/client-tag"
 import { fitsOnePage } from "@/lib/ficha-fit"
 
@@ -184,10 +184,17 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // [META CAPI DESATIVADO] — reativar quando houver solução de atribuição para recompras
-    // if (data.paymentStatus === "Pago") {
-    //   await fireCAPIEvent(appointment.id, data.clientId, data.amountPaid ?? 0, session.user.id)
-    // }
+    // CAPI CTWA: quando a venda já é CRIADA como Paga (fluxo comum dela, cadastra a venda
+    // paga de uma vez), devolve a compra pra Meta ligada ao clique no anúncio (ctwa_clid).
+    // O PATCH cobre a transição pra Pago depois; aqui cobre a criação já paga. Idempotente
+    // (capiSentAt) e no-op sem ctwa_clid ou sem env. Não falha a requisição se der erro.
+    if (data.paymentStatus === "Pago") {
+      try {
+        await fireCtwaPurchase(appointment.id)
+      } catch (e) {
+        console.error("[agendamentos POST] fireCtwaPurchase:", e)
+      }
+    }
 
     return NextResponse.json(appointment, { status: 201 })
   } catch (err) {
