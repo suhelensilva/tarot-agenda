@@ -5,6 +5,7 @@ import { getPlanLimits } from "@/lib/plan"
 import { z } from "zod"
 import { matchesClient } from "@/lib/name-search"
 import { applyClientTag, tagListError, TAG_MEMBERSHIP_INCLUDE, withTag } from "@/lib/client-tag"
+import { intlPhone } from "@/lib/wa-queue"
 
 const schema = z.object({
   name: z.string().min(1),
@@ -64,7 +65,8 @@ export async function POST(req: NextRequest) {
       data: {
         userId: session.user.id,
         name: data.name,
-        phone: data.phone || "",
+        // Normaliza pro formato internacional (BR ganha 55 sozinho); a dona não precisa digitar o +55
+        phone: intlPhone(data.phone || ""),
         email: data.email || null,
         birthDate: data.birthDate ? new Date(data.birthDate) : null,
         notes: data.notes || null,

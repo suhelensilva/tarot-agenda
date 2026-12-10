@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { getPlanLimits } from "@/lib/plan"
+import { intlPhone } from "@/lib/wa-queue"
 
 // Parse a CSV line respecting quoted fields
 function parseCsvLine(line: string): string[] {
@@ -109,7 +110,7 @@ export async function POST(req: NextRequest) {
           data: {
             userId: session.user.id,
             name,
-            phone,
+            phone: intlPhone(phone),
             email: email && email.includes("@") ? email : null,
             birthDate,
             notes,
