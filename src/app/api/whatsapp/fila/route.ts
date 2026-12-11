@@ -5,11 +5,18 @@ import { insideSendWindow, randomBetween } from "@/lib/wa-queue"
 
 export const maxDuration = 60
 
+// Cartão fidelidade e link de presente são reação ao atendimento que a cliente acabou de ter.
+const isReaction = (kind: string) => kind === "cartao" || kind === "presente"
+
 /**
  * Fila conta-gotas: o cron da VPS chama a cada minuto.
- * Manda no máximo 1 mensagem por conta por chamada, com "digitando…" de 12 a 18 s,
- * e depois espera um intervalo aleatório de 2 a 5 min antes da próxima.
- * Só manda entre 9h e 20h no horário da cliente.
+ * Manda no máximo 1 mensagem por conta por chamada, com "digitando…" de 12 a 18 s.
+ *
+ * Cartão e link de presente (reação) têm prioridade, saem sem janela de horário e SEM o
+ * intervalo anti-spam: fluem ~1 por minuto pelo próprio cron, então o presente chega no
+ * máximo ~1 min depois do cartão.
+ * O resto (aniversário) só sai de 9h às 20h e espera um intervalo aleatório de 2 a 5 min
+ * entre uma mensagem e outra.
  */
 export async function POST(req: NextRequest) {
   const secret = process.env.CRON_SECRET ?? ""
@@ -22,25 +29,33 @@ export async function POST(req: NextRequest) {
   const results: Record<string, string> = {}
 
   for (const cfg of configs) {
-    if (cfg.queueNextAt && cfg.queueNextAt > now) { results[cfg.userId] = "aguardando-intervalo"; continue }
-
     const pending = await prisma.waQueue.findMany({
       where: { userId: cfg.userId, status: "pending", notBefore: { lte: now } },
       orderBy: { notBefore: "asc" },
       take: 30,
     })
-    // Cartão e link de presente saem na hora, sem janela (são reação ao atendimento que a cliente acabou de ter); o resto (aniversário) só de 9h às 20h
-    const msg = pending.find((m) => m.kind === "cartao" || m.kind === "presente" || insideSendWindow(m.phone, now))
-    if (!msg) { results[cfg.userId] = pending.length ? "fora-do-horario" : "fila-vazia"; continue }
+    if (!pending.length) { results[cfg.userId] = "fila-vazia"; continue }
 
-    // Trava a conta: só uma chamada por vez manda (o "finalizar" e o cron da VPS chamavam juntos e o cartão saía 2x)
-    const lock = await prisma.whatsappConfig.updateMany({
-      where: { id: cfg.id, OR: [{ queueNextAt: null }, { queueNextAt: { lte: now } }] },
-      data: { queueNextAt: new Date(Date.now() + 2 * 60_000) },
-    })
-    if (lock.count === 0) { results[cfg.userId] = "outra-chamada-enviando"; continue }
+    // Reação (cartão/presente) tem prioridade e ignora janela e intervalo.
+    // Aniversário só entra fora do intervalo anti-spam e dentro da janela 9h-20h.
+    const paced = Boolean(cfg.queueNextAt && cfg.queueNextAt > now)
+    const reaction = pending.find((m) => isReaction(m.kind))
+    const other = paced ? undefined : pending.find((m) => insideSendWindow(m.phone, now))
+    const msg = reaction ?? other
+    if (!msg) { results[cfg.userId] = paced ? "aguardando-intervalo" : "fora-do-horario"; continue }
 
-    // Reserva a mensagem: se outra chamada já pegou, não manda
+    // Trava a conta só para as mensagens pausadas (o "finalizar" e o cron da VPS chamam juntos):
+    // evita duas chamadas mandarem ao mesmo tempo e serve de intervalo. A reação não passa por
+    // aqui pra não ficar presa ao intervalo; ela conta só com a reserva atômica abaixo.
+    if (!isReaction(msg.kind)) {
+      const lock = await prisma.whatsappConfig.updateMany({
+        where: { id: cfg.id, OR: [{ queueNextAt: null }, { queueNextAt: { lte: now } }] },
+        data: { queueNextAt: new Date(Date.now() + 2 * 60_000) },
+      })
+      if (lock.count === 0) { results[cfg.userId] = "outra-chamada-enviando"; continue }
+    }
+
+    // Reserva a mensagem: se outra chamada já pegou, não manda (impede envio em dobro)
     const claim = await prisma.waQueue.updateMany({
       where: { id: msg.id, status: "pending" },
       data: { status: "sending", attempts: { increment: 1 } },
@@ -62,10 +77,14 @@ export async function POST(req: NextRequest) {
       results[cfg.userId] = `erro:${msg.id}`
     }
 
-    await prisma.whatsappConfig.update({
-      where: { id: cfg.id },
-      data: { queueNextAt: new Date(Date.now() + randomBetween(2 * 60_000, 5 * 60_000)) },
-    })
+    // Só as mensagens pausadas (aniversário) espaçam 2-5 min. A reação não mexe no intervalo:
+    // flui ~1 por minuto pelo próprio cron, então o presente chega logo depois do cartão.
+    if (!isReaction(msg.kind)) {
+      await prisma.whatsappConfig.update({
+        where: { id: cfg.id },
+        data: { queueNextAt: new Date(Date.now() + randomBetween(2 * 60_000, 5 * 60_000)) },
+      })
+    }
   }
 
   return NextResponse.json({ ok: true, results })

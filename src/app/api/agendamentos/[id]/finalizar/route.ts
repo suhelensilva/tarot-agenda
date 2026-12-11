@@ -96,7 +96,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
               phone: intlPhone(client.phone),
               kind: "presente",
               caption: giftUrl,
-              notBefore: new Date(Date.now() + 60_000), // ~1 min depois do cartão
+              notBefore: new Date(Date.now() + 30_000), // some depois do cartão; o próximo tick do cron (a cada min) pega, ~1 min depois
             },
           })
         }
