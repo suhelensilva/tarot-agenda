@@ -7,16 +7,45 @@ export const maxDuration = 60
 
 // Cartão fidelidade e link de presente são reação ao atendimento que a cliente acabou de ter.
 const isReaction = (kind: string) => kind === "cartao" || kind === "presente"
+// Quantas reações saem por chamada (cartão + presente = 2). Limita a duração da função.
+const MAX_REACOES_POR_CHAMADA = 3
+
+type Conta = { instanceId: string }
+type Msg = { id: string; phone: string; caption: string; mediaUrl: string | null }
+
+// Reserva a mensagem de forma atômica (pending -> sending) e manda. A reserva é o que
+// impede envio em dobro quando o "finalizar" e o cron da VPS chamam juntos.
+async function enviar(cfg: Conta, msg: Msg): Promise<string> {
+  const claim = await prisma.waQueue.updateMany({
+    where: { id: msg.id, status: "pending" },
+    data: { status: "sending", attempts: { increment: 1 } },
+  })
+  if (claim.count === 0) return "ja-reservada"
+
+  try {
+    const typing = randomBetween(12_000, 18_000)
+    if (msg.mediaUrl) await sendImage(cfg.instanceId, msg.phone, msg.mediaUrl, msg.caption, typing)
+    else await sendText(cfg.instanceId, msg.phone, msg.caption, typing)
+    await prisma.waQueue.update({ where: { id: msg.id }, data: { status: "sent", sentAt: new Date() } })
+    return `enviada:${msg.id}`
+  } catch (e) {
+    // Nunca reenvia sozinho: vai para o aviso do painel e ela decide se tenta de novo
+    await prisma.waQueue.update({
+      where: { id: msg.id },
+      data: { status: "failed", error: e instanceof Error ? e.message.slice(0, 500) : String(e) },
+    })
+    return `erro:${msg.id}`
+  }
+}
 
 /**
- * Fila conta-gotas: o cron da VPS chama a cada minuto.
- * Manda no máximo 1 mensagem por conta por chamada, com "digitando…" de 12 a 18 s.
+ * Fila conta-gotas: o cron da VPS chama a cada minuto, e o "finalizar" chama na hora.
  *
- * Cartão e link de presente (reação) têm prioridade, saem sem janela de horário e SEM o
- * intervalo anti-spam: fluem ~1 por minuto pelo próprio cron, então o presente chega no
- * máximo ~1 min depois do cartão.
- * O resto (aniversário) só sai de 9h às 20h e espera um intervalo aleatório de 2 a 5 min
- * entre uma mensagem e outra.
+ * Cartão e link de presente são reação ao atendimento que a cliente acabou de ter: saem
+ * JUNTOS, um atrás do outro na MESMA chamada, sem janela de horário e sem o intervalo
+ * anti-spam. Assim o link chega logo depois do cartão (segundos, não minutos).
+ * O resto (aniversário) sai no máximo 1 por chamada, só de 9h às 20h e com intervalo
+ * aleatório de 2 a 5 min entre uma mensagem e outra.
  */
 export async function POST(req: NextRequest) {
   const secret = process.env.CRON_SECRET ?? ""
@@ -36,55 +65,33 @@ export async function POST(req: NextRequest) {
     })
     if (!pending.length) { results[cfg.userId] = "fila-vazia"; continue }
 
-    // Reação (cartão/presente) tem prioridade e ignora janela e intervalo.
-    // Aniversário só entra fora do intervalo anti-spam e dentro da janela 9h-20h.
-    const paced = Boolean(cfg.queueNextAt && cfg.queueNextAt > now)
-    const reaction = pending.find((m) => isReaction(m.kind))
-    const other = paced ? undefined : pending.find((m) => insideSendWindow(m.phone, now))
-    const msg = reaction ?? other
-    if (!msg) { results[cfg.userId] = paced ? "aguardando-intervalo" : "fora-do-horario"; continue }
-
-    // Trava a conta só para as mensagens pausadas (o "finalizar" e o cron da VPS chamam juntos):
-    // evita duas chamadas mandarem ao mesmo tempo e serve de intervalo. A reação não passa por
-    // aqui pra não ficar presa ao intervalo; ela conta só com a reserva atômica abaixo.
-    if (!isReaction(msg.kind)) {
-      const lock = await prisma.whatsappConfig.updateMany({
-        where: { id: cfg.id, OR: [{ queueNextAt: null }, { queueNextAt: { lte: now } }] },
-        data: { queueNextAt: new Date(Date.now() + 2 * 60_000) },
-      })
-      if (lock.count === 0) { results[cfg.userId] = "outra-chamada-enviando"; continue }
+    // Reação: manda todas as prontas de uma vez (cartão + presente juntos), sem intervalo.
+    const reacoes = pending.filter((m) => isReaction(m.kind)).slice(0, MAX_REACOES_POR_CHAMADA)
+    if (reacoes.length) {
+      const enviados: string[] = []
+      for (const m of reacoes) enviados.push(await enviar(cfg, m))
+      results[cfg.userId] = `reacao:${enviados.join("|")}`
+      continue
     }
 
-    // Reserva a mensagem: se outra chamada já pegou, não manda (impede envio em dobro)
-    const claim = await prisma.waQueue.updateMany({
-      where: { id: msg.id, status: "pending" },
-      data: { status: "sending", attempts: { increment: 1 } },
+    // Sem reação pendente: processa só 1 mensagem pausada (aniversário), com janela e intervalo.
+    if (cfg.queueNextAt && cfg.queueNextAt > now) { results[cfg.userId] = "aguardando-intervalo"; continue }
+    const msg = pending.find((m) => insideSendWindow(m.phone, now))
+    if (!msg) { results[cfg.userId] = "fora-do-horario"; continue }
+
+    // Trava a conta: só uma chamada por vez manda e serve de intervalo entre as pausadas.
+    const lock = await prisma.whatsappConfig.updateMany({
+      where: { id: cfg.id, OR: [{ queueNextAt: null }, { queueNextAt: { lte: now } }] },
+      data: { queueNextAt: new Date(Date.now() + 2 * 60_000) },
     })
-    if (claim.count === 0) { results[cfg.userId] = "ja-reservada"; continue }
+    if (lock.count === 0) { results[cfg.userId] = "outra-chamada-enviando"; continue }
 
-    try {
-      const typing = randomBetween(12_000, 18_000)
-      if (msg.mediaUrl) await sendImage(cfg.instanceId, msg.phone, msg.mediaUrl, msg.caption, typing)
-      else await sendText(cfg.instanceId, msg.phone, msg.caption, typing)
-      await prisma.waQueue.update({ where: { id: msg.id }, data: { status: "sent", sentAt: new Date() } })
-      results[cfg.userId] = `enviada:${msg.id}`
-    } catch (e) {
-      // Nunca reenvia sozinho: vai para o aviso do painel e ela decide se tenta de novo
-      await prisma.waQueue.update({
-        where: { id: msg.id },
-        data: { status: "failed", error: e instanceof Error ? e.message.slice(0, 500) : String(e) },
-      })
-      results[cfg.userId] = `erro:${msg.id}`
-    }
+    results[cfg.userId] = await enviar(cfg, msg)
 
-    // Só as mensagens pausadas (aniversário) espaçam 2-5 min. A reação não mexe no intervalo:
-    // flui ~1 por minuto pelo próprio cron, então o presente chega logo depois do cartão.
-    if (!isReaction(msg.kind)) {
-      await prisma.whatsappConfig.update({
-        where: { id: cfg.id },
-        data: { queueNextAt: new Date(Date.now() + randomBetween(2 * 60_000, 5 * 60_000)) },
-      })
-    }
+    await prisma.whatsappConfig.update({
+      where: { id: cfg.id },
+      data: { queueNextAt: new Date(Date.now() + randomBetween(2 * 60_000, 5 * 60_000)) },
+    })
   }
 
   return NextResponse.json({ ok: true, results })
