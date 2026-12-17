@@ -15,6 +15,7 @@ model User {
   image         String?
   password      String?
   plan          Plan      @default(FREE)
+  celebratedClients Int?  // último marco de clientes (100, 200...) já comemorado
   logoUrl       String?
   reportBg      String?
   signature          String?

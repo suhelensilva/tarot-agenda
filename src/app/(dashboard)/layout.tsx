@@ -6,6 +6,7 @@ import { VoiceDictation } from "@/components/voice-dictation"
 import { DashboardShell } from "@/components/dashboard-shell"
 import { TrialBanner } from "@/components/trial-banner"
 import { FailedSendsAlert } from "@/components/failed-sends-alert"
+import { CelebracaoClientes } from "@/components/celebracao-clientes"
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const session = await auth()
@@ -30,6 +31,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       {/* Navegação mobile: bottom tab bar + drawer */}
       <MobileNav user={session.user} />
       <VoiceDictation />
+      <CelebracaoClientes />
     </DashboardShell>
   )
 }
