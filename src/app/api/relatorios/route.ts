@@ -198,6 +198,16 @@ export async function GET(req: NextRequest) {
   const revenueDelta   = prevRevenue  > 0 ? ((totalRevenue  - prevRevenue)  / prevRevenue)  * 100 : null
   const expensesDelta  = prevExpensesTotal > 0 ? ((totalExpenses - prevExpensesTotal) / prevExpensesTotal) * 100 : null
 
+  // ── Média diária: dias corridos do período (até hoje) x dias que tiveram venda ──
+  const DAY = 86_400_000
+  const diaBR = (d: Date) => Math.floor((d.getTime() - 3 * 3600_000) / DAY)
+  const fimEfetivo = end.getTime() < Date.now() ? end : new Date()
+  const daysTotal = Math.max(1, diaBR(fimEfetivo) - diaBR(start) + 1)
+  const daysWithSales = new Set(
+    appointments.filter((a) => (a.amountPaid ?? 0) > 0).map((a) => diaBR(a.paidAt ?? a.startTime)),
+  ).size
+  const dailyAverage = { daysTotal, daysWithSales }
+
   // ── Gráfico de área ──────────────────────────────────────────────────────
   const buckets = getChartBuckets(period, start, end)
   const chartData = await Promise.all(
@@ -304,6 +314,7 @@ export async function GET(req: NextRequest) {
     cohort,
     topMonths,
     strongDays,
+    dailyAverage,
     statusCounts,
     period: { start: start.toISOString(), end: end.toISOString() },
   })

@@ -29,7 +29,7 @@ type Expense     = { id: string; description: string; category: string; amount: 
 const todayBR = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" })
 type CohortRow   = { key: string; label?: string; newCount: number; newRevenue: number; recurringCount: number; recurringRevenue: number; recurringPct: number }
 type TopMonth    = { key: string; label: string; revenue: number }
-type ReportData  = { summary: Summary & { totalSessions: number }; chartData: ChartPoint[]; expenseBreakdown: ExpenseCat[]; transactions: Transaction[]; clientStats: ClientStat[]; cohort?: { months: CohortRow[]; total: CohortRow }; topMonths?: TopMonth[]; strongDays?: { tudo: DiasFortes | null; recente: DiasFortes | null }; period?: { start: string; end: string } }
+type ReportData  = { summary: Summary & { totalSessions: number }; chartData: ChartPoint[]; expenseBreakdown: ExpenseCat[]; transactions: Transaction[]; clientStats: ClientStat[]; cohort?: { months: CohortRow[]; total: CohortRow }; topMonths?: TopMonth[]; strongDays?: { tudo: DiasFortes | null; recente: DiasFortes | null }; dailyAverage?: { daysTotal: number; daysWithSales: number }; period?: { start: string; end: string } }
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -312,6 +312,15 @@ export default function RelatoriosPage() {
                 </div>
               </div>
             </div>
+
+            {/* ── Média diária ────────────────────────────────────────────── */}
+            {data.dailyAverage && (
+              <MediaDiaria
+                receita={data.summary.totalRevenue}
+                diasTotal={data.dailyAverage.daysTotal}
+                diasComVenda={data.dailyAverage.daysWithSales}
+              />
+            )}
 
             {/* ── 3 melhores meses ────────────────────────────────────────── */}
             {data.topMonths && data.topMonths.length > 0 && (
@@ -1041,6 +1050,43 @@ function TxRow({ t, onEdit, onDelete }: { t: Transaction; onEdit?: () => void; o
         {onEdit   && <button onClick={onEdit}   className="p-1 text-gray-300 hover:text-purple-500"><Pencil  size={11}/></button>}
         {onDelete && <button onClick={onDelete} className="p-1 text-gray-300 hover:text-rose-500"> <Trash2   size={11}/></button>}
       </div>
+    </div>
+  )
+}
+
+/** Média diária do período: dias corridos ou só os dias que tiveram venda (escolha guardada no aparelho). */
+function MediaDiaria({ receita, diasTotal, diasComVenda }: { receita: number; diasTotal: number; diasComVenda: number }) {
+  const [soComVenda, setSoComVenda] = useState(false)
+  useEffect(() => {
+    setSoComVenda(localStorage.getItem("relatorio-media-so-com-venda") === "1")
+  }, [])
+  const alternar = () => {
+    const v = !soComVenda
+    setSoComVenda(v)
+    localStorage.setItem("relatorio-media-so-com-venda", v ? "1" : "0")
+  }
+  const dias = soComVenda ? diasComVenda : diasTotal
+  const media = dias > 0 ? receita / dias : 0
+  return (
+    <div className="bg-white dark:bg-[#0f0f1a] border border-gray-100 dark:border-[rgba(170,85,249,0.12)] rounded-2xl p-4 sm:p-6 shadow-sm">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="font-semibold text-gray-900 dark:text-white text-base mb-1">Média diária</h2>
+          <p className="text-xs text-gray-400">
+            {soComVenda
+              ? `Receita dividida pelos ${diasComVenda} ${diasComVenda === 1 ? "dia que teve" : "dias que tiveram"} venda`
+              : `Receita dividida pelos ${diasTotal} ${diasTotal === 1 ? "dia" : "dias"} do período (até hoje)`}
+          </p>
+        </div>
+        <label className="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300 cursor-pointer select-none">
+          <input type="checkbox" checked={soComVenda} onChange={alternar} className="accent-violet-600 w-4 h-4" />
+          Não contar dias sem venda
+        </label>
+      </div>
+      <p className="mt-4 text-3xl font-bold text-violet-600 dark:text-[#cc88ff]">{formatCurrency(media)}</p>
+      <p className="mt-1 text-xs text-gray-400">
+        {diasComVenda} de {diasTotal} {diasTotal === 1 ? "dia" : "dias"} com venda
+      </p>
     </div>
   )
 }
