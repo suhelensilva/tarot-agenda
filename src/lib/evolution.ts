@@ -89,7 +89,8 @@ export async function sendText(instanceName: string, phone: string, text: string
 
 /** Envia imagem (por URL pública) com legenda, mostrando "digitando…" antes. */
 export async function sendImage(instanceName: string, phone: string, mediaUrl: string, caption: string, delayMs?: number) {
-  const number = phone.replace(/\D/g, "")
+  // Grupo vem como "1203...@g.us" e vai inteiro; número de pessoa vai só com dígitos
+  const number = phone.includes("@g.us") ? phone : phone.replace(/\D/g, "")
   const res = await fetch(`${BASE_URL}/message/sendMedia/${instanceName}`, {
     method: "POST",
     headers: headers(),
@@ -103,4 +104,18 @@ export async function sendImage(instanceName: string, phone: string, mediaUrl: s
   })
   if (!res.ok) throw new Error(`Evolution sendMedia: ${res.status} ${await res.text()}`)
   return res.json()
+}
+
+/** Grupos em que o WhatsApp conectado está (para escolher onde mandar a imagem do dia). */
+export async function fetchGroups(instanceName: string) {
+  const res = await fetch(`${BASE_URL}/group/fetchAllGroups/${instanceName}?getParticipants=false`, {
+    headers: headers(),
+    cache: "no-store",
+  })
+  if (!res.ok) throw new Error(`Evolution fetchAllGroups: ${res.status} ${await res.text()}`)
+  const data = await res.json() as Array<{ id?: string; subject?: string; size?: number }>
+  return (Array.isArray(data) ? data : [])
+    .filter((g) => g.id?.endsWith("@g.us"))
+    .map((g) => ({ id: g.id as string, name: g.subject || "(sem nome)", size: g.size ?? null }))
+    .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))
 }

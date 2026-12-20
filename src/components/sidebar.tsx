@@ -6,7 +6,7 @@ import { signOut } from "next-auth/react"
 import { cn } from "@/lib/utils"
 import {
   CalendarDays, Users, LayoutDashboard, Package,
-  BarChart3, Settings, LogOut, Link2, Crown, CreditCard, BookHeart, Kanban, Puzzle, User, ChevronUp,
+  BarChart3, Settings, LogOut, Link2, Crown, CreditCard, BookHeart, Kanban, Puzzle, User, ChevronUp, ImageIcon,
 } from "lucide-react"
 import { ThemeToggle } from "./theme-toggle"
 import { useState, useRef, useEffect } from "react"
@@ -20,6 +20,7 @@ const nav = [
   { href: "/dashboard/link",          icon: Link2,           label: "Link Público",   exact: false },
   { href: "/dashboard/relatorios",    icon: BarChart3,       label: "Relatórios",     exact: false },
   { href: "/dashboard/planner",       icon: BookHeart,       label: "Planner",        exact: false },
+  { href: "/dashboard/imagem-do-dia", icon: ImageIcon,       label: "Imagem do dia",  exact: false },
   { href: "/dashboard/integracoes",   icon: Puzzle,          label: "Integrações",    exact: false },
   { href: "/dashboard/configuracoes", icon: Settings,        label: "Configurações",  exact: false },
   { href: "/dashboard/assinatura",    icon: CreditCard,      label: "Assinatura",     exact: false },

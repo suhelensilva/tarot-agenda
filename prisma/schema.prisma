@@ -678,3 +678,38 @@ model AgendaBlock {
   @@index([userId, startTime])
   @@map("agenda_blocks")
 }
+
+// Imagem do dia: uma imagem por dia, mandada num grupo do WhatsApp às 9h30 (prisma/sql/2026-12-20-imagem-do-dia.sql)
+model DailyImageSettings {
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  enabled        Boolean  @default(false)
+  groupJid       String?
+  groupName      String?
+  sendTime       String   @default("09:30") // HH:MM, horário de Brasília
+  lateLimit      String   @default("12:00") // se não saiu até aqui, pula o dia
+  defaultCaption String   @default("")
+  testMode       Boolean  @default(true)
+  testPhone      String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@map("daily_image_settings")
+}
+
+model DailyImage {
+  id        String    @id @default(cuid())
+  userId    String
+  date      String // YYYY-MM-DD, dia em Brasília
+  imageUrl  String
+  caption   String    @default("")
+  status    String    @default("scheduled") // scheduled | queued | sent | failed | skipped
+  queueId   String?
+  sentAt    DateTime?
+  error     String?
+  createdAt DateTime  @default(now())
+
+  @@unique([userId, date])
+  @@index([queueId], map: "daily_images_queue")
+  @@map("daily_images")
+}

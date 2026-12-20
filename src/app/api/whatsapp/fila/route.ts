@@ -2,16 +2,18 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { sendImage, sendText } from "@/lib/evolution"
 import { insideSendWindow, randomBetween } from "@/lib/wa-queue"
+import { agendarImagensDoDia, marcarResultado, QUEUE_KIND } from "@/lib/imagem-do-dia"
 
 export const maxDuration = 60
 
 // Cartão fidelidade e link de presente são reação ao atendimento que a cliente acabou de ter.
-const isReaction = (kind: string) => kind === "cartao" || kind === "presente"
+// A imagem do dia (grupo) também sai na hora, sem janela e sem intervalo: o horário dela é fixo.
+const isReaction = (kind: string) => kind === "cartao" || kind === "presente" || kind === QUEUE_KIND
 // Quantas reações saem por chamada (cartão + presente = 2). Limita a duração da função.
 const MAX_REACOES_POR_CHAMADA = 3
 
 type Conta = { instanceId: string }
-type Msg = { id: string; phone: string; caption: string; mediaUrl: string | null }
+type Msg = { id: string; phone: string; caption: string; mediaUrl: string | null; kind: string }
 
 // Reserva a mensagem de forma atômica (pending -> sending) e manda. A reserva é o que
 // impede envio em dobro quando o "finalizar" e o cron da VPS chamam juntos.
@@ -23,17 +25,18 @@ async function enviar(cfg: Conta, msg: Msg): Promise<string> {
   if (claim.count === 0) return "ja-reservada"
 
   try {
-    const typing = randomBetween(12_000, 18_000)
+    // Imagem do dia vai pro grupo no horário certo: sem "digitando…"
+    const typing = msg.kind === QUEUE_KIND ? 0 : randomBetween(12_000, 18_000)
     if (msg.mediaUrl) await sendImage(cfg.instanceId, msg.phone, msg.mediaUrl, msg.caption, typing)
     else await sendText(cfg.instanceId, msg.phone, msg.caption, typing)
     await prisma.waQueue.update({ where: { id: msg.id }, data: { status: "sent", sentAt: new Date() } })
+    if (msg.kind === QUEUE_KIND) await marcarResultado(msg.id, true)
     return `enviada:${msg.id}`
   } catch (e) {
     // Nunca reenvia sozinho: vai para o aviso do painel e ela decide se tenta de novo
-    await prisma.waQueue.update({
-      where: { id: msg.id },
-      data: { status: "failed", error: e instanceof Error ? e.message.slice(0, 500) : String(e) },
-    })
+    const error = e instanceof Error ? e.message.slice(0, 500) : String(e)
+    await prisma.waQueue.update({ where: { id: msg.id }, data: { status: "failed", error } })
+    if (msg.kind === QUEUE_KIND) await marcarResultado(msg.id, false, error)
     return `erro:${msg.id}`
   }
 }
@@ -54,6 +57,9 @@ export async function POST(req: NextRequest) {
   }
 
   const now = new Date()
+  // Imagem do dia: na hora marcada (9h30), põe a de hoje na fila; sai logo abaixo.
+  let imagemDoDia: Record<string, string> = {}
+  try { imagemDoDia = await agendarImagensDoDia(now) } catch (e) { imagemDoDia = { erro: String(e).slice(0, 200) } }
   const configs = await prisma.whatsappConfig.findMany({ where: { connected: true } })
   const results: Record<string, string> = {}
 
@@ -94,5 +100,5 @@ export async function POST(req: NextRequest) {
     })
   }
 
-  return NextResponse.json({ ok: true, results })
+  return NextResponse.json({ ok: true, results, imagemDoDia })
 }

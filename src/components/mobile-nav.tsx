@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils"
 import {
   CalendarDays, Users, LayoutDashboard, BarChart3,
   MoreHorizontal, X, Package, Link2, Settings, CreditCard,
-  BookHeart, Kanban, Puzzle, User, LogOut, Crown,
+  BookHeart, Kanban, Puzzle, User, LogOut, Crown, ImageIcon,
 } from "lucide-react"
 import { ThemeToggle } from "./theme-toggle"
 import { useState } from "react"
@@ -24,6 +24,7 @@ const drawerItems = [
   { href: "/dashboard/servicos",      icon: Package,     label: "Serviços"        },
   { href: "/dashboard/link",          icon: Link2,       label: "Link Público"    },
   { href: "/dashboard/planner",       icon: BookHeart,   label: "Planner"         },
+  { href: "/dashboard/imagem-do-dia", icon: ImageIcon,   label: "Imagem do dia"   },
   { href: "/dashboard/integracoes",   icon: Puzzle,      label: "Integrações"     },
   { href: "/dashboard/configuracoes", icon: Settings,    label: "Configurações"   },
   { href: "/dashboard/assinatura",    icon: CreditCard,  label: "Assinatura"      },
