@@ -2,7 +2,11 @@
 
 import { activeServicesAZ } from "@/lib/service-order"
 import { useState, useEffect, useCallback, useRef } from "react"
-import { ChevronLeft, ChevronRight, Plus, X, Clock, Package, Link, Pencil, CheckCircle, FileText, Lock, Coffee, Trash2, Copy } from "lucide-react"
+import { ChevronLeft, ChevronRight, Plus, X, Clock, Package, Link, Pencil, CheckCircle, FileText, Lock, Coffee, Trash2, Copy, GripVertical } from "lucide-react"
+import {
+  DndContext, DragOverlay, MouseSensor, TouchSensor, useSensor, useSensors, useDraggable, useDroppable, pointerWithin, rectIntersection,
+  type DragEndEvent, type DragMoveEvent, type DragStartEvent, type CollisionDetection,
+} from "@dnd-kit/core"
 import { BackButton } from "@/components/back-button"
 import { VozAgendamento } from "@/components/voz-agendamento"
 import { JornadaModal } from "@/components/jornada-modal"
@@ -113,6 +117,47 @@ function WorkedHoursLine({ apts }: { apts: Appointment[] }) {
       )}
     </div>
   )
+}
+
+/**
+ * Arrastar intervalos (dnd-kit). Alvos:
+ * - "day:AAAA-MM-DD": um dia do calendário (as colunas da semana). O intervalo vai pra esse dia no mesmo horário.
+ * - "item:<id>": um horário da lista do dia. Soltar na metade de cima põe o intervalo antes dele; na de baixo, depois.
+ * No celular o arrasto começa segurando o intervalo um instante (assim a rolagem continua normal).
+ */
+function DraggableBreak({ id, children }: { id: string; children: (p: { dragging: boolean; handle: React.HTMLAttributes<HTMLElement> }) => React.ReactNode }) {
+  const { setNodeRef, listeners, attributes, isDragging } = useDraggable({ id: `block:${id}` })
+  return (
+    <div ref={setNodeRef} className={isDragging ? "opacity-40" : ""}>
+      {children({ dragging: isDragging, handle: { ...listeners, ...attributes } as React.HTMLAttributes<HTMLElement> })}
+    </div>
+  )
+}
+
+function DropSlot({ id, side, children }: { id: string; side: "before" | "after" | null; children: React.ReactNode }) {
+  const { setNodeRef } = useDroppable({ id: `item:${id}` })
+  return (
+    <div ref={setNodeRef} className="relative">
+      {side === "before" && <div className="absolute -top-1.5 left-0 right-0 h-1 rounded-full bg-[#ff02a6]" />}
+      {children}
+      {side === "after" && <div className="absolute -bottom-1.5 left-0 right-0 h-1 rounded-full bg-[#ff02a6]" />}
+    </div>
+  )
+}
+
+function DroppableDay({ ymd, className, onClick, children }: { ymd: string; className: string; onClick: () => void; children: React.ReactNode }) {
+  const { setNodeRef, isOver } = useDroppable({ id: `day:${ymd}` })
+  return (
+    <button ref={setNodeRef} onClick={onClick} className={`${className} ${isOver ? "!bg-[rgba(255,2,166,0.12)] ring-2 ring-inset ring-[#ff02a6]" : ""}`}>
+      {children}
+    </button>
+  )
+}
+
+// Prioriza o que está embaixo do dedo/mouse; se não tiver nada, o que encosta no cartão arrastado
+const dropCollision: CollisionDetection = (args) => {
+  const hits = pointerWithin(args)
+  return hits.length > 0 ? hits : rectIntersection(args)
 }
 
 const brDay = (ymd: string) => {
@@ -287,7 +332,6 @@ export default function AgendaPage() {
   const [blockForm, setBlockForm] = useState({ date: "", startHour: "12:00", endHour: "13:00", note: "", days: [] as string[], extraDay: "" })
   const [blockError, setBlockError] = useState<string | null>(null)
   const [editingBlockId, setEditingBlockId] = useState<string | null>(null)
-  const [duplicatingBlock, setDuplicatingBlock] = useState(false)
   const perguntasLoadedFor = useRef<string | null>(null)
 
   const fetchAppointments = useCallback(async () => {
@@ -429,7 +473,6 @@ export default function AgendaPage() {
     setVozEscolha(null)
     setFormMode(mode)
     setEditingBlockId(null)
-    setDuplicatingBlock(false)
     // Intervalo novo segue a mesma regra do agendamento. Calcula sempre, pra valer também
     // quando ela troca pra aba "Intervalo" dentro do formulário.
     const sugestao = sugestaoIntervalo(dateStr)
@@ -444,17 +487,135 @@ export default function AgendaPage() {
     setSelected(null)
     setFormMode("intervalo")
     setEditingBlockId(b.id)
-    setDuplicatingBlock(false)
     setBlockForm({ date: toLocalDateStr(s), startHour: hhmm(s), endHour: hhmm(new Date(b.endTime)), note: b.note ?? "", days: [], extraDay: "" })
     setBlockError(null)
     setShowForm(true)
   }
 
-  /** Abre um intervalo novo já com a mesma duração e observação do intervalo escolhido. */
-  function openDuplicateBlock(b: Block) {
-    openEditBlock(b)
-    setEditingBlockId(null)
-    setDuplicatingBlock(true)
+  // ---- Duplicar e arrastar intervalos ----
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
+  )
+  const [dragBlockId, setDragBlockId] = useState<string | null>(null)
+  const [dropHint, setDropHint] = useState<{ id: string; side: "before" | "after" } | null>(null)
+  const [aviso, setAviso] = useState<string | null>(null)
+  useEffect(() => {
+    if (!aviso) return
+    const t = setTimeout(() => setAviso(null), 4500)
+    return () => clearTimeout(t)
+  }, [aviso])
+
+  const minOfDay = (d: Date) => d.getHours() * 60 + d.getMinutes()
+  const durMin = (b: Block) => Math.max(1, Math.round((new Date(b.endTime).getTime() - new Date(b.startTime).getTime()) / 60000))
+  const ymdToDate = (ymd: string) => { const [y, m, d] = ymd.split("-").map(Number); return new Date(y, m - 1, d) }
+
+  /** O que já ocupa o horário s–e no dia (atendimentos não cancelados, outros intervalos, dia trancado). */
+  function conflitos(ymd: string, s: Date, e: Date, ignoreId: string): string[] {
+    const d = ymdToDate(ymd)
+    const out: string[] = []
+    for (const x of blocksForDay(d)) {
+      if (x.id === ignoreId) continue
+      if (x.kind === "TRANCADO") out.push("de um dia trancado")
+      else if (new Date(x.startTime) < e && new Date(x.endTime) > s) out.push(`do intervalo das ${hhmm(new Date(x.startTime))} às ${hhmm(new Date(x.endTime))}`)
+    }
+    for (const a of aptsForDay(d)) {
+      if (a.status === "CANCELLED") continue
+      if (new Date(a.startTime) < e && new Date(a.endTime) > s) out.push(`do atendimento de ${a.client.name} (${hhmm(new Date(a.startTime))} às ${hhmm(new Date(a.endTime))})`)
+    }
+    return out
+  }
+
+  /** Monta início/fim no dia `ymd` a partir do minuto de início; null se passaria da meia-noite. */
+  function periodo(ymd: string, startMin: number, dur: number) {
+    if (startMin < 0 || startMin + dur > 23 * 60 + 59) return null
+    const s = new Date(`${ymd}T${fmtMin(startMin)}:00`)
+    return { s, e: new Date(s.getTime() + dur * 60000) }
+  }
+
+  /** Cópia na hora, logo abaixo: começa 1 minuto depois do fim do original, com a mesma duração e observação. */
+  async function duplicateBlock(b: Block) {
+    const ymd = toLocalDateStr(new Date(b.startTime))
+    const p = periodo(ymd, minOfDay(new Date(b.endTime)) + 1, durMin(b))
+    if (!p) return setAviso("A cópia não cabe depois deste intervalo: passaria da meia-noite.")
+    const c = conflitos(ymd, p.s, p.e, b.id)
+    if (c.length && !confirm(`A cópia (das ${hhmm(p.s)} às ${hhmm(p.e)}) fica por cima ${c.join(", ")}. Duplicar mesmo assim?`)) return
+    try {
+      const res = await fetch("/api/bloqueios", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: "INTERVALO", note: b.note, periods: [{ startTime: p.s.toISOString(), endTime: p.e.toISOString() }] }),
+      })
+      if (!res.ok) throw new Error()
+      await fetchAppointments()
+      setAviso(`Intervalo duplicado: das ${hhmm(p.s)} às ${hhmm(p.e)}. Arraste para mudar o horário.`)
+    } catch {
+      setAviso("Não deu para duplicar. Tente de novo.")
+    }
+  }
+
+  /** Muda o intervalo de dia/horário (a duração continua) e salva sozinho. */
+  async function moveBlock(b: Block, ymd: string, startMin: number) {
+    const p = periodo(ymd, startMin, durMin(b))
+    if (!p) return setAviso("Não cabe aí: o intervalo passaria da meia-noite.")
+    if (p.s.getTime() === new Date(b.startTime).getTime()) return
+    const c = conflitos(ymd, p.s, p.e, b.id)
+    if (c.length && !confirm(`Das ${hhmm(p.s)} às ${hhmm(p.e)} fica por cima ${c.join(", ")}. Mover mesmo assim?`)) return
+    const antes = blocks
+    setBlocks((bs) => bs.map((x) => (x.id === b.id ? { ...x, startTime: p.s.toISOString(), endTime: p.e.toISOString() } : x)))
+    try {
+      const res = await fetch(`/api/bloqueios/${b.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ startTime: p.s.toISOString(), endTime: p.e.toISOString(), note: b.note }),
+      })
+      if (!res.ok) throw new Error()
+      setAviso(`Intervalo movido: ${brDay(ymd)}, das ${hhmm(p.s)} às ${hhmm(p.e)}.`)
+    } catch {
+      setBlocks(antes)
+      setAviso("Não deu para salvar o novo horário. Tente de novo.")
+    }
+  }
+
+  function dropSide(e: DragMoveEvent | DragEndEvent): "before" | "after" | null {
+    const r = e.active.rect.current.translated
+    if (!e.over || !String(e.over.id).startsWith("item:") || !r) return null
+    return r.top + r.height / 2 < e.over.rect.top + e.over.rect.height / 2 ? "before" : "after"
+  }
+
+  function handleDragStart(e: DragStartEvent) {
+    setDragBlockId(String(e.active.id).replace(/^block:/, ""))
+  }
+
+  function handleDragMove(e: DragMoveEvent) {
+    const side = dropSide(e)
+    const id = e.over ? String(e.over.id).replace(/^item:/, "") : ""
+    setDropHint((h) => {
+      if (!side || id === dragBlockId) return h ? null : h
+      return h?.id === id && h.side === side ? h : { id, side }
+    })
+  }
+
+  function handleDragEnd(e: DragEndEvent) {
+    const side = dropSide(e)
+    setDragBlockId(null)
+    setDropHint(null)
+    const b = blocks.find((x) => `block:${x.id}` === String(e.active.id))
+    if (!b || !e.over) return
+    const overId = String(e.over.id)
+    if (overId.startsWith("day:")) {
+      const ymd = overId.slice(4)
+      setSelectedDay(ymdToDate(ymd))
+      moveBlock(b, ymd, minOfDay(new Date(b.startTime)))
+      return
+    }
+    const targetId = overId.replace(/^item:/, "")
+    if (targetId === b.id) return
+    const t = blocks.find((x) => x.id === targetId) ?? appointments.find((a) => a.id === targetId)
+    if (!t) return
+    const ts = new Date(t.startTime), te = new Date(t.endTime)
+    const start = side === "before" ? minOfDay(ts) - 1 - durMin(b) : minOfDay(te) + 1
+    moveBlock(b, toLocalDateStr(ts), start)
   }
 
   /** Muda o "Das" mantendo a duração do intervalo (o "Até" anda junto). */
@@ -470,7 +631,7 @@ export default function AgendaPage() {
   /** Troca o dia do intervalo novo e refaz o início pra 1 minuto depois do último horário desse dia (a duração continua). */
   function changeBlockDate(value: string) {
     setBlockForm((f) => {
-      if (editingBlockId || duplicatingBlock) return { ...f, date: value }
+      if (editingBlockId) return { ...f, date: value }
       const dur = toMin(f.endHour) - toMin(f.startHour)
       const s = sugestaoIntervalo(value, dur > 0 ? dur : 15)
       return s ? { ...f, date: value, ...s } : { ...f, date: value }
@@ -945,6 +1106,30 @@ export default function AgendaPage() {
     <div className="flex h-full">
       {jornada && <JornadaModal data={jornada} onClose={() => setJornada(null)} />}
       {/* Calendário + lista do dia */}
+      <DndContext
+        sensors={sensors}
+        collisionDetection={dropCollision}
+        onDragStart={handleDragStart}
+        onDragMove={handleDragMove}
+        onDragEnd={handleDragEnd}
+        onDragCancel={() => { setDragBlockId(null); setDropHint(null) }}
+      >
+      <DragOverlay dropAnimation={null}>
+        {(() => {
+          const b = dragBlockId ? blocks.find((x) => x.id === dragBlockId) : null
+          return b ? (
+            <div className="flex items-center gap-2 px-4 py-3 rounded-xl border-2 border-[#ff02a6] bg-white dark:bg-[#1b1b2b] shadow-xl text-sm text-gray-700 dark:text-gray-200 cursor-grabbing">
+              <Coffee size={15} className="shrink-0" />
+              Intervalo {hhmm(new Date(b.startTime))} às {hhmm(new Date(b.endTime))}
+            </div>
+          ) : null
+        })()}
+      </DragOverlay>
+      {aviso && (
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 max-w-[92vw] px-4 py-2.5 rounded-xl bg-gray-900 text-white text-sm shadow-lg">
+          {aviso}
+        </div>
+      )}
       <div className="flex-1 p-3 md:p-8 overflow-y-auto">
         {/* Cabeçalho */}
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4 md:mb-6">
@@ -996,8 +1181,9 @@ export default function AgendaPage() {
               const isToday = day.toDateString() === today.toDateString()
               const isSelected = selectedDay?.toDateString() === day.toDateString()
               return (
-                <button
+                <DroppableDay
                   key={day.toISOString()}
+                  ymd={toLocalDateStr(day)}
                   onClick={() => setSelectedDay(day)}
                   className={`relative h-14 md:h-16 border-b border-r border-gray-50 dark:border-[rgba(255,255,255,0.03)] p-1 md:p-1.5 text-left transition-colors hover:bg-purple-50 dark:hover:bg-[rgba(170,85,249,0.06)] ${isSelected ? "bg-purple-50 dark:bg-[rgba(170,85,249,0.08)]" : isLocked ? "bg-gray-100 dark:bg-white/[0.04]" : ""}`}
                 >
@@ -1024,7 +1210,7 @@ export default function AgendaPage() {
                       {apts.length}
                     </span>
                   )}
-                </button>
+                </DroppableDay>
               )
             })}
           </div>
@@ -1074,7 +1260,16 @@ export default function AgendaPage() {
                   ...selectedBreaks.map((b) => ({ at: new Date(b.startTime).getTime(), block: b, apt: null })),
                   ...selectedApts.map((a) => ({ at: new Date(a.startTime).getTime(), block: null, apt: a })),
                 ].sort((x, y) => x.at - y.at).map(({ block: b, apt }) => b ? (
-                  <div key={b.id} className="w-full flex items-center gap-4 px-4 py-3 rounded-xl border border-dashed border-gray-300 dark:border-white/15 bg-gray-50 dark:bg-white/[0.03]">
+                  <DropSlot key={b.id} id={b.id} side={dropHint?.id === b.id ? dropHint.side : null}>
+                  <DraggableBreak id={b.id}>
+                    {({ handle }) => (
+                  <div
+                    {...handle}
+                    title="Arraste para outro horário ou para outro dia do calendário"
+                    style={{ WebkitTouchCallout: "none" }}
+                    className="w-full flex items-center gap-3 md:gap-4 pl-2 pr-4 py-3 rounded-xl border border-dashed border-gray-300 dark:border-white/15 bg-gray-50 dark:bg-white/[0.03] cursor-grab active:cursor-grabbing select-none touch-manipulation"
+                  >
+                    <GripVertical size={15} className="text-gray-300 dark:text-gray-600 shrink-0 -mr-1 md:-mr-2" />
                     <div className="text-sm font-mono text-gray-500 dark:text-gray-400 font-bold w-12 shrink-0">{hhmm(new Date(b.startTime))}</div>
                     <div className="flex-1 min-w-0 flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
                       <Coffee size={15} className="shrink-0" />
@@ -1083,7 +1278,7 @@ export default function AgendaPage() {
                         {b.note && <span className="text-gray-400 dark:text-gray-500"> · {b.note}</span>}
                       </span>
                     </div>
-                    <button onClick={() => openDuplicateBlock(b)} title="Duplicar intervalo" className="text-gray-400 hover:text-purple-600 dark:hover:text-[#aa55f9] shrink-0">
+                    <button onClick={() => duplicateBlock(b)} title="Duplicar intervalo (a cópia entra logo abaixo)" className="text-gray-400 hover:text-purple-600 dark:hover:text-[#aa55f9] shrink-0">
                       <Copy size={15} />
                     </button>
                     <button onClick={() => openEditBlock(b)} title="Editar intervalo" className="text-gray-400 hover:text-purple-600 dark:hover:text-[#aa55f9] shrink-0">
@@ -1093,9 +1288,12 @@ export default function AgendaPage() {
                       <Trash2 size={15} />
                     </button>
                   </div>
+                    )}
+                  </DraggableBreak>
+                  </DropSlot>
                 ) : apt && (
+                  <DropSlot key={apt.id} id={apt.id} side={dropHint?.id === apt.id ? dropHint.side : null}>
                   <button
-                    key={apt.id}
                     onClick={() => setSelected(apt)}
                     className={`w-full flex items-center gap-3 md:gap-4 p-3 md:p-4 rounded-xl border text-left transition-colors ${
                       selected?.id === apt.id
@@ -1121,6 +1319,7 @@ export default function AgendaPage() {
                       </div>
                     </div>
                   </button>
+                  </DropSlot>
                 ))}
               </div>
             )}
@@ -1141,6 +1340,7 @@ export default function AgendaPage() {
           </div>
         )}
       </div>
+      </DndContext>
 
       {/* Painel lateral — detalhe do agendamento */}
       {selected && (
@@ -1413,14 +1613,14 @@ export default function AgendaPage() {
           <div className="bg-white dark:bg-[#13131f] md:rounded-2xl shadow-xl dark:border dark:border-[rgba(170,85,249,0.15)] w-full max-w-lg h-full md:h-auto md:max-h-[90vh] overflow-y-auto">
             <div className="sticky top-0 z-10 bg-white dark:bg-[#13131f] flex items-center justify-between px-4 py-4 md:p-6 border-b border-gray-100 dark:border-[rgba(170,85,249,0.1)]">
               <h2 className="font-semibold text-gray-900 dark:text-white">
-                {editingId ? "Editar agendamento" : editingBlockId ? "Editar intervalo" : duplicatingBlock ? "Duplicar intervalo" : formMode === "intervalo" ? "Adicionar intervalo" : formMode === "trancar" ? "Trancar agenda" : "Novo agendamento"}
+                {editingId ? "Editar agendamento" : editingBlockId ? "Editar intervalo" : formMode === "intervalo" ? "Adicionar intervalo" : formMode === "trancar" ? "Trancar agenda" : "Novo agendamento"}
               </h2>
               <button onClick={() => setShowForm(false)} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">
                 <X size={18} />
               </button>
             </div>
 
-            {!editingId && !editingBlockId && !duplicatingBlock && (
+            {!editingId && !editingBlockId && (
               <div className="px-4 md:px-6 pt-4">
                 <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-gray-100 dark:bg-white/5">
                   {([
@@ -2009,11 +2209,6 @@ export default function AgendaPage() {
                   <p className="text-xs text-gray-500 dark:text-gray-400">
                     Uma pausa no mesmo dia. O horário fica marcado como intervalo na agenda e não aparece no link de agendamento.
                   </p>
-                  {duplicatingBlock && (
-                    <p className="text-xs text-purple-700 dark:text-[#c084fc] bg-purple-50 dark:bg-[rgba(170,85,249,0.1)] rounded-lg px-3 py-2">
-                      Cópia do intervalo. Escolha o dia e o horário de início: o fim acompanha e a duração continua a mesma.
-                    </p>
-                  )}
                   <div>
                     <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Dia</label>
                     <input type="date" value={blockForm.date} onChange={(e) => changeBlockDate(e.target.value)} className={BLOCK_INPUT} />
