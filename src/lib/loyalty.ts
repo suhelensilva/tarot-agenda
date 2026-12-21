@@ -1,6 +1,8 @@
 // Cartão fidelidade: 10 carimbos, 1 por dia de atendimento finalizado.
 
 export const LOYALTY_TOTAL = 10
+/** Quem está neste carimbo ganha desconto na próxima leitura. */
+export const LOYALTY_DISCOUNT_AT = 4
 
 // Texto pedido por ela (06/12): sem nome da cliente e sem "obrigada pela leitura"
 export const DEFAULT_LOYALTY_MESSAGE = "Aqui, meu bem 🌹"
@@ -27,7 +29,7 @@ export function loyaltyCaption(
 ) {
   const first = clientName.trim().split(/\s+/)[0] ?? ""
   let text = (opts.message?.trim() || DEFAULT_LOYALTY_MESSAGE)
-  if (position === 4) text += "\n" + (opts.message4?.trim() || DEFAULT_LOYALTY_MESSAGE_4)
+  if (position === LOYALTY_DISCOUNT_AT) text += "\n" + (opts.message4?.trim() || DEFAULT_LOYALTY_MESSAGE_4)
   const extra10 = opts.message10?.trim() || DEFAULT_LOYALTY_MESSAGE_10
   if (position === LOYALTY_TOTAL && extra10) text += "\n" + extra10
   return text

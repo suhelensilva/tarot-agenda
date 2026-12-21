@@ -5,6 +5,8 @@ import { summarizeDay } from "@/lib/worked-hours"
 import { formatHours } from "@/lib/comparativo"
 import { CalendarDays, Users, TrendingUp, Clock } from "lucide-react"
 import { BirthdaySummary } from "@/components/birthday-summary"
+import { LoyaltySummary } from "@/components/loyalty-summary"
+import { cardPosition, DEFAULT_LOYALTY_MESSAGE_4 } from "@/lib/loyalty"
 
 // Datas de nascimento são salvas como UTC midnight (ex: "1988-06-09T00:00:00Z").
 // Usar timeZone:"UTC" preserva o dia original; nunca converter para SP, senão
@@ -35,7 +37,7 @@ export default async function DashboardPage() {
   const monthStart = new Date(Date.UTC(my, mm - 1, 1,  3,  0,  0,   0))
   const monthEnd   = new Date(Date.UTC(my, mm,     1,  2, 59, 59, 999)) // 1º do próximo mês 02:59 UTC
 
-  const [totalClients, appointmentsThisMonth, allToday, revenue, revenueToday, clientsWithBirthday] = await Promise.all([
+  const [totalClients, appointmentsThisMonth, allToday, revenue, revenueToday, clientsWithBirthday, loyaltyRows, loyaltySettings] = await Promise.all([
     prisma.client.count({ where: { userId } }),
     prisma.appointment.count({ where: { userId, startTime: { gte: monthStart, lte: monthEnd } } }),
     // Todos os agendamentos de hoje (qualquer status), ordenados por horário
@@ -58,6 +60,21 @@ export default async function DashboardPage() {
       where: { userId, birthDate: { not: null } },
       select: { id: true, name: true, birthDate: true },
     }),
+    // Cartão fidelidade: todas as clientes (para a busca), marcando as que têm atendimento no mês
+    prisma.client.findMany({
+      where: { userId },
+      select: {
+        id: true, name: true, loyaltyOffset: true,
+        _count: { select: { loyaltyStamps: true } },
+        appointments: {
+          where: { startTime: { gte: monthStart, lte: monthEnd }, status: { in: ["SCHEDULED", "CONFIRMED", "COMPLETED"] } },
+          select: { id: true },
+          take: 1,
+        },
+      },
+      orderBy: { name: "asc" },
+    }),
+    prisma.loyaltySettings.findUnique({ where: { userId }, select: { message4: true } }),
   ])
 
   // Jornada de hoje: do 1º ao último atendimento, contando as pausas (mesma regra da agenda: src/lib/worked-hours.ts)
@@ -95,6 +112,16 @@ export default async function DashboardPage() {
       const [mmPart, dd] = getMMDD(c.birthDate!).split("-")
       return { id: c.id, name: c.name, date: `${dd}/${mmPart}`, thisWeek: weekDays.includes(`${mmPart}-${dd}`) }
     })
+
+  const loyaltyClients = loyaltyRows.map((c) => ({
+    id: c.id,
+    name: c.name,
+    position: cardPosition(c.loyaltyOffset + c._count.loyaltyStamps),
+    thisMonth: c.appointments.length > 0,
+  }))
+  // O desconto vem do mesmo texto que vai para a cliente no 4º carimbo
+  const loyaltyPercent = (loyaltySettings?.message4?.trim() || DEFAULT_LOYALTY_MESSAGE_4).match(/\d+\s*%/)?.[0]
+  const loyaltyDiscount = loyaltyPercent ? `${loyaltyPercent} de desconto` : "Desconto"
 
   const stats = [
     { label: "Clientes",              value: totalClients,                                   icon: Users,        color: "text-blue-500",   bg: "bg-blue-50   dark:bg-blue-500/10",   glow: "rgba(59,130,246,0.5)"   },
@@ -137,7 +164,7 @@ export default async function DashboardPage() {
       <div className="grid grid-cols-1 xl:grid-cols-2 2xl:grid-cols-3 gap-6">
 
         {/* Agenda do dia */}
-        <div className="2xl:col-span-2 relative bg-white dark:bg-[#13131f] rounded-xl border border-gray-200 dark:border-[rgba(170,85,249,0.15)] p-6 overflow-hidden">
+        <div className="self-start 2xl:col-span-2 relative bg-white dark:bg-[#13131f] rounded-xl border border-gray-200 dark:border-[rgba(170,85,249,0.15)] p-6 overflow-hidden">
           <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-1/2 h-20 opacity-0 dark:opacity-100 pointer-events-none"
             style={{ background: "radial-gradient(ellipse at bottom, rgba(170,85,249,0.18) 0%, transparent 70%)" }} />
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 mb-4">
@@ -196,9 +223,13 @@ export default async function DashboardPage() {
           )}
         </div>
 
-        {/* Aniversariantes */}
-        <div className="order-first xl:order-none">
-          <BirthdaySummary week={birthdaysWeek} names={birthdayNames} />
+        {/* Coluna da direita: abrir os aniversariantes empurra o cartão para baixo.
+            No celular os aniversariantes vêm antes da agenda e o cartão depois. */}
+        <div className="contents xl:flex xl:flex-col xl:gap-6">
+          <div className="order-first xl:order-none">
+            <BirthdaySummary week={birthdaysWeek} names={birthdayNames} />
+          </div>
+          <LoyaltySummary clients={loyaltyClients} discount={loyaltyDiscount} />
         </div>
 
       </div>
