@@ -1,5 +1,6 @@
 "use client"
 
+import { encaixar } from "@/lib/agenda-encaixe"
 import { activeServicesAZ } from "@/lib/service-order"
 import { useState, useEffect, useCallback, useRef } from "react"
 import { ChevronLeft, ChevronRight, Plus, X, Clock, Package, Link, Pencil, CheckCircle, FileText, Lock, Coffee, Trash2, Copy, GripVertical } from "lucide-react"
@@ -610,6 +611,66 @@ export default function AgendaPage() {
     }
   }
 
+  /**
+   * Soltou perto de um horário da lista: calcula o horário novo do item e empurra os que ficam
+   * embaixo dele só o necessário para ninguém ficar por cima de ninguém.
+   */
+  function planejar(itemId: string, targetId: string, side: "before" | "after") {
+    const item = blocks.find((x) => x.id === itemId) ?? appointments.find((x) => x.id === itemId)
+    const t = blocks.find((x) => x.id === targetId) ?? appointments.find((x) => x.id === targetId)
+    if (!item || !t) return null
+    const ymd = toLocalDateStr(new Date(t.startTime))
+    const dia = ymdToDate(ymd)
+    const lista = [
+      ...blocksForDay(dia).filter((b) => b.kind === "INTERVALO"),
+      ...aptsForDay(dia).filter((a) => a.status !== "CANCELLED" || a.id === targetId),
+    ].map((x) => ({ id: x.id, ini: minOfDay(new Date(x.startTime)), dur: durMin(x) }))
+    const r = encaixar(lista, { id: itemId, dur: durMin(item) }, targetId, side)
+    return r && { ymd, mudancas: r }
+  }
+
+  async function reorganizar(itemId: string, targetId: string, side: "before" | "after") {
+    const plano = planejar(itemId, targetId, side)
+    if (!plano) return setAviso("Não cabe aí: passaria da meia-noite.")
+    const mud = plano.mudancas.flatMap((m) => {
+      const bloco = blocks.find((x) => x.id === m.id)
+      const apt = bloco ? undefined : appointments.find((x) => x.id === m.id)
+      const p = periodo(plano.ymd, m.ini, m.dur)
+      const orig = bloco ?? apt
+      if (!p || !orig || new Date(orig.startTime).getTime() === p.s.getTime()) return []
+      return [{ id: m.id, bloco, apt, p, nome: apt ? apt.client.name : "Intervalo", antes: hhmm(new Date(orig.startTime)) }]
+    })
+    if (mud.length === 0) return
+    const outros = mud.filter((m) => m.id !== itemId)
+    const feitos = mud.some((m) => m.apt?.status === "COMPLETED")
+    if (outros.length || feitos) {
+      const linhas = mud.map((m) => `${m.nome}: ${m.antes} → ${hhmm(m.p.s)}${m.apt?.status === "COMPLETED" ? " (já realizado)" : ""}`)
+      if (!confirm(`Os horários vão ficar assim:\n\n${linhas.join("\n")}\n\nConfirma?`)) return
+    }
+    const novo = new Map(mud.map((m) => [m.id, { startTime: m.p.s.toISOString(), endTime: m.p.e.toISOString() }]))
+    setBlocks((bs) => bs.map((x) => (novo.has(x.id) ? { ...x, ...novo.get(x.id)! } : x)))
+    setAppointments((as) => as.map((x) => (novo.has(x.id) ? { ...x, ...novo.get(x.id)! } : x)))
+    setSelected((prev) => (prev && novo.has(prev.id) ? { ...prev, ...novo.get(prev.id)! } : prev))
+    try {
+      // Um por vez: dois atendimentos da mesma cliente mexem na mesma ficha
+      for (const m of mud) {
+        const res = await fetch(m.bloco ? `/api/bloqueios/${m.id}` : `/api/agendamentos/${m.id}`, {
+          method: m.bloco ? "PUT" : "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(m.bloco ? { ...novo.get(m.id)!, note: m.bloco.note } : novo.get(m.id)!),
+        })
+        if (!res.ok) throw new Error()
+      }
+      const ed = mud.find((m) => m.apt && m.id === editingId)
+      if (ed) setForm((f) => ({ ...f, date: plano.ymd, startHour: hhmm(ed.p.s), endHour: hhmm(ed.p.e) }))
+      const eu = mud.find((m) => m.id === itemId) ?? mud[0]
+      setAviso(`${eu.nome}: ${brDay(plano.ymd)}, das ${hhmm(eu.p.s)} às ${hhmm(eu.p.e)}.${outros.length ? " Os outros horários foram ajustados." : ""}`)
+    } catch {
+      await fetchAppointments()
+      setAviso("Não deu para salvar todos os horários. Confira a lista e tente de novo.")
+    }
+  }
+
   function dropSide(e: DragMoveEvent | DragEndEvent): "before" | "after" | null {
     const r = e.active.rect.current.translated
     if (!e.over || !String(e.over.id).startsWith("item:") || !r) return null
@@ -647,11 +708,7 @@ export default function AgendaPage() {
     }
     const targetId = overId.replace(/^item:/, "")
     if (targetId === item.id) return
-    const t = blocks.find((x) => x.id === targetId) ?? appointments.find((a) => a.id === targetId)
-    if (!t) return
-    const ts = new Date(t.startTime), te = new Date(t.endTime)
-    const start = side === "before" ? minOfDay(ts) - 1 - durMin(item) : minOfDay(te) + 1
-    mover(toLocalDateStr(ts), start)
+    if (side) reorganizar(item.id, targetId, side)
   }
 
   /** Muda o "Das" mantendo a duração do intervalo (o "Até" anda junto). */
@@ -1153,17 +1210,20 @@ export default function AgendaPage() {
       <DragOverlay dropAnimation={null}>
         {(() => {
           const b = dragBlockId ? blocks.find((x) => x.id === dragBlockId) : null
+          // Horário que vai ficar se soltar aqui
+          const m = dragBlockId && dropHint ? planejar(dragBlockId, dropHint.id, dropHint.side)?.mudancas.find((x) => x.id === dragBlockId) : null
+          const novo = m ? `${fmtMin(m.ini)} às ${fmtMin(m.ini + m.dur)}` : null
           const a = dragBlockId && !b ? appointments.find((x) => x.id === dragBlockId) : null
           if (a) return (
             <div className="flex items-center gap-2 px-4 py-3 rounded-xl border-2 border-[#ff02a6] bg-white dark:bg-[#1b1b2b] shadow-xl text-sm text-gray-700 dark:text-gray-200 cursor-grabbing">
-              <span className="font-mono font-bold shrink-0">{hhmm(new Date(a.startTime))}</span>
+              <span className={`font-mono font-bold shrink-0 ${novo ? "text-[#ff02a6]" : ""}`}>{novo ?? hhmm(new Date(a.startTime))}</span>
               <span className="truncate">{a.client.name}</span>
             </div>
           )
           return b ? (
             <div className="flex items-center gap-2 px-4 py-3 rounded-xl border-2 border-[#ff02a6] bg-white dark:bg-[#1b1b2b] shadow-xl text-sm text-gray-700 dark:text-gray-200 cursor-grabbing">
               <Coffee size={15} className="shrink-0" />
-              Intervalo {hhmm(new Date(b.startTime))} às {hhmm(new Date(b.endTime))}
+              Intervalo <span className={novo ? "font-bold text-[#ff02a6]" : ""}>{novo ?? `${hhmm(new Date(b.startTime))} às ${hhmm(new Date(b.endTime))}`}</span>
             </div>
           ) : null
         })()}
