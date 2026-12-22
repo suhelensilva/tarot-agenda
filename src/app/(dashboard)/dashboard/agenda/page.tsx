@@ -120,13 +120,13 @@ function WorkedHoursLine({ apts }: { apts: Appointment[] }) {
 }
 
 /**
- * Arrastar intervalos (dnd-kit). Alvos:
- * - "day:AAAA-MM-DD": um dia do calendário (as colunas da semana). O intervalo vai pra esse dia no mesmo horário.
- * - "item:<id>": um horário da lista do dia. Soltar na metade de cima põe o intervalo antes dele; na de baixo, depois.
- * No celular o arrasto começa segurando o intervalo um instante (assim a rolagem continua normal).
+ * Arrastar intervalos e agendamentos (dnd-kit). Alvos:
+ * - "day:AAAA-MM-DD": um dia do calendário (as colunas da semana). O item vai pra esse dia no mesmo horário.
+ * - "item:<id>": um horário da lista do dia. Soltar na metade de cima põe o item antes dele; na de baixo, depois.
+ * No celular o arrasto começa segurando o item um instante (assim a rolagem continua normal).
  */
-function DraggableBreak({ id, children }: { id: string; children: (p: { dragging: boolean; handle: React.HTMLAttributes<HTMLElement> }) => React.ReactNode }) {
-  const { setNodeRef, listeners, attributes, isDragging } = useDraggable({ id: `block:${id}` })
+function DraggableItem({ id, children }: { id: string; children: (p: { dragging: boolean; handle: React.HTMLAttributes<HTMLElement> }) => React.ReactNode }) {
+  const { setNodeRef, listeners, attributes, isDragging } = useDraggable({ id })
   return (
     <div ref={setNodeRef} className={isDragging ? "opacity-40" : ""}>
       {children({ dragging: isDragging, handle: { ...listeners, ...attributes } as React.HTMLAttributes<HTMLElement> })}
@@ -507,7 +507,7 @@ export default function AgendaPage() {
   }, [aviso])
 
   const minOfDay = (d: Date) => d.getHours() * 60 + d.getMinutes()
-  const durMin = (b: Block) => Math.max(1, Math.round((new Date(b.endTime).getTime() - new Date(b.startTime).getTime()) / 60000))
+  const durMin = (b: { startTime: string; endTime: string }) => Math.max(1, Math.round((new Date(b.endTime).getTime() - new Date(b.startTime).getTime()) / 60000))
   const ymdToDate = (ymd: string) => { const [y, m, d] = ymd.split("-").map(Number); return new Date(y, m - 1, d) }
 
   /** O que já ocupa o horário s–e no dia (atendimentos não cancelados, outros intervalos, dia trancado). */
@@ -520,7 +520,7 @@ export default function AgendaPage() {
       else if (new Date(x.startTime) < e && new Date(x.endTime) > s) out.push(`do intervalo das ${hhmm(new Date(x.startTime))} às ${hhmm(new Date(x.endTime))}`)
     }
     for (const a of aptsForDay(d)) {
-      if (a.status === "CANCELLED") continue
+      if (a.id === ignoreId || a.status === "CANCELLED") continue
       if (new Date(a.startTime) < e && new Date(a.endTime) > s) out.push(`do atendimento de ${a.client.name} (${hhmm(new Date(a.startTime))} às ${hhmm(new Date(a.endTime))})`)
     }
     return out
@@ -577,6 +577,39 @@ export default function AgendaPage() {
     }
   }
 
+  /** Muda o agendamento de dia/horário (a duração continua) e salva sozinho. */
+  async function moveApt(a: Appointment, ymd: string, startMin: number) {
+    const p = periodo(ymd, startMin, durMin(a))
+    if (!p) return setAviso("Não cabe aí: o atendimento passaria da meia-noite.")
+    if (p.s.getTime() === new Date(a.startTime).getTime()) return
+    const c = conflitos(ymd, p.s, p.e, a.id)
+    const quando = `${brDay(ymd)}, das ${hhmm(p.s)} às ${hhmm(p.e)}`
+    if (c.length) {
+      if (!confirm(`${quando} fica por cima ${c.join(", ")}. Mover ${a.client.name} mesmo assim?`)) return
+    } else if (a.status === "COMPLETED" && !confirm(`Esse atendimento já foi realizado. Mover ${a.client.name} para ${quando}?`)) return
+    const antes = { startTime: a.startTime, endTime: a.endTime }
+    const aplicar = (t: { startTime: string; endTime: string }) => {
+      setAppointments((as) => as.map((x) => (x.id === a.id ? { ...x, ...t } : x)))
+      setSelected((prev) => (prev && prev.id === a.id ? { ...prev, ...t } : prev))
+    }
+    const novo = { startTime: p.s.toISOString(), endTime: p.e.toISOString() }
+    aplicar(novo)
+    try {
+      const res = await fetch(`/api/agendamentos/${a.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(novo),
+      })
+      if (!res.ok) throw new Error()
+      // Se ela está com esse agendamento aberto para editar, o formulário acompanha
+      if (editingId === a.id) setForm((f) => ({ ...f, date: ymd, startHour: hhmm(p.s), endHour: hhmm(p.e) }))
+      setAviso(`${a.client.name}: ${quando}.`)
+    } catch {
+      aplicar(antes)
+      setAviso("Não deu para salvar o novo horário. Tente de novo.")
+    }
+  }
+
   function dropSide(e: DragMoveEvent | DragEndEvent): "before" | "after" | null {
     const r = e.active.rect.current.translated
     if (!e.over || !String(e.over.id).startsWith("item:") || !r) return null
@@ -584,7 +617,7 @@ export default function AgendaPage() {
   }
 
   function handleDragStart(e: DragStartEvent) {
-    setDragBlockId(String(e.active.id).replace(/^block:/, ""))
+    setDragBlockId(String(e.active.id).replace(/^(block|apt):/, ""))
   }
 
   function handleDragMove(e: DragMoveEvent) {
@@ -601,21 +634,24 @@ export default function AgendaPage() {
     setDragBlockId(null)
     setDropHint(null)
     const b = blocks.find((x) => `block:${x.id}` === String(e.active.id))
-    if (!b || !e.over) return
+    const a = b ? undefined : appointments.find((x) => `apt:${x.id}` === String(e.active.id))
+    const item = b ?? a
+    if (!item || !e.over) return
+    const mover = (ymd: string, min: number) => (b ? moveBlock(b, ymd, min) : a && moveApt(a, ymd, min))
     const overId = String(e.over.id)
     if (overId.startsWith("day:")) {
       const ymd = overId.slice(4)
       setSelectedDay(ymdToDate(ymd))
-      moveBlock(b, ymd, minOfDay(new Date(b.startTime)))
+      mover(ymd, minOfDay(new Date(item.startTime)))
       return
     }
     const targetId = overId.replace(/^item:/, "")
-    if (targetId === b.id) return
+    if (targetId === item.id) return
     const t = blocks.find((x) => x.id === targetId) ?? appointments.find((a) => a.id === targetId)
     if (!t) return
     const ts = new Date(t.startTime), te = new Date(t.endTime)
-    const start = side === "before" ? minOfDay(ts) - 1 - durMin(b) : minOfDay(te) + 1
-    moveBlock(b, toLocalDateStr(ts), start)
+    const start = side === "before" ? minOfDay(ts) - 1 - durMin(item) : minOfDay(te) + 1
+    mover(toLocalDateStr(ts), start)
   }
 
   /** Muda o "Das" mantendo a duração do intervalo (o "Até" anda junto). */
@@ -1117,6 +1153,13 @@ export default function AgendaPage() {
       <DragOverlay dropAnimation={null}>
         {(() => {
           const b = dragBlockId ? blocks.find((x) => x.id === dragBlockId) : null
+          const a = dragBlockId && !b ? appointments.find((x) => x.id === dragBlockId) : null
+          if (a) return (
+            <div className="flex items-center gap-2 px-4 py-3 rounded-xl border-2 border-[#ff02a6] bg-white dark:bg-[#1b1b2b] shadow-xl text-sm text-gray-700 dark:text-gray-200 cursor-grabbing">
+              <span className="font-mono font-bold shrink-0">{hhmm(new Date(a.startTime))}</span>
+              <span className="truncate">{a.client.name}</span>
+            </div>
+          )
           return b ? (
             <div className="flex items-center gap-2 px-4 py-3 rounded-xl border-2 border-[#ff02a6] bg-white dark:bg-[#1b1b2b] shadow-xl text-sm text-gray-700 dark:text-gray-200 cursor-grabbing">
               <Coffee size={15} className="shrink-0" />
@@ -1261,7 +1304,7 @@ export default function AgendaPage() {
                   ...selectedApts.map((a) => ({ at: new Date(a.startTime).getTime(), block: null, apt: a })),
                 ].sort((x, y) => x.at - y.at).map(({ block: b, apt }) => b ? (
                   <DropSlot key={b.id} id={b.id} side={dropHint?.id === b.id ? dropHint.side : null}>
-                  <DraggableBreak id={b.id}>
+                  <DraggableItem id={`block:${b.id}`}>
                     {({ handle }) => (
                   <div
                     {...handle}
@@ -1289,18 +1332,24 @@ export default function AgendaPage() {
                     </button>
                   </div>
                     )}
-                  </DraggableBreak>
+                  </DraggableItem>
                   </DropSlot>
                 ) : apt && (
                   <DropSlot key={apt.id} id={apt.id} side={dropHint?.id === apt.id ? dropHint.side : null}>
+                  <DraggableItem id={`apt:${apt.id}`}>
+                    {({ handle }) => (
                   <button
+                    {...handle}
                     onClick={() => setSelected(apt)}
-                    className={`w-full flex items-center gap-3 md:gap-4 p-3 md:p-4 rounded-xl border text-left transition-colors ${
+                    title="Arraste para outro horário ou para outro dia do calendário"
+                    style={{ WebkitTouchCallout: "none" }}
+                    className={`w-full flex items-center gap-3 md:gap-4 p-3 md:p-4 rounded-xl border text-left transition-colors cursor-grab active:cursor-grabbing select-none touch-manipulation ${
                       selected?.id === apt.id
                         ? "border-purple-300 bg-purple-50 dark:border-[rgba(170,85,249,0.4)] dark:bg-[rgba(170,85,249,0.1)]"
                         : "border-gray-200 bg-white hover:border-purple-200 dark:border-[rgba(170,85,249,0.12)] dark:bg-[#13131f] dark:hover:border-[rgba(170,85,249,0.3)]"
                     }`}
                   >
+                    <GripVertical size={15} className="text-gray-300 dark:text-gray-600 shrink-0 -ml-1 -mr-1 md:-mr-2" />
                     <div className="text-sm font-mono text-purple-700 dark:text-[#aa55f9] font-bold w-12 shrink-0">
                       {new Date(apt.startTime).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
                     </div>
@@ -1319,6 +1368,8 @@ export default function AgendaPage() {
                       </div>
                     </div>
                   </button>
+                    )}
+                  </DraggableItem>
                   </DropSlot>
                 ))}
               </div>

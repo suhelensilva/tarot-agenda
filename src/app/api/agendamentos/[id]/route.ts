@@ -11,6 +11,11 @@ const statusSchema = z.object({
   amountPaid: z.number().optional(),
   paymentStatus: z.string().optional().nullable(),
   deliveryFormat: z.string().optional().nullable(),
+  // Arrastar na agenda: só muda o horário, sem tocar no resto
+  startTime: z.string().datetime().optional(),
+  endTime: z.string().datetime().optional(),
+}).refine((d) => (d.startTime === undefined) === (d.endTime === undefined) && (!d.startTime || new Date(d.endTime!) > new Date(d.startTime)), {
+  message: "Horário inválido",
 })
 
 const editSchema = z.object({
@@ -103,6 +108,39 @@ async function syncFichaEntry(
   }
 }
 
+/** Agendamento mudou de dia (arrastado): as perguntas e o motivo dele na ficha passam para a data nova. */
+async function moveFichaDay(
+  userId: string,
+  apt: { id: string; clientId: string; serviceId: string | null; startTime: Date; motivo: string | null },
+  newStart: Date,
+) {
+  const oldLabel = dateLabelBR(apt.startTime)
+  const newLabel = dateLabelBR(newStart)
+  if (oldLabel === newLabel) return
+  const base = { userId, oldClientId: apt.clientId, newClientId: apt.clientId, oldLabel, newLabel, serviceId: apt.serviceId }
+
+  const motivo = apt.motivo?.trim()
+  if (motivo) await syncFichaEntry("topicsAddressed", { ...base, oldText: motivo, newText: motivo })
+
+  // Com outro atendimento da mesma cliente no dia antigo não dá para saber de quem são as perguntas: ficam onde estão
+  const perto = await prisma.appointment.findMany({
+    where: {
+      userId, clientId: apt.clientId, id: { not: apt.id }, status: { not: "CANCELLED" },
+      startTime: { gte: new Date(apt.startTime.getTime() - 86_400_000), lte: new Date(apt.startTime.getTime() + 86_400_000) },
+    },
+    select: { startTime: true },
+  })
+  if (perto.some((a) => dateLabelBR(a.startTime) === oldLabel)) return
+  for (const f of await internalFichas(userId, apt.clientId)) {
+    const entries = splitEntries(f.clientQuestions)
+    const i = findEntry(entries, oldLabel)
+    if (i < 0) continue
+    const text = entryText(entries[i]).trim()
+    if (text) await syncFichaEntry("clientQuestions", { ...base, oldText: text, newText: text })
+    return
+  }
+}
+
 /** Perguntas que estão na ficha para o dia deste agendamento. */
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const session = await auth()
@@ -147,8 +185,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     // Busca estado anterior para detectar mudança de paymentStatus
     const before = await prisma.appointment.findFirst({
       where: { id, userId: session.user.id },
-      select: { paymentStatus: true, amountPaid: true, clientId: true },
+      select: { id: true, paymentStatus: true, amountPaid: true, clientId: true, serviceId: true, startTime: true, motivo: true },
     })
+    if (parsed.data.startTime) {
+      if (!before) return NextResponse.json({ error: "Agendamento não encontrado" }, { status: 404 })
+      await moveFichaDay(session.user.id, before, new Date(parsed.data.startTime))
+    }
 
     // Data do pagamento: entra no financeiro no dia em que foi marcado como Pago.
     const ps = parsed.data.paymentStatus
