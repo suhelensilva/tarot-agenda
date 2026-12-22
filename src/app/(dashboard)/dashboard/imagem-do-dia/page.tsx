@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import {
   ImageIcon, Upload, Send, FlaskConical, Save, RefreshCw, ChevronLeft, ChevronRight,
-  Trash2, X, AlertTriangle, CheckCircle2, Clock, Users,
+  Trash2, X, AlertTriangle, CheckCircle2, Clock, Users, Plus,
 } from "lucide-react"
 
 type Settings = {
@@ -284,7 +284,10 @@ export default function ImagemDoDiaPage() {
               </div>
             </>
           ) : (
-            <p className="text-sm text-gray-500 dark:text-gray-400">Sem imagem pra hoje.</p>
+            <>
+              <p className="text-sm text-gray-500 dark:text-gray-400">Sem imagem pra hoje.</p>
+              <button onClick={() => setAberto(today)} className={`${btnSoft} mt-3`}><Upload size={15} /> Colocar imagem</button>
+            </>
           )}
         </div>
 
@@ -401,17 +404,20 @@ export default function ImagemDoDiaPage() {
             if (!d) return <div key={i} />
             const img = porDia.get(d)
             const passado = d < today
+            const vazio = !img && !passado
             return (
               <button
                 key={i}
-                onClick={() => img && setAberto(d)}
+                onClick={() => (img || vazio) && setAberto(d)}
+                title={vazio ? `Colocar imagem no dia ${fmt(d)}` : undefined}
                 className={`relative aspect-square rounded-lg overflow-hidden border text-left ${
                   d === today ? "border-purple-500 border-2" : "border-gray-100 dark:border-white/10"
-                } ${!img && !passado ? "bg-amber-50/60 dark:bg-amber-500/5" : "bg-gray-50 dark:bg-white/5"} ${img ? "cursor-pointer" : "cursor-default"}`}
+                } ${vazio ? "bg-amber-50/60 dark:bg-amber-500/5 hover:opacity-70" : "bg-gray-50 dark:bg-white/5"} ${img || vazio ? "cursor-pointer" : "cursor-default"}`}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 {img && <img src={img.imageUrl} alt="" className={`absolute inset-0 w-full h-full object-cover ${passado ? "opacity-60" : ""}`} />}
                 <span className={`absolute top-0.5 left-1 text-[11px] font-semibold ${img ? "text-white drop-shadow" : "text-gray-400"}`}>{Number(d.slice(8))}</span>
+                {vazio && <Plus size={18} className="absolute inset-0 m-auto text-gray-400" />}
                 {img?.status === "sent" && <CheckCircle2 size={14} className="absolute bottom-0.5 right-0.5 text-green-400 drop-shadow" />}
                 {(img?.status === "failed" || img?.status === "skipped") && <AlertTriangle size={14} className="absolute bottom-0.5 right-0.5 text-red-400 drop-shadow" />}
               </button>
@@ -428,6 +434,16 @@ export default function ImagemDoDiaPage() {
           onTeste={() => mandar(sel.date, true)}
           onChanged={async (t) => { if (t) aviso(true, t); await carregar() }}
           onError={(t) => aviso(false, t)}
+        />
+      )}
+      {aberto && !sel && (
+        <NovaImagemModal
+          key={aberto}
+          date={aberto}
+          isToday={aberto === today}
+          settings={settings}
+          onClose={() => setAberto(null)}
+          onSaved={async () => { await carregar(); setAberto(null); aviso(true, `Imagem colocada no dia ${fmt(aberto)}`) }}
         />
       )}
     </div>
@@ -499,6 +515,79 @@ function DiaModal({ img, isToday, onClose, onTeste, onChanged, onError }: {
             </>
           )}
         </div>
+      </div>
+    </div>
+  )
+}
+
+/** Dia vazio do calendário: escolhe uma imagem, confere e salva só naquele dia. */
+function NovaImagemModal({ date, isToday, settings, onClose, onSaved }: {
+  date: string
+  isToday: boolean
+  settings: Settings
+  onClose: () => void
+  onSaved: () => Promise<void>
+}) {
+  const [file, setFile] = useState<File | null>(null)
+  const [preview, setPreview] = useState<string | null>(null)
+  const [caption, setCaption] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [erro, setErro] = useState<string | null>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
+
+  function escolher(f?: File) {
+    if (!f) return
+    setErro(null)
+    setFile(f)
+    setPreview(URL.createObjectURL(f))
+  }
+  async function salvar() {
+    if (!file) return
+    setBusy(true)
+    setErro(null)
+    try {
+      const imageUrl = await subir(file)
+      const r = await fetch("/api/imagem-do-dia", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: [{ date, imageUrl, caption }] }) })
+      if (!r.ok) throw new Error((await r.json()).error)
+      await onSaved()
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Erro ao subir a imagem")
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={() => !busy && onClose()}>
+      <div className="w-full max-w-md bg-white dark:bg-[#1a1324] rounded-2xl p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between">
+          <h3 className="font-semibold text-gray-900 dark:text-white">{fmt(date)}{isToday ? " (hoje)" : ""}</h3>
+          <button onClick={onClose} disabled={busy} className="text-gray-400 hover:opacity-70"><X size={18} /></button>
+        </div>
+        <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => { escolher(e.target.files?.[0]); e.target.value = "" }} />
+        <button
+          onClick={() => fileRef.current?.click()}
+          disabled={busy}
+          className="w-full rounded-xl border border-dashed border-gray-300 dark:border-white/15 bg-gray-50 dark:bg-white/5 overflow-hidden hover:opacity-85"
+        >
+          {preview ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={preview} alt="" className="w-full max-h-80 object-contain" />
+          ) : (
+            <span className="flex flex-col items-center gap-2 py-12 text-sm text-gray-500 dark:text-gray-400"><Upload size={22} /> Escolher imagem</span>
+          )}
+        </button>
+        <div>
+          <label className="text-xs font-medium text-gray-500 dark:text-gray-400">Legenda deste dia (vazia = usa a padrão)</label>
+          <textarea rows={2} maxLength={1000} className={`${input} mt-1`} value={caption} onChange={(e) => setCaption(e.target.value)} />
+        </div>
+        {isToday && settings.enabled && (
+          <p className="text-xs text-amber-700 dark:text-amber-300">
+            Se já passou das {settings.sendTime}, ela sai no grupo assim que salvar. Depois das {settings.lateLimit}, não sai mais hoje.
+          </p>
+        )}
+        {erro && <p className="text-xs text-red-600 dark:text-red-300">{erro}</p>}
+        <button onClick={salvar} disabled={!file || busy} className={btnMain}><Save size={15} /> {busy ? "Subindo…" : "Salvar neste dia"}</button>
       </div>
     </div>
   )
