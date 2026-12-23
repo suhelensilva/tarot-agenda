@@ -11,6 +11,7 @@ import {
 import { BackButton } from "@/components/back-button"
 import { VozAgendamento } from "@/components/voz-agendamento"
 import { JornadaModal } from "@/components/jornada-modal"
+import { FORMATO_PDF } from "@/lib/loyalty"
 
 // dia no relógio de Brasília (AAAA-MM-DD)
 const diaBR = (d: Date | string) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(d))
@@ -54,7 +55,7 @@ type Block = {
 type FormMode = "agendamento" | "intervalo" | "trancar"
 
 // Formato de entrega: fica só no agendamento (não é etiqueta da cliente)
-const DELIVERY_FORMATS = ["Foto e áudio", "Vídeo gravado"]
+const DELIVERY_FORMATS = ["Foto e áudio", "Vídeo gravado", FORMATO_PDF]
 const DELIVERY_ACTIVE = "bg-purple-100 text-purple-700 border-purple-400 dark:bg-[rgba(170,85,249,0.2)] dark:text-[#c084fc] dark:border-[rgba(170,85,249,0.5)]"
 
 const BLOCK_INPUT = "w-full border border-gray-200 dark:border-[rgba(170,85,249,0.2)] dark:bg-[rgba(255,255,255,0.05)] rounded-lg px-3 py-2.5 text-sm text-gray-900 dark:text-gray-200 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-400 dark:focus:ring-[rgba(170,85,249,0.4)] dark:placeholder-gray-600"
@@ -1094,6 +1095,7 @@ export default function AgendaPage() {
       const data = await res.json().catch(() => null)
       if (!res.ok) { setStampInfo({ id, text: data?.error ?? "Não consegui finalizar. Tente de novo." }); return }
       setSelected((prev) => (prev && prev.id === id ? { ...prev, status: "COMPLETED" } : prev))
+      if (data?.pdf) setStampInfo({ id, text: "Finalizado. É PDF, então não conta carimbo e não vai cartão." })
       const s = data?.stamp as { position: number; of: number; created: boolean; queued: boolean; reason: string | null } | null
       if (s) {
         const base = `Cartão fidelidade: ${s.position} de ${s.of}.`
@@ -1121,11 +1123,17 @@ export default function AgendaPage() {
   async function updateDeliveryFormat(id: string, value: string | null) {
     setSelected((prev) => prev ? { ...prev, deliveryFormat: value } : prev)
     setAppointments((prev) => prev.map((a) => a.id === id ? { ...a, deliveryFormat: value } : a))
-    await fetch(`/api/agendamentos/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ deliveryFormat: value }),
-    })
+    // Segura o "Finalizar atendimento" até salvar: o formato decide se vai cartão ou não
+    setUpdatingStatus(true)
+    try {
+      await fetch(`/api/agendamentos/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ deliveryFormat: value }),
+      })
+    } finally {
+      setUpdatingStatus(false)
+    }
   }
 
   async function updatePaymentStatus(id: string, value: string | null) {

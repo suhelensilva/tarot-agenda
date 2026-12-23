@@ -1,12 +1,13 @@
 import { after, NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
-import { brDay, cardPosition, loyaltyCaption, loyaltyImageUrl, LOYALTY_TOTAL } from "@/lib/loyalty"
+import { brDay, cardPosition, FORMATO_PDF, loyaltyCaption, loyaltyImageUrl, LOYALTY_TOTAL } from "@/lib/loyalty"
 import { intlPhone } from "@/lib/wa-queue"
 
 /**
  * "Finalizar atendimento": marca como Realizado, dá o carimbo do dia (1 por dia)
  * e, se for a vez dela, põe o cartão fidelidade na fila do WhatsApp.
+ * Entrega em PDF só marca como Realizado: é um produto, não uma leitura.
  */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const session = await auth()
@@ -16,12 +17,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   const appt = await prisma.appointment.findFirst({
     where: { id, userId },
-    select: { id: true, startTime: true, clientId: true },
+    select: { id: true, startTime: true, clientId: true, deliveryFormat: true },
   })
   if (!appt) return NextResponse.json({ error: "Agendamento não encontrado" }, { status: 404 })
 
   await prisma.appointment.update({ where: { id }, data: { status: "COMPLETED" } })
 
+  if (appt.deliveryFormat === FORMATO_PDF) return NextResponse.json({ ok: true, stamp: null, pdf: true })
   if (!appt.clientId) return NextResponse.json({ ok: true, stamp: null })
 
   const client = await prisma.client.findFirst({
@@ -75,10 +77,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       }
 
       // Link de presente (mimo): só no PRIMEIRO atendimento da cliente, uma única vez na vida.
+      // PDF comprado antes não conta: a primeira leitura dela ainda ganha o presente.
       // O link certo vem da etiqueta (lista do CRM) dela que tiver giftLinkUrl configurado.
       const jaTeveAtendimento =
         (await prisma.appointment.count({
-          where: { userId, clientId: client.id, status: "COMPLETED", id: { not: appt.id } },
+          where: {
+            userId, clientId: client.id, status: "COMPLETED", id: { not: appt.id },
+            // o null precisa estar aqui: "diferente de PDF" sozinho deixaria de fora quem não tem formato
+            OR: [{ deliveryFormat: null }, { deliveryFormat: { not: FORMATO_PDF } }],
+          },
         })) > 0
       const jaMandouPresente =
         (await prisma.waQueue.count({ where: { userId, clientId: client.id, kind: "presente" } })) > 0

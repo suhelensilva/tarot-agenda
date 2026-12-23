@@ -10,6 +10,12 @@ export const DEFAULT_LOYALTY_MESSAGE_4 = "Na sua próxima leitura você ganha 25
 // 07/12: ela pediu para tirar o "10% de desconto" do 10º carimbo; sem frase extra
 export const DEFAULT_LOYALTY_MESSAGE_10 = ""
 
+/**
+ * Formato de entrega "PDF": é um produto (ex.: mapa em PDF), não uma leitura.
+ * Não ganha carimbo, não manda cartão nem link de presente.
+ */
+export const FORMATO_PDF = "PDF"
+
 /** Dia (relógio de Brasília) de uma data, como Date à meia-noite UTC, para a coluna DATE. */
 export function brDay(d: Date) {
   const br = new Date(d.getTime() - 3 * 3600_000)
