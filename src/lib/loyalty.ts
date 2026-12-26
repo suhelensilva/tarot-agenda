@@ -1,12 +1,14 @@
 // Cartão fidelidade: 10 carimbos, 1 por dia de atendimento finalizado.
 
 export const LOYALTY_TOTAL = 10
-/** Quem está neste carimbo ganha desconto na próxima leitura. */
-export const LOYALTY_DISCOUNT_AT = 4
+/**
+ * Carimbo em que a cliente está -> % de desconto na próxima leitura.
+ * Os mesmos números estão desenhados nas imagens (5ª e 10ª bolinha): mudou aqui, trocar as artes no Perfil.
+ */
+export const LOYALTY_DISCOUNTS: Record<number, number> = { 4: 20, 9: 30 }
 
 // Texto pedido por ela (06/12): sem nome da cliente e sem "obrigada pela leitura"
 export const DEFAULT_LOYALTY_MESSAGE = "Aqui, meu bem 🌹"
-export const DEFAULT_LOYALTY_MESSAGE_4 = "Na sua próxima leitura você ganha 25% de desconto!"
 // 07/12: ela pediu para tirar o "10% de desconto" do 10º carimbo; sem frase extra
 export const DEFAULT_LOYALTY_MESSAGE_10 = ""
 
@@ -29,13 +31,14 @@ export function cardPosition(total: number) {
 }
 
 export function loyaltyCaption(
-  opts: { message?: string | null; message4?: string | null; message10?: string | null },
+  opts: { message?: string | null; message10?: string | null },
   clientName: string,
   position: number,
 ) {
   const first = clientName.trim().split(/\s+/)[0] ?? ""
   let text = (opts.message?.trim() || DEFAULT_LOYALTY_MESSAGE)
-  if (position === LOYALTY_DISCOUNT_AT) text += "\n" + (opts.message4?.trim() || DEFAULT_LOYALTY_MESSAGE_4)
+  const discount = LOYALTY_DISCOUNTS[position]
+  if (discount) text += `\nNa sua próxima leitura você ganha ${discount}% de desconto!`
   const extra10 = opts.message10?.trim() || DEFAULT_LOYALTY_MESSAGE_10
   if (position === LOYALTY_TOTAL && extra10) text += "\n" + extra10
   return text
