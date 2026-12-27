@@ -158,9 +158,9 @@ const JA_RESPONDO = "Meu bem, quero ver isso com calma para te responder direiti
 function abertura(c: Contexto): string[] {
   return [
     `Oie meu bem, ${saudacao(c.horaLocal)}! 🌷\nTudo bem com você?`,
-    "Vou te explicar como funciona a tiragem Além dos Sentimentos.\n\nEla é uma tiragem com 6 perguntas, incluindo tarot e baralho cigano.",
+    "Vou te explicar como funciona a tiragem Além dos Sentimentos.\nEla é uma tiragem com 6 perguntas, incluindo tarot e baralho cigano.",
     "Onde no tarot vemos as energias e sentimentos aprofundados, e no cigano vemos os acontecimentos e o cotidiano.",
-    "As formas de entrega são:\n\n1. Foto e áudio\n2. Vídeos gravados separadamente no momento da leitura\n\nQual dessas você prefere?",
+    "As formas de entrega são:\n1. Foto e áudio\n2. Vídeos gravados separadamente no momento da leitura\nQual dessas você prefere?",
   ]
 }
 
@@ -168,7 +168,7 @@ function pedirDados(): string[] {
   return [
     "Perfeito meu bem, vou precisar do seu nome completo, data de nascimento e, se tiver, dele também.",
     "Se quiser, me envia também um breve relato. Exemplo: namoramos, somos casados, somos crush. (Isso ajuda no detalhamento)",
-    `Vou precisar também do comprovante de pagamento para estar confirmando seu agendamento.\n\n${PRECO}\n\nQual forma de pagamento você prefere?\nPix ou link de pagamento?`,
+    `Vou precisar também do comprovante de pagamento para estar confirmando seu agendamento.\n${PRECO}\nQual forma de pagamento você prefere?\nPix ou link de pagamento?`,
   ]
 }
 
