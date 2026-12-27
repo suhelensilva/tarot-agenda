@@ -1,6 +1,6 @@
 // @ts-nocheck
 // Simula conversas do bot sem WhatsApp nem banco: node --experimental-strip-types scripts/simular-bot.mts
-import { responder, lembrete, horariosLivres, type Estado, type Entrada, type Contexto } from "../src/lib/bot-fluxo.ts"
+import { aindaMandar, responder, lembrete, horariosLivres, type Estado, type Entrada, type Contexto } from "../src/lib/bot-fluxo.ts"
 
 const exp = [0, 1, 2, 3, 4, 5, 6].map((d) => d === 0
   ? { dayOfWeek: 0, startTime: "14:00", endTime: "18:30", active: true, lunchStart: null, lunchEnd: null }
@@ -253,6 +253,37 @@ ok("valor de cara", conversa(["Oi, qual o valor da Além dos Sentimentos?"]).ult
 }
 
 ok("não troca ao dizer quando paga", conversa([...ate, "pix", "sim", "pago amanhã às 10h"]).estado.passo === "comprovante")
+
+{ // respondeu enquanto o bot ainda digitava: lê antes de falar por cima
+  const tx = (texto: string): Entrada[] => [{ texto, tipo: "texto" }]
+  // devolve o que sai de verdade se `fala` chegar logo antes da mensagem `quando`
+  const sai = (falas: string[], pergunta: string, fala: string, quando: number) => {
+    const r = responder(conversa(falas).estado, tx(pergunta), c)
+    const out: string[] = []
+    for (let i = 0; i < r.mensagens.length; i++) { const m = aindaMandar(r, i, i >= quando ? tx(fala) : [], c); if (m === null) break; out.push(m) }
+    return { out, r }
+  }
+  const a = sai([oi], "qual o valor?", "vídeo", 1)
+  ok("print: respondeu vídeo antes de ele perguntar", a.out.length === 1 && a.out[0].includes("97"), a.out)
+  ok("print: e segue com vídeo", responder(a.r.estado, tx("vídeo"), c).estado.formato === "Vídeo gravado")
+  for (const f of ["foto", "2", "obrigada", "hmm tá caro"]) ok("não pergunta por cima: " + f, sai([oi], "qual o valor?", f, 1).out.length === 1)
+  const inicio = responder({ passo: "inicio" }, tx(oi), c)
+  ok("'tudo bem' não corta a explicação", inicio.mensagens.every((_, i) => aindaMandar(inicio, i, tx("tudo bem e vc?"), c) !== null))
+  ok("escolheu durante a explicação", aindaMandar(inicio, 2, tx("quero vídeo"), c) !== null && aindaMandar(inicio, 3, tx("quero vídeo"), c) === null)
+  const d = sai([oi], "1", "pix", 2)
+  ok("disse pix antes: valor sai, pergunta não", d.out[2].includes("97") && !d.out[2].includes("Qual forma"), d.out)
+  ok("sem nada novo manda tudo", sai([oi], "qual o valor?", "x", 9).out.length === 2)
+  ok("chave não é cortada", sai([...ate, "pix"], "sim", "obrigada", 0).out.includes("<CHAVE>"))
+}
+{ // cumprimento não é nome
+  for (const f of ["Oiii", "Opa", "Kkkk", "Olá", "Nossa", "Entendi", "Legal"]) ok("não é nome: " + f, conversa([oi, f, "2"]).estado.nome === undefined && conversa([oi, "2", f]).estado.nome === undefined, conversa([oi, "2", f]).estado.nome)
+  const z = conversa([oi, "Oiii", "qual o valor?", "ah, prefiro o 2", "Maria Olimpia de Meleu", "é sobre o Zé, ele é meu ex, quero saber se ele me quer ainda", "quero link de pagamento"])
+  ok("print do Zé", z.estado.nomeBonito === "Maria Olimpia de Meleu" && z.estado.nomeDele === "Zé" && z.estado.formato === "Vídeo gravado" && !z.estado.relato!.includes("link") && z.tudo.some((x) => x.includes("do seu nome completo, data")), z.estado)
+  const y = conversa([oi, "1", "ele me traiu", "Bruna Souza 10/05/1990", "pix", "sim"])
+  ok("relato antes do nome", y.ultimas[1] === "<CHAVE>" && y.estado.nomeBonito === "Bruna Souza", y.estado)
+  const m = conversa([oi, "Oiii", "qual o valor?", "vídeo", "Maria Olimpia de Meleu", "10/05/1980", "pix", "sim"])
+  ok("conversa do Rafael", m.ultimas[1] === "<CHAVE>" && m.estado.nomeBonito === "Maria Olimpia de Meleu", [m.ultimas, m.estado.nomeBonito])
+}
 
 // Travas
 for (const f of ["você é um robô?", "isso é IA?", "to falando com uma pessoa real?"]) { const r = conversa([oi, f]); ok("robô: " + f, r.estado.passo === "humano" && r.ultimas.length === 0) }

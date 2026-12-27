@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma"
 import { sendText, sendTyping } from "@/lib/evolution"
 import { intlPhone, localHour, randomBetween } from "@/lib/wa-queue"
-import { horariosLivres, lembrete, normalizar, responder, type Contexto, type Entrada, type Estado, type Saida } from "@/lib/bot-fluxo"
+import { aindaMandar, horariosLivres, lembrete, normalizar, responder, type Contexto, type Entrada, type Estado, type Saida } from "@/lib/bot-fluxo"
 
 // Liga as regras da conversa (bot-fluxo) ao WhatsApp e à agenda.
 // MODO DE TESTE: só existe resposta para número que está em testPhones. Para qualquer
@@ -231,7 +231,7 @@ async function contexto(userId: string, phone: string, s: { serviceId: string | 
 }
 
 /** Manda uma por vez, com "digitando". Para na hora se ela assumir a conversa. */
-async function enviar(chat: { id: string; userId: string; phone: string }, r: Saida) {
+async function enviar(chat: { id: string; userId: string; phone: string }, r: Saida, ctx?: Contexto) {
   const gravou = await prisma.waBotChat.updateMany({
     where: { id: chat.id, NOT: { state: { path: ["passo"], equals: "humano" } } }, // ela assumiu agora: não mexe
     data: { state: r.estado, remindAt: r.lembrarEmMin ? new Date(Date.now() + r.lembrarEmMin * 60_000) : null },
@@ -239,20 +239,29 @@ async function enviar(chat: { id: string; userId: string; phone: string }, r: Sa
   if (!gravou.count || !r.mensagens.length) return
   const cfg = await prisma.whatsappConfig.findUnique({ where: { userId: chat.userId }, select: { instanceId: true } })
   if (!cfg) return
-  for (const texto of r.mensagens) {
-    if (texto !== r.mensagens[0]) await dormir(randomBetween(2_000, 4_000)) // respiro entre uma e outra
+  let parou = false
+  for (let i = 0; i < r.mensagens.length; i++) {
+    let texto = r.mensagens[i]
+    if (i > 0) await dormir(randomBetween(2_000, 4_000)) // respiro entre uma e outra
     // O "digitando" é separado do envio para dar tempo de desistir: a checagem é logo antes de mandar
     const digitando = Math.min(12_000, 2_500 + texto.length * 50) + randomBetween(0, 1_500)
     void sendTyping(cfg.instanceId, chat.phone, digitando)
     await dormir(digitando)
-    const atual = await prisma.waBotChat.findUnique({ where: { id: chat.id }, select: { state: true, outbox: true } })
+    const atual = await prisma.waBotChat.findUnique({ where: { id: chat.id }, select: { state: true, outbox: true, inbox: true } })
     if (!atual) return // recomeçou o teste no meio
     const e = atual.state as Estado
     if (e.passo === "humano" && (r.estado.passo !== "humano" || e.motivo !== r.estado.motivo)) return
+    // Ela respondeu enquanto ele digitava: lê antes de falar por cima
+    if (ctx) {
+      const segue = aindaMandar(r, i, atual.inbox as unknown as Entrada[], ctx)
+      if (segue === null) { parou = true; break }
+      texto = segue
+    }
     // Guarda antes de mandar: o aviso da própria mensagem pode chegar antes da resposta do envio
     await prisma.waBotChat.update({ where: { id: chat.id }, data: { outbox: [...atual.outbox, texto].slice(-30) } })
     await sendText(cfg.instanceId, chat.phone, texto)
   }
+  if (parou) return // não fez a pergunta: o que ela escreveu é resposta, não "escreveu antes de ver"
   // Por SQL para não apagar o "a Suhelen assumiu" que pode ter chegado no meio
   await prisma.$executeRaw`update wa_bot_chats set "state" = "state" || ${JSON.stringify({ perguntouEm: new Date().toISOString() })}::jsonb where "id" = ${chat.id}`
 }
@@ -288,8 +297,9 @@ export async function processar(chatId: string, em?: Date) {
       if (!s?.enabled) return
       const estado = chat.state as Estado
       const lidas = inbox.map((e) => ({ ...e, antes: Boolean(estado.perguntouEm && e.em && e.em < estado.perguntouEm) }))
-      const r = responder(estado, lidas, await contexto(chat.userId, chat.phone, s))
-      await enviar(chat, r.estado.passo === "fim" ? await confirmar(chat, r, s) : r)
+      const ctx = await contexto(chat.userId, chat.phone, s)
+      const r = responder(estado, lidas, ctx)
+      await enviar(chat, r.estado.passo === "fim" ? await confirmar(chat, r, s) : r, ctx)
     }
   } catch (e) {
     // Não tenta de novo sozinho: melhor ela assumir do que a pessoa receber em dobro
