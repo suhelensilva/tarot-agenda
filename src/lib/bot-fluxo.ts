@@ -713,13 +713,13 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
   if (estado.passo === "inicio" && !(estado.perguntouLeitura && antes)) {
     // Respondendo "qual leitura?" vale resposta curta: "a dos sentimentos", "a primeira", "a de 97"
     const curta = !estado.perguntouLeitura ? null
-      : /\b(sentimentos?|primeira|mais completa|6|seis|97|1)\b/.test(t) ? "alem" as const
-      : /\b(love|intenc\w+|segunda|3|tres|39|29|mais barata|2)\b/.test(t) ? "love" as const : null
+      : /\b(sentimentos?|segunda|mais completa|maior|6|seis|97|2)\b/.test(t) ? "alem" as const // na pergunta, a Intenções vem primeiro
+      : /\b(love|intenc\w+|primeira|menor|3|tres|39|29|mais barata|1)\b/.test(t) ? "love" as const : null
     const leitura = lerLeitura(t) ?? curta ?? lerLeitura(estado.anuncio ?? c.anuncio ?? "")
     if (!leitura && estado.perguntouLeitura === 1) {
       if (soCumprimento(t) || ESPERA.test(t)) return { mensagens: [], estado }
       return {
-        mensagens: ["As duas são com tarot e baralho cigano, meu bem. A Além dos Sentimentos tem 6 perguntas e é a mais completa. A Intenções do Love tem 3.", QUAL_DAS_DUAS],
+        mensagens: ["Sem problema, meu bem! As duas são com tarot e baralho cigano. A Intenções do Love tem 3 perguntas. A Além dos Sentimentos tem 6 e é a mais completa.", QUAL_DAS_DUAS],
         estado: { ...estado, perguntouLeitura: 2 },
       }
     }
@@ -729,7 +729,10 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
       return {
         mensagens: [
           `Oie meu bem, ${saudacao(c.horaLocal)}! 🌷\nTudo bem com você?`,
-          "Me diz uma coisa: qual leitura você viu no anúncio?\nAlém dos Sentimentos, com 6 perguntas, ou Intenções do Love, com 3?",
+          // Último caso: nem a mensagem nem o anúncio disseram qual é
+          estado.anuncio || c.anuncio || /\b(isso|anuncio|informac\w*|interesse)\b/.test(t)
+            ? "Meu bem, não tá aparecendo aqui para mim qual foi o anúncio que você clicou. Você pode só me confirmar se foi a Intenções do Love ou a Além dos Sentimentos?"
+            : "Me diz uma coisa, meu bem: você gostaria de fazer a Intenções do Love ou a Além dos Sentimentos?",
         ],
         estado: { ...estado, perguntouLeitura: 1 },
       }

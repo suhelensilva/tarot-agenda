@@ -201,12 +201,12 @@ const alem = "Na leitura Além dos Sentimentos, utilizo Tarot e Baralho Cigano. 
 const isso = "Quero saber mais sobre isso"
 ok("isso + anúncio Além", conversa([isso], false, { ...c, anuncio: alem }).ultimas.length === 4)
 ok("isso + anúncio Love não manda a errada", conversa([isso], false, { ...c, anuncio: love }).estado.motivo === "quer outra leitura")
-ok("isso sem anúncio pergunta", conversa([isso]).ultimas[1].includes("qual leitura você viu"))
+ok("isso sem anúncio pergunta", conversa([isso]).ultimas[1].endsWith("foi a Intenções do Love ou a Além dos Sentimentos?"))
 ok("isso e responde", conversa([isso, "além dos sentimentos"]).ultimas.length === 3)
 ok("isso e responde 6", conversa([isso, "a de 6 perguntas"]).estado.passo === "formato")
 ok("isso e responde love", conversa([isso, "intenções do love"]).estado.motivo === "quer outra leitura")
-for (const f of ["a dos sentimentos", "a primeira", "a de 6", "a de 97", "1"]) ok("qual leitura: " + f, conversa([isso, f]).estado.passo === "formato", conversa([isso, f]).ultimas)
-for (const f of ["a do love", "a de 3 perguntas", "a segunda"]) ok("qual leitura: " + f, conversa([isso, f]).estado.motivo === "quer outra leitura")
+for (const f of ["a dos sentimentos", "a segunda", "a de 6", "a de 97", "2"]) ok("qual leitura: " + f, conversa([isso, f]).estado.passo === "formato", conversa([isso, f]).ultimas)
+for (const f of ["a do love", "a de 3 perguntas", "a primeira"]) ok("qual leitura: " + f, conversa([isso, f]).estado.motivo === "quer outra leitura")
 ok("não lembra qual", conversa([isso, "não lembro", "a mais completa, dos sentimentos"]).estado.passo === "formato" && conversa([isso, "não lembro"]).ultimas[1].endsWith("?"))
 { const r = conversa([oi, "pix", "foto", "Ana Clara 10/10/2000", "Ribeiro"]); ok("sobrenome depois, com pix escolhido", r.ultimas[0].includes("hoje às 11h30") && r.tudo.includes("Só falta o seu sobrenome, meu bem."), r.tudo.slice(5)) }
 ok("valor de cara", conversa(["Oi, qual o valor da Além dos Sentimentos?"]).ultimas.length === 5)
@@ -424,7 +424,7 @@ ok("não troca ao dizer quando paga", conversa([...ate, "pix", "sim", "pago aman
       ok("pelo clique: " + id + " " + f, r.estado.leitura === id && r.estado.passo === "formato")
     }
   }
-  for (const [f, id] of [["a de 39", "love"], ["a segunda", "love"], ["intenções do love", "love"], ["a de 3 perguntas", "love"], ["3", "love"], ["a primeira", "alem"], ["além dos sentimentos", "alem"], ["a de 97", "alem"], ["6", "alem"]] as const) ok("diz qual: " + f, k("oi", f).estado.leitura === id && k("oi", f).estado.passo === "formato", k("oi", f).estado)
+  for (const [f, id] of [["a de 39", "love"], ["a primeira", "love"], ["intenções do love", "love"], ["a intenções", "love"], ["sentimentos", "alem"], ["a de 3 perguntas", "love"], ["3", "love"], ["a segunda", "alem"], ["além dos sentimentos", "alem"], ["a de 97", "alem"], ["6", "alem"]] as const) ok("diz qual: " + f, k("oi", f).estado.leitura === id && k("oi", f).estado.passo === "formato", k("oi", f).estado)
   ok("sintonia vai para ela", k("oi, quero a sintonia do amor").estado.passo === "humano")
   for (const p of [[], ["1"], ["1", dados], ["1", dados, "pix"]]) {
     const n = " (" + p.length + ")"
@@ -556,6 +556,15 @@ ok("não troca ao dizer quando paga", conversa([...ate, "pix", "sim", "pago aman
 for (const [h, f] of [["2026-12-28T17:00:00", "hoje às 17h"], ["2026-12-29T15:30:00", "amanhã às 15h30"], ["2026-12-30T14:00:00", "quarta às 14h"], ["2027-01-03T14:00:00", "domingo às 14h"], ["2027-01-05T14:00:00", "terça, dia 05/01, às 14h"]]) {
   const r = responder({ passo: "comprovante", horario: new Date(h + "-03:00").toISOString() }, [img], c)
   ok("confirma: " + f, r.ultimas === undefined && r.mensagens.join() === `Tá bom, meu bem, ficou para ${f}.` && r.estado.passo === "fim", r.mensagens)
+}
+
+{ // não deu para saber o anúncio
+  const cd: Contexto = { ...c, leituras: { alem: { livres, link: null }, love: { livres, link: null } } }
+  const ANUNCIO = "Meu bem, não tá aparecendo aqui para mim qual foi o anúncio que você clicou. Você pode só me confirmar se foi a Intenções do Love ou a Além dos Sentimentos?"
+  for (const f of ["Olá! Posso saber mais informações sobre isso?", "quero saber mais sobre isso", "Tenho interesse"]) ok("anúncio não veio: " + f, conversa([f], false, cd).ultimas[1] === ANUNCIO, conversa([f], false, cd).ultimas)
+  ok("anúncio veio sem dizer qual", conversa(["oi"], false, { ...cd, anuncio: "Descubra hoje mesmo!" }).ultimas[1] === ANUNCIO)
+  ok("não fala de anúncio com quem não veio de um", !conversa(["oi, quero uma leitura"], false, cd).ultimas[1].includes("anúncio"))
+  for (const f of ["não sei", "não lembro", "qual a diferença?"]) { const r = conversa(["quero saber mais sobre isso", f], false, cd); ok("não sabe qual: " + f, r.ultimas[0].includes("3 perguntas") && r.ultimas[0].includes("tem 6") && r.ultimas[1] === "Qual das duas você prefere?", r.ultimas) }
 }
 
 // Travas
