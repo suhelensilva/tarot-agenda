@@ -8,7 +8,7 @@ import { formatCurrency } from "@/lib/utils"
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 type Service      = { id: string; name: string; price: number; duration: number }
-type Availability = { dayOfWeek: number; startTime: string; endTime: string; active: boolean }
+type Availability = { dayOfWeek: number; startTime: string; endTime: string; active: boolean; lunchStart?: string | null; lunchEnd?: string | null }
 type PButton      = { id: string; label: string; type: "BOOK" | "LINK"; url: string | null }
 
 type PageData = {
@@ -495,7 +495,15 @@ function BookingModal({ data, font, onClose }: { data: PageData; font: string; o
     const ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
     const dur = selectedService.duration * 60000
     const now = new Date().getTime()
-    return generateSlots(av.startTime, av.endTime, selectedService.duration).filter((s) => {
+    // Com pausa de almoço, manhã e tarde são geradas separadas: nada invade a pausa
+    // e a tarde começa na hora em que ela volta.
+    const all = av.lunchStart && av.lunchEnd
+      ? [
+          ...generateSlots(av.startTime, av.lunchStart, selectedService.duration),
+          ...generateSlots(av.lunchEnd, av.endTime, selectedService.duration),
+        ]
+      : generateSlots(av.startTime, av.endTime, selectedService.duration)
+    return all.filter((s) => {
       const st = new Date(`${ymd}T${s}:00-03:00`).getTime()
       return st > now && !busy.some(([bs, be]) => st < be && st + dur > bs)
     })
