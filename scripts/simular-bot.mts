@@ -86,9 +86,9 @@ ok("amanhã antes das 15h", conversa([...ate, "pix", "amanhã antes das 15h"]).u
   const u = (...f: string[]) => conversa([...b, ...f], false, cx).ultimas.join(" | ")
   ok("print: oferece", u().includes("amanhã, segunda-feira, às 10h30"), u())
   ok("print: antes", u("Pode sim, não tem nada antes?").startsWith("Esse é o primeiro"), u("Pode sim, não tem nada antes?"))
-  ok("print: 11 e volta 10h30", /Fica amanhã, segunda-feira, às 10h30.*<CHAVE>/.test(u("não", "quero as 10h30")), u("não", "quero as 10h30"))
+  ok("print: escolhe o 10h30 da lista", /Fica terça-feira, dia 29\/12, às 10h30.*<CHAVE>/.test(u("não", "quero as 10h30")), u("não", "quero as 10h30"))
   ok("print: amanhãs as 11h", /Fica amanhã, segunda-feira, às 11h\..*<CHAVE>/.test(u("não", "só terça", "amanhãs as 11h então")), u("não", "só terça", "amanhãs as 11h então"))
-  ok("não posso às 10h30", u("não posso às 10h30").includes("amanhã, segunda-feira, às 11h."), u("não posso às 10h30"))
+  ok("não posso às 10h30", u("não posso às 10h30").includes("1. amanhã, segunda-feira, às 11h\n"), u("não posso às 10h30"))
   ok("não, quero 15h", u("não, quero às 15h").includes("Fica amanhã, segunda-feira, às 15h"), u("não, quero às 15h"))
   ok("terça e depois às 16h fica na terça", u("terça", "às 16h").includes("Fica terça-feira, dia 29/12, às 16h"), u("terça", "às 16h"))
   ok("tem às 20h no dia", u("tem amanhã às 20h?").includes("Nesse eu não tenho, meu bem. Tenho horário amanhã, segunda-feira, às 18h30"), u("tem amanhã às 20h?"))
@@ -159,7 +159,7 @@ for (const [nome, p] of Object.entries(pontos)) {
   for (const f of ["quais são as 6 perguntas?", "quais são as perguntas"]) volta(f, "O que ele realmente sente")
   for (const f of ["é presencial?", "é online?"]) volta(f, "WhatsApp")
   for (const [f, tem] of [["quanto tempo demora?", "3 horas"], ["quando recebo?", "3 horas"], ["é sigiloso?", "Sigilo total"], ["posso fazer minhas perguntas?", "já vêm definidas"]]) volta(f, tem)
-  for (const f of ["tem outras leituras?", "tem outros jogos?", "tem algo mais completo?", "você tem outros tipos de leitura?", "quais leituras você faz?", "me manda o link das leituras", "tem outras opções?", "só tem essa?"]) { const r = x(f); ok(nome + ": " + f, r.ultimas[1] === "https://www.suelensilva.com.br/leituras" && r.ultimas[2].endsWith("?") && r.estado.passo === nome, [r.ultimas, r.estado.motivo]) }
+  for (const f of ["tem outras leituras?", "tem outros jogos?", "tem algo mais completo?", "você tem outros tipos de leitura?", "quais leituras você faz?", "me manda o link das leituras", "só tem essa?"]) { const r = x(f); ok(nome + ": " + f, r.ultimas[1] === "https://www.suelensilva.com.br/leituras" && r.ultimas[2].endsWith("?") && r.estado.passo === nome, [r.ultimas, r.estado.motivo]) }
   for (const f of ["quero seguir com essa", "a além dos sentimentos mesmo", "essa mesma"]) { const r = conversa([...p.ate, "tem outras leituras?", f]); ok(nome + ": viu o link e volta: " + f, r.ultimas.join() === "Perfeito, meu bem! " + p.volta, r.ultimas) }
   for (const f of ["gostei de outra", "quero a Laços Eternos", "gostei da Mandala"]) ok(nome + ": quer outra: " + f, conversa([...p.ate, "tem outras leituras?", f]).estado.motivo?.startsWith("quer outra leitura") === true, conversa([...p.ate, "tem outras leituras?", f]).ultimas)
   for (const f of ["você acerta?", "você faz de trabalho também?", "é seguro?"]) volta(f, "já te respondo")
@@ -223,6 +223,36 @@ ok("valor de cara", conversa(["Oi, qual o valor da Além dos Sentimentos?"]).ult
   // toda interrupção termina com pergunta
   for (const [n, p] of Object.entries(pontos)) for (const f of ["qual o valor?", "é seguro?", "é online?", "quais as perguntas?", "não, quero antes"]) { const r = conversa([...p.ate, f]); ok("termina perguntando: " + n + " / " + f, r.ultimas.at(-1)!.trim().endsWith("?"), r.ultimas) }
 }
+
+{ // não quer o próximo: mostra opções e ela escolhe
+  const op = [...ate, "pix", "não posso nesse"]
+  const r = conversa(op)
+  ok("mostra 3 opções", r.ultimas.length === 1 && r.estado.opcoes?.length === 3 && !r.ultimas[0].includes("11h30") && r.ultimas[0].endsWith("Qual fica melhor para você?"), r.ultimas)
+  for (const f of ["tem outros horários?", "quais horários você tem?", "outro horário", "tem outras opções?", "não, tem outro?"]) ok("opções: " + f, conversa([...ate, "pix", f]).estado.opcoes?.length === 3, conversa([...ate, "pix", f]).ultimas)
+  for (const [f, i] of [["1", 0], ["2", 1], ["o segundo", 1], ["pode ser o 3", 2], ["o último", 2], ["a primeira", 0]] as const) { const x = conversa([...op, f]); ok("escolhe: " + f, x.ultimas[1] === "<CHAVE>" && x.estado.horario === r.estado.opcoes![i], [x.ultimas, x.estado.horario]) }
+  const h = new Date(new Date(r.estado.opcoes![1]).getTime() - 3 * 3600_000).getUTCHours()
+  ok("escolhe pela hora", conversa([...op, "às " + h + "h"]).estado.horario === r.estado.opcoes![1], conversa([...op, "às " + h + "h"]).ultimas)
+  ok("sim não escolhe", conversa([...op, "pode ser"]).ultimas[0].includes("Qual desses"))
+  ok("nenhum: mostra outros", (() => { const x = conversa([...op, "não, nenhum"]); return x.estado.opcoes?.length === 3 && !x.estado.opcoes.some((o) => r.estado.opcoes!.includes(o)) })(), conversa([...op, "não, nenhum"]).ultimas)
+  ok("fora das opções", conversa([...op, "tem quarta às 15h?"]).ultimas[0].includes("quarta-feira"), conversa([...op, "tem quarta às 15h?"]).ultimas)
+  ok("opções e quer antes", conversa([...op, "não tem antes?"]).ultimas[0].includes("hoje às 11h30"), conversa([...op, "não tem antes?"]).ultimas)
+  ok("opções e valor", conversa([...op, "qual o valor?"]).ultimas[1].includes("Qual desses"))
+}
+{ // o que vai para a agenda
+  const d = (...f: string[]) => conversa([oi, "2", ...f, "pix", "sim", img]).estado
+  const a = d("Meu nome é bruna de souza araújo, nasci 10/05/1990. Ele é o José Roberto 03/02/88, somos casados e ele anda distante")
+  ok("dados para a agenda", a.nomeBonito === "Bruna de Souza Araújo" && a.nascimento === "1990-05-10" && a.nomeDele === "José Roberto" && a.nascimentoDele === "1988-02-03" && a.relato!.includes("anda distante") && a.formato === "Vídeo gravado", a)
+  const b = d("Bruna Souza", "10 de maio de 1990", "só sei o nome dele, José Roberto", "ele sumiu faz 1 mês")
+  ok("dados em pedaços", b.nomeBonito === "Bruna Souza" && b.nascimento === "1990-05-10" && b.nomeDele === "José Roberto" && !b.relato!.includes("pix"), b)
+  const e = d("Bruna Souza\n10/05/1990\nCarlos Lima\n03/02/1988")
+  ok("dados em lista", e.nomeBonito === "Bruna Souza" && e.nomeDele === "Carlos Lima" && e.nascimentoDele === "1988-02-03", e)
+  ok("ele sumiu não é nome", d("Bruna Souza 10/05/1990, ele sumiu").nomeDele === undefined)
+  ok("data que não existe", conversa([oi, "1", "Bruna Souza 45/13/1990", "pix", "sim"]).ultimas[0].includes("data de nascimento"))
+  const j = conversa([oi, "1", "Ana 10/10/2000", "pix", "sim", "Ribeiro"]).estado
+  ok("emenda o sobrenome", j.nomeBonito === "Ana Ribeiro", j)
+}
+
+ok("não troca ao dizer quando paga", conversa([...ate, "pix", "sim", "pago amanhã às 10h"]).estado.passo === "comprovante")
 
 // Travas
 for (const f of ["você é um robô?", "isso é IA?", "to falando com uma pessoa real?"]) { const r = conversa([oi, f]); ok("robô: " + f, r.estado.passo === "humano" && r.ultimas.length === 0) }

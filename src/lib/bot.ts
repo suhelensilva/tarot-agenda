@@ -84,6 +84,7 @@ export async function receber(ev: EvoEvento): Promise<{ chatId: string; em: Date
   // mensagem ("testar bot quero saber mais sobre isso").
   const teste = normalizar(entrada.texto).match(/^testar bot\b\s*(.*)$/)
   const comeca = Boolean(teste)
+  if (comeca) await apagarTeste(cfg.userId, phone)
   if (comeca) await prisma.waBotChat.deleteMany({ where: { userId: cfg.userId, phone } })
   const chat = comeca
     ? (entrada.texto = teste?.[1] || "oi, quero saber da Além dos Sentimentos", await prisma.waBotChat.create({ data: { userId: cfg.userId, phone, state: { passo: "inicio" } } }))
@@ -99,24 +100,132 @@ export async function receber(ev: EvoEvento): Promise<{ chatId: string; em: Date
   return gravou ? { chatId: chat.id, em } : null
 }
 
+const TITULO_TESTE = "TESTE BOT: "
+const ehTeste = (s: { testPhones: string[] }, phone: string) => s.testPhones.some((p) => chaveTelefone(p) === chaveTelefone(phone))
+
+/** Recomeçou o teste: tira da agenda só o agendamento que o próprio bot criou no teste anterior. */
+async function apagarTeste(userId: string, phone: string) {
+  const chat = await prisma.waBotChat.findUnique({ where: { userId_phone: { userId, phone } }, select: { state: true } })
+  const id = (chat?.state as Estado | undefined)?.agendado
+  if (id) await prisma.appointment.deleteMany({ where: { id, userId, title: { startsWith: TITULO_TESTE } } })
+}
+
+const meioDia = (ymd?: string) => (ymd ? new Date(`${ymd}T12:00:00Z`) : null)
+
+/**
+ * Cria o agendamento de verdade, como a tela da agenda faz. Não marca como pago: o Pix quem
+ * confere é ela. Devolve null se o horário foi ocupado nesse meio tempo.
+ */
+export async function agendar(chat: { userId: string; phone: string }, e: Estado, s: { serviceId: string | null; testPhones: string[] }): Promise<string | null> {
+  const { userId, phone } = chat
+  const servico = s.serviceId ? await prisma.service.findFirst({ where: { id: s.serviceId, userId } }) : null
+  if (!e.horario || !servico) throw new Error("sem horário ou serviço para agendar")
+  const inicio = new Date(e.horario)
+  const fim = new Date(inicio.getTime() + servico.duration * 60_000)
+  const teste = ehTeste(s, phone)
+  const nome = e.nomeBonito || phone
+
+  return prisma.$transaction(async (tx) => {
+    // Um agendamento do bot por vez, para dois clientes não pegarem o mesmo horário
+    await tx.$executeRaw`select pg_advisory_xact_lock(hashtext(${"bot-agenda:" + userId}))`
+    const onde = { userId, startTime: { lt: fim }, endTime: { gt: inicio } }
+    const [ocupado, trancado] = [
+      await tx.appointment.findFirst({ where: { ...onde, status: { not: "CANCELLED" } }, select: { id: true } }),
+      await tx.agendaBlock.findFirst({ where: onde, select: { id: true } }),
+    ]
+    if (ocupado || trancado) return null
+
+    // Procura pelo telefone (com ou sem 55 e nono dígito) antes de cadastrar, para não duplicar
+    const final = phone.slice(-4)
+    const parecidos = await tx.client.findMany({ where: { userId, phone: { contains: final } }, orderBy: { createdAt: "asc" } })
+    let cliente = parecidos.find((x) => chaveTelefone(x.phone) === chaveTelefone(phone))
+    const nova = !cliente
+    if (!cliente) {
+      cliente = await tx.client.create({
+        data: { userId, name: teste ? `TESTE ${nome}` : nome, phone, birthDate: meioDia(e.nascimento), person2Name: e.nomeDele ?? null, person2BirthDate: meioDia(e.nascimentoDele) },
+      })
+    } else if (!teste) {
+      // Já existia: só completa o que está vazio, nunca troca o que ela cadastrou
+      const falta = {
+        ...(!cliente.birthDate && e.nascimento ? { birthDate: meioDia(e.nascimento) } : {}),
+        ...(!cliente.person2Name && e.nomeDele ? { person2Name: e.nomeDele, person2BirthDate: meioDia(e.nascimentoDele) } : {}),
+      }
+      if (Object.keys(falta).length) await tx.client.update({ where: { id: cliente.id }, data: falta })
+    }
+
+    const br = (ymd?: string) => (ymd ? ymd.split("-").reverse().join("/") : "não informado")
+    const notas = [
+      "Agendado pelo bot. CONFERIR O PIX: o comprovante ainda não foi conferido.",
+      `Ela: ${nome}, nascimento ${br(e.nascimento)}`,
+      e.nomeDele || e.nascimentoDele ? `Ele: ${e.nomeDele ?? "sem nome"}, nascimento ${br(e.nascimentoDele)}` : null,
+      e.conferirDados ? "Conferir nome e nascimento dela: o bot não reconheceu tudo." : null,
+      e.duvidas?.length ? `Perguntas para responder: ${e.duvidas.join(" / ")}` : null,
+    ].filter(Boolean).join("\n")
+    const apt = await tx.appointment.create({
+      data: {
+        userId, clientId: cliente.id, serviceId: servico.id,
+        title: `${teste ? TITULO_TESTE : ""}${servico.name} — ${nome}`,
+        startTime: inicio, endTime: fim,
+        notes: notas, motivo: e.relato ?? null,
+        amountPaid: servico.price, paymentStatus: "Pendente",
+        deliveryFormat: e.formato ?? null,
+      },
+      select: { id: true },
+    })
+    if (nova && !teste) {
+      const dia = inicio.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "America/Sao_Paulo" })
+      await tx.ficha.create({
+        data: {
+          userId, clientId: cliente.id, serviceId: servico.id, type: "INTERNAL",
+          topicsAddressed: e.relato ? `[${dia}] ${e.relato}` : null,
+          involvedPeople: e.nomeDele ? [{ name: e.nomeDele, birthDate: e.nascimentoDele ?? "", relation: "" }] : [],
+        },
+      })
+    }
+    return apt.id
+  }, { timeout: 15_000 })
+}
+
+/** Chegou o comprovante: agenda antes de dizer que está confirmado. Se não der, ela assume. */
+async function confirmar(chat: { userId: string; phone: string }, r: Saida, s: { serviceId: string | null; testPhones: string[] }): Promise<Saida> {
+  const recebi = (motivo: string): Saida => ({
+    mensagens: ["Recebi, meu bem! Já confirmo o seu horário por aqui, tá bom?"],
+    estado: { ...r.estado, passo: "humano", motivo },
+  })
+  try {
+    const id = await agendar(chat, r.estado, s)
+    return id ? { ...r, estado: { ...r.estado, agendado: id } } : recebi("mandou o comprovante, mas o horário foi ocupado")
+  } catch (e) {
+    console.error("[bot] agendar", e instanceof Error ? e.message.slice(0, 300) : "erro")
+    return recebi("mandou o comprovante, mas não consegui agendar")
+  }
+}
+
 async function contexto(userId: string, phone: string, s: { serviceId: string | null; pixKey: string | null }): Promise<Contexto> {
   const agora = new Date()
   const ate = new Date(agora.getTime() + 15 * 86400_000)
-  const [expediente, apts, blocos, servico, origens] = await Promise.all([
+  const duasHoras = new Date(agora.getTime() - 2 * 3600_000)
+  const [expediente, apts, blocos, servico, origens, outras] = await Promise.all([
     prisma.availability.findMany({ where: { userId } }),
     prisma.appointment.findMany({ where: { userId, status: { not: "CANCELLED" }, endTime: { gt: agora }, startTime: { lt: ate } }, select: { startTime: true, endTime: true } }),
     prisma.agendaBlock.findMany({ where: { userId, endTime: { gt: agora }, startTime: { lt: ate } }, select: { startTime: true, endTime: true } }),
     s.serviceId ? prisma.service.findFirst({ where: { id: s.serviceId, userId }, select: { duration: true } }) : null,
     // A Meta grava o número às vezes sem o nono dígito: procura pelo final e confere depois
     prisma.waLeadSource.findMany({ where: { userId, phone: { endsWith: phone.slice(-8) } }, select: { phone: true, headline: true, body: true } }),
+    prisma.waBotChat.findMany({ where: { userId, phone: { not: phone }, updatedAt: { gt: duasHoras } }, select: { state: true } }),
   ])
+  // Quem já recebeu a chave segura o horário por 2 horas: não oferece o mesmo para outra pessoa
+  const duracao = servico?.duration ?? 60
+  const seguros = outras.map((o) => o.state as Estado)
+    .filter((e) => e.horario && (e.passo === "comprovante" || e.esperandoDados))
+    .map((e) => ({ startTime: new Date(e.horario!), endTime: new Date(new Date(e.horario!).getTime() + duracao * 60_000) }))
   const origem = origens.find((o) => chaveTelefone(o.phone) === chaveTelefone(phone))
   return {
     agora,
     anuncio: origem ? `${origem.headline ?? ""} ${origem.body ?? ""}` : null,
     horaLocal: localHour(phone, agora),
     foraDoBrasil: !phone.startsWith("55"),
-    livres: horariosLivres(expediente, [...apts, ...blocos], servico?.duration ?? 60, agora),
+    livres: horariosLivres(expediente, [...apts, ...blocos, ...seguros], duracao, agora),
     chavePix: s.pixKey ?? "(TESTE: aqui vai a sua chave Pix)",
   }
 }
@@ -179,7 +288,8 @@ export async function processar(chatId: string, em?: Date) {
       if (!s?.enabled) return
       const estado = chat.state as Estado
       const lidas = inbox.map((e) => ({ ...e, antes: Boolean(estado.perguntouEm && e.em && e.em < estado.perguntouEm) }))
-      await enviar(chat, responder(estado, lidas, await contexto(chat.userId, chat.phone, s)))
+      const r = responder(estado, lidas, await contexto(chat.userId, chat.phone, s))
+      await enviar(chat, r.estado.passo === "fim" ? await confirmar(chat, r, s) : r)
     }
   } catch (e) {
     // Não tenta de novo sozinho: melhor ela assumir do que a pessoa receber em dobro
