@@ -337,7 +337,7 @@ const avisoLink = (e: Estado, c: Contexto) => e.disseLink ? "Então fica no link
 /** A chave ou o link, conforme o que ela escolheu. */
 function cobranca(e: Estado, c: Contexto, antes: string): string[] {
   if (e.pagamento === "link" && c.link) {
-    return [`${antes}Vou te enviar o link de pagamento.${e.disseLink ? "" : ` Ele fica ${reais(c.link.valor)}, por causa do acréscimo do banco.`}`, c.link.url, "Assim que pagar, me manda o comprovante por aqui, tá bom?"]
+    return [`${antes}Vou te enviar o link de pagamento.${e.disseLink ? "" : ` Ele fica ${reais(c.link.valor)}, por causa do acréscimo do banco.`}`, c.link.url, "Me envia o comprovante por aqui, tá bom? Assim que você enviar, eu confirmo o horário certinho do seu agendamento 💜"]
   }
   return [`${antes}Vou te enviar a chave. Ela é CNPJ.`, c.chavePix]
 }

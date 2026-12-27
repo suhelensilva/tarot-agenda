@@ -290,7 +290,7 @@ ok("não troca ao dizer quando paga", conversa([...ate, "pix", "sim", "pago aman
   const k = (...f: (string | Entrada)[]) => conversa(f, false, cl)
   for (const f of ["link", "prefiro o link", "2", "link pfv", "quero link de pagamento", "cartão", "não tenho pix"]) { const r = k(...ate, f); ok("link oferece horário: " + f, r.estado.passo === "horario" && r.estado.pagamento === "link" && r.ultimas[0].includes("R$ 102") && r.ultimas[0].endsWith("Pode ser?"), r.ultimas) }
   const f = k(...ate, "link", "pode ser")
-  ok("link completo", f.ultimas[1] === "<LINK>" && !f.tudo.includes("<CHAVE>") && f.ultimas[2].endsWith("?"), f.ultimas)
+  ok("link completo", f.ultimas[1] === "<LINK>" && !f.tudo.includes("<CHAVE>") && f.ultimas[2].startsWith("Me envia o comprovante por aqui"), f.ultimas)
   ok("link pede os dados antes", k(oi, "1", "link", "sim").ultimas[0].includes("Antes de te enviar o link"), k(oi, "1", "link", "sim").ultimas)
   ok("link e comprovante", k(...ate, "link", "sim", img).estado.passo === "fim")
   ok("link antes da hora", k(oi, "quero pagar com link", "1", "Bruna Souza 10/05/1990", "sim").ultimas[1] === "<LINK>", k(oi, "quero pagar com link", "1", "Bruna Souza 10/05/1990", "sim").ultimas)
