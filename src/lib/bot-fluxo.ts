@@ -30,7 +30,7 @@ export type Contexto = {
 
 export type Saida = { mensagens: string[]; estado: Estado; lembrarEmMin?: number }
 
-export const PRECO = "Ela está saindo com desconto, de R$ 120 por R$ 97 na sua primeira leitura, as 6 perguntas."
+export const PRECO = "Ela está saindo com 20% de desconto, de R$ 120 por R$ 97 na sua primeira leitura, as 6 perguntas."
 
 export function normalizar(t: string) {
   return t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim()
