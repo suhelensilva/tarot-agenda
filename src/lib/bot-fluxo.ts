@@ -14,6 +14,8 @@ export type Estado = {
   dono?: "ela" | "ele" // de quem são os dados que ela está escrevendo
   passouValor?: boolean // já falou o preço: não repete sozinho
   pediuDele?: boolean // já perguntou o nome dele antes da chave: não insiste
+  relacao?: boolean // já contou o que eles são (namorados, ex, crush)
+  pediuRelacao?: "junto" | "sim" // perguntou com o nome dele, ou sozinho
   disseLink?: boolean // já falou quanto fica no link: não repete
   ofereceuPix?: "esperando" | "sim" // achou o link caro e o bot ofereceu o Pix
   pagamento?: "pix" | "link" // escolheu antes de chegar na hora
@@ -280,7 +282,7 @@ function anotar(estado: Estado, entradas: Entrada[]): Estado {
         const certeza = nomes.length > 1 || Boolean(data) || /\b(nome|chama|sobre)\b|\bdele\s*\|\s*e\b/.test(texto)
         // Acabou de perguntar o nome dele: vale "josé", sozinho e minúsculo
         const respondeu = Boolean(e.pediuDele && e.esperandoDados) && nomes.length === 1 && !/(amos|emos|ando|endo|indo|ado|ido|ei|ou|iu)$|^(precisa|precisava|obrigatorio|necessario|manda|envia|certeza|claro|beleza|blz|ele|dele|desculpa|jura|serio)$/.test(palavras)
-        if (!e.nomeDele && nomes[0] !== dela && (respondeu || ((certeza || (e.pediuDele && nomes.length === 1)) && comMaiuscula(palavras, entrada.texto)))) e.nomeDele = embelezar(palavras, entrada.texto)
+        if (!e.nomeDele && nomes[0] !== dela && !(e.pediuDele && RELACAO.test(palavras)) && (respondeu || ((certeza || (e.pediuDele && nomes.length === 1)) && comMaiuscula(palavras, entrada.texto)))) e.nomeDele = embelezar(palavras, entrada.texto)
         continue
       }
       // "Bruna" antes e "Souza" agora: junta. Só emenda se o bot pediu, senão pode ser o nome dele.
@@ -295,7 +297,9 @@ function anotar(estado: Estado, entradas: Entrada[]): Estado {
     }
     // Guarda as palavras dela para a ficha, menos a escolha do pagamento e perguntas soltas
     const t = normalizar(entrada.texto)
-    if ((e.passo === "dados" || e.esperandoDados) && t.length > 3 && !lerPagamentoCurto(entrada.texto) && !soCumprimento(t) && !((PIX.test(t) || LINK.test(t)) && t.length < 35) && !(t.includes("?") && t.length < 60)) {
+    const contou = RELACAO.test(t)
+    if (contou) e.relacao = true
+    if ((e.passo === "dados" || e.esperandoDados || (e.passo === "formato" && contou)) && (t.length > 3 || contou) && !lerPagamentoCurto(entrada.texto) && !soCumprimento(t) && !((PIX.test(t) || LINK.test(t)) && t.length < 35) && !(t.includes("?") && t.length < 60)) {
       e.relato = `${e.relato ? e.relato + "\n" : ""}${entrada.texto.trim()}`.slice(0, 1500)
     }
   }
@@ -303,6 +307,10 @@ function anotar(estado: Estado, entradas: Entrada[]): Estado {
 }
 
 /** O que ainda falta dela, já em frase; null se está completo. */
+const RELACAO = /\b(namor(o|a|ada|ado|adas|ados|amos|ando|ava|avamos|ei)|casad[oa]s?|casamento|marido|espos[oa]s?|noiv[oa]s?|noivado|ficantes?|ficamos|ficando|fiquei|ex|crush|amig[oa]s?|amizade|separad[oa]s?|separamos|divorciad[oa]s?|terminamos|terminou|terminei|juntos|juntad[oa]s|rolo|enrolad[oa]s?|peguetes?|contatinho|amantes?|conhecid[oa]s?|conhecemos|conhecendo|paquera|colegas?|solteir[oa]s?|ninguem|relacionamento|largou|largamos|afastad[oa]s|nada ainda|nada serio)\b/
+/** Não contou o que eles são. Se respondeu só o nome dele, pergunta mais uma vez. */
+const faltaRelacao = (e: Estado) => !e.relacao && (!e.pediuRelacao || (e.pediuRelacao === "junto" && Boolean(e.nomeDele)))
+const TIPOS = "Namorados, casados, ex, crush?"
 const SEM_ELE = /\bnao (sei|lembro|tenho|tem|quero (falar|dizer))\b|\bninguem\b|\bsolteir[ao]\b|\b(prefiro|melhor) nao\b/
 /** Não veio nada da outra pessoa e ainda não perguntou. */
 const faltaEle = (e: Estado) => !e.nomeDele && !e.nascimentoDele && !e.pediuDele && !SEM_ELE.test(normalizar(e.relato ?? ""))
@@ -374,7 +382,7 @@ export function lerLeitura(texto: string): "alem" | "outra" | null {
 function retomar(e: Estado, c: Contexto): string {
   if (e.passo === "formato") return "Você prefere foto e áudio ou vídeos?"
   if (e.passo === "dados") return e.pagamento && faltaDados(e) ? `Me manda ${faltaDados(e)}, por favor?` : FORMA
-  if (e.passo === "horario" && e.esperandoDados) return `Me manda ${faltaDados(e) ?? `o nome ${deQuem(e)}`}, por favor?`
+  if (e.passo === "horario" && e.esperandoDados) return !faltaDados(e) && (e.nomeDele || !e.pediuDele) ? "Me conta o que vocês são hoje, meu bem?" : `Me manda ${faltaDados(e) ?? `o nome ${deQuem(e)}`}, por favor?`
   if (e.passo === "horario" && e.horario) return `Posso deixar ${falarHorario(new Date(e.horario), c.agora, c.foraDoBrasil)} para você?`
   if (e.passo === "horario" && e.opcoes) return "Qual desses horários fica melhor para você?"
   return "Fico no aguardo do comprovante para confirmar o seu horário, tá bom?"
@@ -449,7 +457,7 @@ function pedirDados(e: Estado): string[] {
   const msgs: string[] = []
   const relato = "Se quiser, me envia também um breve relato. Exemplo: namoramos, somos casados, somos crush. (Isso ajuda no detalhamento)"
   if (!falta && faltaEle(e)) msgs.push(`Perfeito, meu bem! Já anotei os seus dados. Me manda também o nome ${deQuem(e)}? Se souber a data de nascimento, melhor ainda.`, relato)
-  else if (!falta) msgs.push("Perfeito, meu bem! Já anotei os seus dados.")
+  else if (!falta) msgs.push("Perfeito, meu bem! Já anotei os seus dados.", ...(e.relacao ? [] : [relato]))
   else {
     msgs.push(e.nome || e.temData
       ? `Perfeito meu bem, vou precisar também d${falta.replace(" e a sua", " e da sua")}. Se tiver, me manda os dados dele também.`
@@ -679,17 +687,22 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
       const falta = faltaDados(de)
       const pedidos = de.pediuDados ?? 0
       const semEle = faltaEle(de)
+      const semRelacao = faltaRelacao(de)
       const oQue = de.pagamento === "link" ? "o link" : "a chave"
       if (falta && pedidos < 2) {
         return {
-          mensagens: [pedidos ? `Só falta ${falta}, meu bem, para eu te enviar ${oQue}.` : `${antesDaChave}Antes de te enviar ${oQue}, me manda ${falta}${semEle ? `, e também o nome ${deQuem(de)}` : ""}?`],
-          estado: { ...de, horario: d.toISOString(), opcoes: undefined, esperandoDados: true, pediuDados: pedidos + 1, tentativas: 0, pediuDele: de.pediuDele || (semEle && !pedidos) },
+          mensagens: [pedidos ? `Só falta ${falta}, meu bem, para eu te enviar ${oQue}.` : `${antesDaChave}Antes de te enviar ${oQue}, me manda ${falta}${semEle ? `, e também o nome ${deQuem(de)}` : ""}?${semRelacao ? ` E me conta o que vocês são hoje, meu bem. ${TIPOS}` : ""}`],
+          estado: { ...de, horario: d.toISOString(), opcoes: undefined, esperandoDados: true, pediuDados: pedidos + 1, tentativas: 0, pediuDele: de.pediuDele || (semEle && !pedidos), pediuRelacao: semRelacao && !pedidos ? "junto" : de.pediuRelacao },
         }
       }
-      if (semEle) {
+      if (semEle || semRelacao) {
+        const pergunta = de.pediuRelacao ? `E o que vocês são hoje? ${TIPOS}`
+          : !semEle ? `Antes de te enviar ${oQue}, me conta: o que vocês são hoje? ${TIPOS}`
+          : semRelacao ? `Antes de te enviar ${oQue}, me manda também o nome ${deQuem(de)}, e a data de nascimento se souber? E me conta o que vocês são hoje. ${TIPOS}`
+          : `Antes de te enviar ${oQue}, me manda também o nome ${deQuem(de)}, e a data de nascimento se souber?`
         return {
-          mensagens: [`${antesDaChave}Antes de te enviar ${oQue}, me manda também o nome ${deQuem(de)}, e a data de nascimento se souber?`],
-          estado: { ...de, horario: d.toISOString(), opcoes: undefined, esperandoDados: true, pediuDele: true, tentativas: 0 },
+          mensagens: [`${antesDaChave}${pergunta}`],
+          estado: { ...de, horario: d.toISOString(), opcoes: undefined, esperandoDados: true, pediuDele: de.pediuDele || semEle, pediuRelacao: !semRelacao ? de.pediuRelacao : semEle ? "junto" : "sim", tentativas: 0 },
         }
       }
       return {
@@ -720,7 +733,7 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
     // Já aceitou e está mandando os dados que faltam. Se falar de horário, volta a negociar.
     const falaDeHorario = pref || querAgora(t) || /\b(antes|mais cedo|mais tarde|outro (dia|horario)|mudar|trocar)\b/.test(t)
     if (oferecido && de.esperandoDados && !falaDeHorario) {
-      const soEle = de.pediuDele && !faltaDados(de)
+      const soEle = (de.pediuDele || de.pediuRelacao) && !faltaDados(de)
       if (soCumprimento(t) && !audio && !arquivo && !soEle) return { mensagens: [], estado: de }
       if (soEle && (SEM_ELE.test(t) || /^(nao|n|nn)[.! ]*$|\b(precisa|obrigatorio|necessario|sem (o nome|isso|ele|os dados))\b/.test(t))) return fechar(oferecido, "Não tem problema, meu bem! ")
       if (t.includes("?")) return naoSei(t, de, c)
