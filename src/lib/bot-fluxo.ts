@@ -30,7 +30,7 @@ export type Contexto = {
 
 export type Saida = { mensagens: string[]; estado: Estado; lembrarEmMin?: number }
 
-export const PRECO = "Hoje ela está saindo com desconto, de R$ 120 por R$ 97, as 6 perguntas."
+export const PRECO = "Ela está saindo com desconto, de R$ 120 por R$ 97 na sua primeira leitura, as 6 perguntas."
 
 export function normalizar(t: string) {
   return t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim()
@@ -137,6 +137,15 @@ export function soCumprimento(t: string) {
   return !resto
 }
 
+/** Resposta curta a "Pix ou link?": "pode ser" sozinho é Pix (quase todo mundo paga assim); 1 é Pix, 2 é link. */
+export function lerPagamentoCurto(texto: string): "pix" | "link" | null {
+  const t = normalizar(texto).replace(/[^a-z0-9 ]/g, " ").replace(/\b(por favor|pfv|pfvr|pf|meu bem|amor|flor|entao|sim)\b/g, " ").replace(/\s+/g, " ").trim()
+  if (/^((pode ser|quero|prefiro) )?(o |a |no )?(numero |opcao )?(1|um|primeir[oa])$/.test(t)) return "pix"
+  if (/^((pode ser|quero|prefiro) )?(o |a |no )?(numero |opcao )?(2|dois|segund[oa])$/.test(t)) return "link"
+  if (/^(pode ser|pode|ok|okay|beleza|blz)( (pode ser|pode|ok))*$/.test(t) || normalizar(texto).replace(/[^a-z]/g, "") === "sim") return "pix"
+  return null
+}
+
 // ---- A conversa ----
 
 const parar = (estado: Estado, motivo: string, mensagens: string[] = []): Saida => ({
@@ -157,11 +166,9 @@ function abertura(c: Contexto): string[] {
 
 function pedirDados(): string[] {
   return [
-    "Perfeito, meu bem! Vou precisar do seu nome completo e data de nascimento. E, se você tiver, os dele também.",
-    "Se quiser, me envia também um breve relato, por exemplo: somos namorados, somos casados, somos crush. Isso ajuda muito no detalhamento.",
-    "E vou precisar também do comprovante de pagamento para confirmar o seu agendamento.",
-    PRECO,
-    "Qual forma de pagamento você prefere, link de pagamento ou Pix?",
+    "Perfeito meu bem, vou precisar do seu nome completo, data de nascimento e, se tiver, dele também.",
+    "Se quiser, me envia também um breve relato. Exemplo: namoramos, somos casados, somos crush. (Isso ajuda no detalhamento)",
+    `Vou precisar também do comprovante de pagamento para estar confirmando seu agendamento.\n\n${PRECO}\n\nQual forma de pagamento você prefere?\nPix ou link de pagamento?`,
   ]
 }
 
@@ -224,14 +231,15 @@ export function responder(estado: Estado, entradas: Entrada[], c: Contexto): Sai
     if (audio) return parar(estado, "mandou áudio", [JA_RESPONDO])
     if (t.includes("?")) return parar(estado, "fez uma pergunta fora do fluxo", [JA_RESPONDO])
     if (tentativas >= 1) return parar(estado, "não escolheu o formato", [JA_RESPONDO])
-    return { mensagens: ["Me diz só qual você prefere, meu bem: foto e áudio ou vídeos?"], estado: de }
+    return { mensagens: ["Foto e áudio ou vídeos, meu bem?"], estado: de }
   }
 
   if (estado.passo === "dados") {
     const de: Estado = { ...estado, temData: estado.temData || DATA.test(t) }
+    const curto = entradas.filter((e) => !e.antes).map((e) => lerPagamentoCurto(e.texto)).find(Boolean)
     // Pix ganha do link: "não quero link, quero pix"
-    if (PIX.test(t)) return oferecer({ ...de, tentativas: 0, recusados: [] }, c, c.livres, "Perfeito, meu bem! ")
-    if (LINK.test(t)) {
+    if (PIX.test(t) || (curto === "pix" && !LINK.test(t))) return oferecer({ ...de, tentativas: 0, recusados: [] }, c, c.livres, "Perfeito, meu bem! ")
+    if (LINK.test(t) || curto === "link") {
       return parar(de, "quer link de pagamento", [
         "Claro, meu bem! No link tem um acréscimo de 3 a 5%, que é do banco, tá? Já te envio por aqui.",
       ])
