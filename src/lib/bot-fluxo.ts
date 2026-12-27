@@ -73,8 +73,8 @@ const LEITURAS: Record<LeituraId, { nome: string; qtd: number; preco: number; va
   },
   love: {
     nome: "Intenções do Love", qtd: 3, preco: 39,
-    valor: "Ela está saindo por R$ 39, as 3 perguntas.",
-    resposta: "Claro, meu bem! Ela está saindo por R$ 39, as 3 perguntas.",
+    valor: "Ela está saindo com 40% de desconto, de R$ 60 por R$ 39, as 3 perguntinhas.",
+    resposta: "Claro, meu bem! Hoje ela está saindo com 40% de desconto, de R$ 60 por R$ 39, as 3 perguntinhas.",
     perguntas: "1. O que ele realmente sente?\n2. O que ele pensa de você?\n3. O que ele quer com você?",
   },
 }

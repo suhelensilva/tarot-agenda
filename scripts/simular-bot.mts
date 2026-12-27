@@ -401,7 +401,8 @@ ok("não troca ao dizer quando paga", conversa([...ate, "pix", "sim", "pago aman
   const love = "Oi, quero saber da Intenções do Love", dados = "Bruna Souza 10/05/1990\nnome dele: José Roberto\nsomos casados"
   const a = k(love)
   ok("love: explica com 3 perguntas", a.tudo[1].includes("Intenções do Love") && a.tudo[1].includes("3 perguntas") && a.estado.leitura === "love" && a.tudo.length === 4, a.tudo)
-  ok("love: valor", k(love, "quanto custa?").ultimas[0] === "Claro, meu bem! Ela está saindo por R$ 39, as 3 perguntas.", k(love, "quanto custa?").ultimas)
+  ok("love: valor", k(love, "quanto custa?").ultimas[0] === "Claro, meu bem! Hoje ela está saindo com 40% de desconto, de R$ 60 por R$ 39, as 3 perguntinhas.", k(love, "quanto custa?").ultimas)
+  ok("love: comprovante e desconto juntos", k(love, "1").tudo.some((m) => m.startsWith("Vou precisar também do comprovante de pagamento para estar confirmando seu agendamento.\nEla está saindo com 40% de desconto, de R$ 60 por R$ 39, as 3 perguntinhas.\n")), k(love, "1").tudo)
   ok("love: nunca fala 97 nem 6 perguntas", !/97|6 perguntas|102|120/.test(k(love, "quais são as perguntas?", "como funciona?", "qual a diferença entre foto e vídeo?", "2", dados, "link", "tá caro", "não", "sim", "manda o link de novo", img).tudo.join(" ")), k(love, "quais são as perguntas?", "como funciona?", "2", dados, "link", "tá caro", "não", "sim").tudo)
   ok("love: link certo", k(love, "1", dados, "link", "sim").ultimas[1] === "<LINK39>" && k(love, "1", dados, "link").ultimas[0].includes("R$ 42"), k(love, "1", dados, "link", "sim").ultimas)
   ok("love: pix até o fim", k(love, "1", dados, "pix", "sim", img).estado.passo === "fim")
