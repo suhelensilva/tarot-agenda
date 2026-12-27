@@ -1,6 +1,6 @@
 // @ts-nocheck
 // Simula conversas do bot sem WhatsApp nem banco: node --experimental-strip-types scripts/simular-bot.mts
-import { aindaMandar, responder, lembrete, horariosLivres, type Estado, type Entrada, type Contexto } from "../src/lib/bot-fluxo.ts"
+import { aindaMandar, diaBsb, diasCheios, responder, lembrete, horariosLivres, type Estado, type Entrada, type Contexto } from "../src/lib/bot-fluxo.ts"
 
 const exp = [0, 1, 2, 3, 4, 5, 6].map((d) => d === 0
   ? { dayOfWeek: 0, startTime: "14:00", endTime: "18:30", active: true, lunchStart: null, lunchEnd: null }
@@ -392,6 +392,51 @@ ok("não troca ao dizer quando paga", conversa([...ate, "pix", "sim", "pago aman
     ok("grudado: " + f, r.estado.nomeDele === "Percival Jones" && r.estado.nomeBonito === "Marcia Clodoval" && r.ultimas[1] === "<CHAVE>", [r.estado.nomeDele, r.estado.nomeBonito, r.ultimas])
   }
   ok("meunome", conversa([oi, "2", "meunome é Marcia Clodoval 21/03/85"], false, c, true).estado.nomeBonito === "Marcia Clodoval")
+}
+
+{ // as duas leituras
+  const l39 = { livres: livres.slice(2), link: { url: "<LINK39>", valor: 42 } }
+  const cd: Contexto = { ...c, leituras: { alem: { livres, link: { url: "<LINK97>", valor: 102 } }, love: l39 } }
+  const k = (...f: (string | Entrada)[]) => conversa(f, false, cd, true)
+  const love = "Oi, quero saber da Intenções do Love", dados = "Bruna Souza 10/05/1990\nnome dele: José Roberto\nsomos casados"
+  const a = k(love)
+  ok("love: explica com 3 perguntas", a.tudo[1].includes("Intenções do Love") && a.tudo[1].includes("3 perguntas") && a.estado.leitura === "love" && a.tudo.length === 4, a.tudo)
+  ok("love: valor", k(love, "quanto custa?").ultimas[0] === "Claro, meu bem! Ela está saindo por R$ 39, as 3 perguntas.", k(love, "quanto custa?").ultimas)
+  ok("love: nunca fala 97 nem 6 perguntas", !/97|6 perguntas|102|120/.test(k(love, "quais são as perguntas?", "como funciona?", "qual a diferença entre foto e vídeo?", "2", dados, "link", "tá caro", "não", "sim", "manda o link de novo", img).tudo.join(" ")), k(love, "quais são as perguntas?", "como funciona?", "2", dados, "link", "tá caro", "não", "sim").tudo)
+  ok("love: link certo", k(love, "1", dados, "link", "sim").ultimas[1] === "<LINK39>" && k(love, "1", dados, "link").ultimas[0].includes("R$ 42"), k(love, "1", dados, "link", "sim").ultimas)
+  ok("love: pix até o fim", k(love, "1", dados, "pix", "sim", img).estado.passo === "fim")
+  ok("love: caro oferece 39", k(love, "1", dados, "link", "tá caro").ultimas[0].includes("R$ 39"))
+  ok("love: usa os horários dela", new Date(k(love, "1", dados, "pix").estado.horario!).getTime() === l39.livres[0].getTime())
+  ok("alem: link certo", k(oi, "1", dados, "link", "sim").ultimas[1] === "<LINK97>")
+  for (const [an, id] of [["O que ele sente, mas não demonstra? Com a leitura Intenções do Love, você explora. 3 perguntas por apenas R$ 39,90", "love"], ["O que as mensagens não dizem? Na leitura Além dos Sentimentos, utilizo Tarot. De R$120 por apenas R$97.", "alem"]] as const) {
+    for (const f of ["Olá! Quero saber mais sobre isso", "oi", "quanto custa?", "Tenho interesse"]) {
+      ok("pelo anúncio: " + id + " " + f, conversa([f], false, { ...cd, anuncio: an }, true).estado.leitura === id)
+      const r = responder({ passo: "inicio", anuncio: an }, [{ texto: f, tipo: "texto" }], cd)
+      ok("pelo clique: " + id + " " + f, r.estado.leitura === id && r.estado.passo === "formato")
+    }
+  }
+  for (const [f, id] of [["a de 39", "love"], ["a segunda", "love"], ["intenções do love", "love"], ["a de 3 perguntas", "love"], ["3", "love"], ["a primeira", "alem"], ["além dos sentimentos", "alem"], ["a de 97", "alem"], ["6", "alem"]] as const) ok("diz qual: " + f, k("oi", f).estado.leitura === id && k("oi", f).estado.passo === "formato", k("oi", f).estado)
+  ok("sintonia vai para ela", k("oi, quero a sintonia do amor").estado.passo === "humano")
+  for (const p of [[], ["1"], ["1", dados], ["1", dados, "pix"]]) {
+    const n = " (" + p.length + ")"
+    const t = k(oi, ...p, "na verdade quero a intenções do love")
+    ok("troca para a de 39" + n, t.estado.leitura === "love" && t.ultimas[0].includes("R$ 39") && t.ultimas.at(-1)!.endsWith("?"), [t.ultimas, t.estado])
+    const v = k(love, ...p, "prefiro a além dos sentimentos")
+    ok("troca para a de 97" + n, v.estado.leitura === "alem" && v.ultimas[0].includes("R$ 97"), v.ultimas)
+    const q = k(oi, ...p, "e a intenções do love, como é?")
+    ok("pergunta da outra" + n, q.estado.leitura === "alem" && q.ultimas[0].includes("R$ 39") && q.ultimas[1] === "Qual das duas você prefere?", q.ultimas)
+    for (const [f, id] of [["a de 39", "love"], ["a mais barata", "love"], ["a segunda", "love"], ["a além dos sentimentos", "alem"], ["a primeira", "alem"], ["a de 6 perguntas", "alem"]] as const) { const z = k(oi, ...p, "e a intenções do love, como é?", f); ok("escolhe depois" + n + " " + f, z.estado.leitura === id && z.ultimas.at(-1)!.endsWith("?") && !z.estado.motivo, [z.ultimas, z.estado.leitura]) }
+  }
+  ok("troca guarda os dados", k(oi, "1", dados, "quero a de 39", "pix", "sim").ultimas[1] === "<CHAVE>" && k(oi, "1", dados, "quero a de 39", "link", "sim").ultimas[1] === "<LINK39>", k(oi, "1", dados, "quero a de 39", "pix", "sim").ultimas)
+  ok("mesma leitura não troca", k(love, "quero a intenções do love mesmo").estado.leitura === "love" && !k(love, "quero a intenções do love mesmo").ultimas.join().includes("Qual das duas"))
+  ok("depois da chave, trocar é com ela", k(oi, "1", dados, "pix", "sim", "quero a intenções do love").estado.passo === "humano")
+  // limite por dia
+  const d = (x: string) => new Date(x)
+  const tres = [d("2026-12-28T13:30:00Z"), d("2026-12-28T17:00:00Z"), d("2026-12-29T01:00:00Z")]
+  ok("3 no dia fecha o dia (hora de Brasília)", diasCheios(tres, 3).has("2026-12-28") && diasCheios(tres, 3).size === 1 && diasCheios(tres.slice(1), 3).size === 0)
+  const dia1 = diaBsb(livres[0]), cheio: Contexto = { ...cd, leituras: { ...cd.leituras, love: { ...l39, livres: livres.filter((x) => diaBsb(x) !== dia1) } } }
+  const h = conversa([love, "1", dados, "pix", "não tem para hoje?"], false, cheio, true)
+  ok("dia cheio oferece o próximo", h.ultimas[0].startsWith("Hoje eu não tenho mais horário") && diaBsb(new Date(h.estado.horario!)) !== dia1, h.ultimas)
 }
 
 // Travas

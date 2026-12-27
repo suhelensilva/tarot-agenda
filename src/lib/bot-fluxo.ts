@@ -5,8 +5,12 @@
 
 export type Passo = "inicio" | "formato" | "dados" | "horario" | "comprovante" | "fim" | "humano"
 
+export type LeituraId = "alem" | "love"
+
 export type Estado = {
   passo: Passo
+  leitura?: LeituraId // sem nada = Além dos Sentimentos
+  anuncio?: string // texto do anúncio em que ela clicou, quando veio junto da mensagem
   formato?: "Foto e áudio" | "Vídeo gravado"
   nome?: string // o nome DELA, como entendido até agora
   nomeCompleto?: boolean
@@ -53,15 +57,29 @@ export type Contexto = {
   livres: Date[] // inícios livres na agenda, em ordem
   chavePix: string
   link?: { url: string; valor: number } | null // link de pagamento da tiragem, já com o acréscimo
+  leituras?: Partial<Record<LeituraId, { livres: Date[]; link: Contexto["link"] }>> // o que muda de uma leitura para a outra
   anuncio?: string | null // texto do anúncio de onde a pessoa veio
 }
 
 export type Saida = { mensagens: string[]; estado: Estado; lembrarEmMin?: number; retoma?: boolean } // retoma = a última mensagem só repete a pergunta em aberto
 
-export const PRECO = "Ela está saindo com 20% de desconto, de R$ 120 por R$ 97 na sua primeira leitura, as 6 perguntas."
-
-/** Quando a pessoa pergunta o valor. Vem sempre seguido de uma pergunta, para ela responder. */
-export const PRECO_RESPOSTA = "Claro, meu bem! Hoje ela está saindo com 20% de desconto, de R$ 120 por R$ 97, as 6 perguntas."
+/** As leituras que o bot vende sozinho. Explicação e perguntas são as dos anúncios dela. */
+const LEITURAS: Record<LeituraId, { nome: string; qtd: number; preco: number; valor: string; resposta: string; perguntas: string }> = {
+  alem: {
+    nome: "Além dos Sentimentos", qtd: 6, preco: 97,
+    valor: "Ela está saindo com 20% de desconto, de R$ 120 por R$ 97 na sua primeira leitura, as 6 perguntas.",
+    resposta: "Claro, meu bem! Hoje ela está saindo com 20% de desconto, de R$ 120 por R$ 97, as 6 perguntas.",
+    perguntas: "1. O que ele realmente sente por você?\n2. O que ele gostaria de te revelar, mas não diz?\n3. Quais são as reais intenções dele com você?\n4. O que impede essa relação de evoluir que você ainda não percebeu?\n5. O que você pode esperar dessa relação nos próximos 30 dias?\n6. Conselhos do Oráculo das Intenções.",
+  },
+  love: {
+    nome: "Intenções do Love", qtd: 3, preco: 39,
+    valor: "Ela está saindo por R$ 39, as 3 perguntas.",
+    resposta: "Claro, meu bem! Ela está saindo por R$ 39, as 3 perguntas.",
+    perguntas: "1. O que ele realmente sente?\n2. O que ele pensa de você?\n3. O que ele quer com você?",
+  },
+}
+const L = (e: Estado) => LEITURAS[e.leitura ?? "alem"]
+export const precoDe = (id: LeituraId) => LEITURAS[id].preco
 const FORMA = "Qual forma de pagamento você prefere?\nPix ou link de pagamento?"
 
 export function normalizar(t: string) {
@@ -79,7 +97,7 @@ const DELICADO = /\b(faleceu|falecid[oa]|morreu|luto|enterro|estupr\w*|me bate|m
 const ROBO = /\b(robo|bot|chatbot|inteligencia artificial|chatgpt|gpt|resposta automatica|mensagem automatica|falando com uma pessoa|pessoa de verdade|pessoa real)\b|\b(voce|vc|atendimento|atendente) (e )?humano\b|\b(uma|e|por|com) ia\s*([?!.]|$)/
 const RECLAMA = /\b(reembolso|estorno|dinheiro de volta|golpe|procon|reclamacao|(nao|nunca) recebi (a |minha |meu |o )?(leitura|video|audio|foto|resposta|atendimento))\b/
 const FOGE_DO_LINK = /\b(caro|carissimo|salgado|puxado|mais barato)\b|\b(muito|valor|ta|mais|bem) alto\b|\bacrescimo\b|\b(nao quero|nao vou querer|desisti|deixa|esquece|cancela|sem)\b.{0,15}\blink\b|\blink (nao|nem)\b|\boutr[ao]s? (formas?|jeitos?|opc(ao|oes)|meios?) de pag/
-const PRECO_NO_PIX = /\b(quanto|valor|preco|97|mais barato|desconto|sem acrescimo|tem acrescimo)\b/
+const PRECO_NO_PIX = /\b(quanto|valor|preco|97|39|mais barato|desconto|sem acrescimo|tem acrescimo)\b/
 const DESISTE = /\bnao quero( mais)?( nao)?( obrigad[ao])?[.!]*$|\b(nao tenho interesse|vou pensar|muito caro|(ta|achei|e|eh) caro|sem dinheiro|sem condicoes|quem sabe depois|deixa (pra|para) (la|proxima|depois|outro dia|outra hora)|fica (pra|para) (a )?proxima|deixa quieto|desisti(?! (dele|dela|de (nos|tudo|ele)))|nao vou querer)\b|\b(deixa|nao),? ?(entao,? ?)?(muito )?(obrigad[ao]|obg|brigad[ao])\b|^(entao )?(deixa|deixa entao|entao deixa)[.!]*$/
 const PRECO_FORTE = /\b(preco|precos|quanto (que )?(custa|e|eh|fica|sai|ta|esta|cobra|voce cobra|vc cobra|seria|vou pagar)|qual (e |eh |o |seria )*valor|valores|me (passa|fala|diz) o valor|valor (da|de cada|dessa) (leitura|tiragem|consulta)|qnto|custa|desconto|mais barat[ao]|faz por menos)\b/
 /** Pediu o preço. Numa frase longa só vale se for claro: no relato aparece "ele não me dá valor". */
@@ -116,7 +134,7 @@ export function lerFormato(t: string): Estado["formato"] | "duvida" | "tanto-faz
 // ---- Horários (sempre de Brasília, que é UTC-3 o ano todo) ----
 
 const bsb = (d: Date) => new Date(d.getTime() - 3 * 3600_000)
-const diaBsb = (d: Date) => bsb(d).toISOString().slice(0, 10)
+export const diaBsb = (d: Date) => bsb(d).toISOString().slice(0, 10)
 const minutosBsb = (d: Date) => bsb(d).getUTCHours() * 60 + bsb(d).getUTCMinutes()
 const SEMANA = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"]
 const SEMANA_RE = [/\bdomingo\b/, /\bsegunda\b/, /\bterca\b/, /\bquarta\b/, /\bquinta\b/, /\bsexta\b/, /\bsabado\b/]
@@ -335,16 +353,16 @@ const parar = (estado: Estado, motivo: string, mensagens: string[] = []): Saida 
 
 const JA_RESPONDO = "Meu bem, quero ver isso com calma para te responder direitinho. Já te chamo por aqui 💜"
 
-function abertura(c: Contexto): string[] {
+function abertura(e: Estado, c: Contexto): string[] {
   return [
     `Oie meu bem, ${saudacao(c.horaLocal)}! 🌷\nTudo bem com você?`,
-    "Vou te explicar como funciona a tiragem Além dos Sentimentos.\nEla é uma tiragem com 6 perguntas, incluindo tarot e baralho cigano.",
+    `Vou te explicar como funciona a tiragem ${L(e).nome}.\nEla é uma tiragem com ${L(e).qtd} perguntas, incluindo tarot e baralho cigano.`,
     "Onde no tarot vemos as energias e sentimentos aprofundados, e no cigano vemos os acontecimentos e o cotidiano.",
     "As formas de entrega são:\n1. Foto e áudio\n2. Vídeos gravados separadamente no momento da leitura\nQual dessas você prefere?",
   ]
 }
 
-const SEIS = "São estas 6 perguntas, meu bem:\n1. O que ele realmente sente por você?\n2. O que ele gostaria de te revelar, mas não diz?\n3. Quais são as reais intenções dele com você?\n4. O que impede essa relação de evoluir que você ainda não percebeu?\n5. O que você pode esperar dessa relação nos próximos 30 dias?\n6. Conselhos do Oráculo das Intenções."
+const listaPerguntas = (e: Estado) => `São estas ${L(e).qtd} perguntas, meu bem:\n${L(e).perguntas}`
 const reais = (v: number) => `R$ ${v.toLocaleString("pt-BR", { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 })}`
 const acrescimo = (c: Contexto) => c.link ? `No link de pagamento fica ${reais(c.link.valor)}, por causa do acréscimo do banco.` : "No link de pagamento tem um acréscimo de 3 a 5%, que é do banco."
 const LINK_COM_ELA = "Claro, meu bem! No link tem um acréscimo de 3 a 5%, que é do banco, tá? Já te envio por aqui."
@@ -371,12 +389,14 @@ const SITE: [RegExp, string][] = [
 ]
 
 /** Qual leitura a pessoa quer, pelo que ela escreveu ou pelo texto do anúncio. */
-export function lerLeitura(texto: string): "alem" | "outra" | null {
+export function lerLeitura(texto: string): LeituraId | "outra" | null {
   const t = normalizar(texto)
-  const alem = /\balem d[oe]s? sentimentos?\b|\b(6|seis) perguntas\b/.test(t)
-  const outra = /\bintenc(oes|ao) d[oe] love\b|\bsintonia d[oe] amor\b|\b(3|tres) perguntas\b|\bmapa (do amor|astral)\b/.test(t)
-  if (alem === outra) return null
-  return alem ? "alem" : "outra"
+  const achou = [
+    /\balem d[oe]s? sentimentos?\b|\b(6|seis) perguntas\b|\b(a|leitura|tiragem) de (r\$ ?)?97\b/.test(t) && "alem",
+    /\bintenc(oes|ao) d[oea] (love|amor)\b|\b(3|tres) perguntas\b|\b(a|leitura|tiragem) de (r\$ ?)?(39|29)([,.]90)?\b/.test(t) && "love",
+    /\bsintonia d[oe] amor\b|\bmapa (do amor|astral)\b/.test(t) && "outra",
+  ].filter(Boolean) as (LeituraId | "outra")[]
+  return achou.length === 1 ? achou[0] : null
 }
 
 /** A pergunta que ficou em aberto, para voltar ao roteiro depois de responder outra coisa. */
@@ -404,7 +424,7 @@ function interrupcao(t: string, estado: Estado, entradas: Entrada[], c: Contexto
 
   if (t.length <= 90 && OUTRAS.test(t) && !(passo === "horario" && !/\b(leituras?|tiragens?|tiragem|jogos?|servicos?|complet[oa]|link|catalogo|essa)\b/.test(t)) && !/\b(ja fiz|fiz com|outra tarolog\w+|ele|dele)\b/.test(t) && (passo !== "dados" || t.includes("?") || t.length <= 45)) {
     return {
-      mensagens: ["Claro, meu bem, vou te enviar o link com todas as leituras.", LINK_LEITURAS, "Me conta: você quer seguir com a Além dos Sentimentos ou gostou mais de outra?"],
+      mensagens: ["Claro, meu bem, vou te enviar o link com todas as leituras.", LINK_LEITURAS, `Me conta: você quer seguir com a ${L(estado).nome} ou gostou mais de outra?`],
       estado: { ...de, enviouLink: true },
     }
   }
@@ -418,13 +438,13 @@ function interrupcao(t: string, estado: Estado, entradas: Entrada[], c: Contexto
   if (curto && /\bboleto\b/.test(t) && !PIX.test(t)) return volta("Boleto eu não trabalho, meu bem. Pode ser Pix ou link de pagamento, com cartão.")
   if (curto && c.link && /\b(parcela\w*|dividir|em \d+ ?x|\d+ vezes)\b/.test(t)) return volta(`No link de pagamento você paga com cartão, meu bem, e as opções aparecem na tela.${de.disseLink ? "" : ` ${acrescimo(c)}`}`)
   if (curto && c.link && pedePreco(t) && LINK.test(t) && !PIX.test(t)) return volta(acrescimo(c)) // "quanto fica no link?"
-  if (pedePreco(t)) { de.passouValor = true; return volta(PRECO_RESPOSTA) }
+  if (pedePreco(t)) { de.passouValor = true; return volta(L(estado).resposta) }
   if (curto) for (const [re, resposta] of SITE) {
     if (re.test(t) && (passo !== "dados" || t.includes("?")) && !/\b(ele|dele)\b/.test(t)) return volta(resposta)
   }
-  if (curto && /\b(quais|qual|que|quantas) (sao |e |as |sao as )*(6 |seis )?perguntas\b|\bposso (saber|ver) as perguntas\b/.test(t)) return volta(SEIS)
-  if (!antes && curto && passo !== "dados" && /\b(como (que )?(funciona|e feit[ao])|como e (a|essa) (leitura|tiragem)|me explica|explica (melhor|de novo)|nao entendi|(saber|quero|queria) mais (sobre|informac\w*|detalhes?)|o que (vem|inclui|tem) n\w+ (leitura|tiragem))\b/.test(t)) return volta(SEIS)
-  if (!antes && passo === "dados" && t.length <= 60 && /\bcomo (que )?funciona\b|\bnao entendi\b/.test(t)) return volta(SEIS)
+  if (curto && /\b(quais|qual|que|quantas) (sao |e |as |sao as )*(6 |seis |3 |tres )?perguntas\b|\bposso (saber|ver) as perguntas\b/.test(t)) return volta(listaPerguntas(estado))
+  if (!antes && curto && passo !== "dados" && /\b(como (que )?(funciona|e feit[ao])|como e (a|essa) (leitura|tiragem)|me explica|explica (melhor|de novo)|nao entendi|(saber|quero|queria) mais (sobre|informac\w*|detalhes?)|o que (vem|inclui|tem) n\w+ (leitura|tiragem))\b/.test(t)) return volta(listaPerguntas(estado))
+  if (!antes && passo === "dados" && t.length <= 60 && /\bcomo (que )?funciona\b|\bnao entendi\b/.test(t)) return volta(listaPerguntas(estado))
   if (passo === "formato" && curto && /\b(formas? de pagamento|como (eu )?(pago|faco (o|para|pra) paga\w*)|(aceita|pode ser|posso pagar|pagar|tem) (no |por |com |em )?(pix|cartao|credito|debito|link|boleto))\b/.test(t)) return volta(`Você pode pagar por Pix ou link de pagamento, meu bem. ${acrescimo(c)}`)
   if (curto && /\b(presencial|pessoalmente|online|on line|a distancia|onde (voce|vc) (atende|fica)|qual (o )?endereco|por ligacao|por chamada|ao vivo)\b/.test(t) && (t.includes("?") || (passo !== "dados" && t.length <= 40))) {
     return volta("É tudo por aqui pelo WhatsApp, meu bem. Você recebe a leitura em foto e áudio ou em vídeos gravados.")
@@ -466,7 +486,7 @@ function pedirDados(e: Estado): string[] {
     msgs.push(relato)
   }
   if (e.pagamento) return msgs
-  msgs.push(["Vou precisar também do comprovante de pagamento para estar confirmando seu agendamento.", ...(e.passouValor ? [] : [PRECO]), FORMA].join("\n"))
+  msgs.push(["Vou precisar também do comprovante de pagamento para estar confirmando seu agendamento.", ...(e.passouValor ? [] : [L(e).valor]), FORMA].join("\n"))
   return msgs
 }
 
@@ -501,8 +521,25 @@ function oferecerOpcoes(estado: Estado, c: Contexto, livres: Date[]): Saida {
   }
 }
 
+const QUAL_DAS_DUAS = "Qual das duas você prefere?"
+const NOMES_LEITURA = /\balem d[oe]s? sentimentos?\b|\bintenc(oes|ao) d[oea] (love|amor)\b|\b(a|o|de|leitura|tiragem|perguntas|tres|seis|\d+([,.]\d+)?)\b/g
+const QUER_TROCAR = /\b(quero|queria|prefiro|vou querer|vou de|vou ficar|fico com|pode ser|na verdade|troca|trocar|mudar|mudei|melhor)\b/
+const DIFERENCA_LEITURAS = /\b(diferenca|qual (e )?(a )?(melhor|mais completa))\b.{0,25}\b(leituras|duas|tiragens)\b|\b(leitura|opcao) mais barata\b|\btem (uma |alguma )?(mais barata|mais em conta)\b/
+
+/** Mudou de leitura: guarda os dados que ela já deu e segue de onde estava, com o valor e os horários da nova. */
+function trocarLeitura(e: Estado, para: LeituraId, c: Contexto): Saida {
+  const novo: Estado = { ...e, leitura: para, passouValor: true, enviouLink: false, disseLink: false, ofereceuPix: undefined, horario: undefined, opcoes: undefined, recusados: [], esperandoDados: false, tentativas: 0 }
+  const cn = doContexto(novo, c)
+  const frase = `Claro, meu bem! A ${LEITURAS[para].nome} tem ${LEITURAS[para].qtd} perguntas e sai por ${reais(LEITURAS[para].preco)}.`
+  if (e.passo === "horario") return oferecer(novo, cn, cn.livres, `${frase} `)
+  return { mensagens: [frase, retomar(novo, cn)], estado: novo, retoma: true }
+}
+
+/** Horários e link da leitura desta conversa. */
+export const doContexto = (e: Estado, c: Contexto): Contexto => ({ ...c, ...c.leituras?.[e.leitura ?? "alem"] })
+
 export function responder(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
-  const r = decidir(anterior, entradas, c)
+  const r = decidir(anterior, entradas, doContexto(anterior, c))
   return r.mensagens.some((m) => m.includes("por causa do acréscimo do banco")) ? { ...r, estado: { ...r.estado, disseLink: true } } : r
 }
 
@@ -529,17 +566,17 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
   if (estado.passo === "inicio" && !(estado.perguntouLeitura && antes)) {
     // Respondendo "qual leitura?" vale resposta curta: "a dos sentimentos", "a primeira", "a de 97"
     const curta = !estado.perguntouLeitura ? null
-      : /\b(sentimentos?|primeira|6|seis|97|1)\b/.test(t) ? "alem" as const
-      : /\b(love|intenc\w+|segunda|3|tres|39|29|2)\b/.test(t) ? "outra" as const : null
-    const leitura = lerLeitura(t) ?? curta ?? lerLeitura(c.anuncio ?? "")
+      : /\b(sentimentos?|primeira|mais completa|6|seis|97|1)\b/.test(t) ? "alem" as const
+      : /\b(love|intenc\w+|segunda|3|tres|39|29|mais barata|2)\b/.test(t) ? "love" as const : null
+    const leitura = lerLeitura(t) ?? curta ?? lerLeitura(estado.anuncio ?? c.anuncio ?? "")
     if (!leitura && estado.perguntouLeitura === 1) {
       if (soCumprimento(t) || ESPERA.test(t)) return { mensagens: [], estado }
       return {
-        mensagens: ["As duas são com tarot e baralho cigano, meu bem. A Além dos Sentimentos tem 6 perguntas e é a mais completa. A Intenções do Love tem 3.", "Qual das duas você prefere?"],
+        mensagens: ["As duas são com tarot e baralho cigano, meu bem. A Além dos Sentimentos tem 6 perguntas e é a mais completa. A Intenções do Love tem 3.", QUAL_DAS_DUAS],
         estado: { ...estado, perguntouLeitura: 2 },
       }
     }
-    if (leitura === "outra") return parar(estado, "quer outra leitura", [`Oie meu bem, ${saudacao(c.horaLocal)}! 🌷\nJá te explico tudo por aqui.`])
+    if (leitura === "outra" || (leitura === "love" && !c.leituras?.love)) return parar(estado, "quer outra leitura", [`Oie meu bem, ${saudacao(c.horaLocal)}! 🌷\nJá te explico tudo por aqui.`])
     if (!leitura) {
       if (estado.perguntouLeitura) return parar(estado, "não disse qual leitura", [JA_RESPONDO])
       return {
@@ -550,10 +587,11 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
         estado: { ...estado, perguntouLeitura: 1 },
       }
     }
-    let msgs = abertura(c)
+    const com: Estado = { ...estado, leitura }
+    let msgs = abertura(com, c)
     if (estado.perguntouLeitura) msgs = msgs.slice(1) // já cumprimentou
-    if (pedePreco(t)) msgs.splice(-1, 0, PRECO_RESPOSTA)
-    return { mensagens: msgs, estado: { ...estado, passo: "formato", tentativas: 0, passouValor: pedePreco(t) } }
+    if (pedePreco(t)) msgs.splice(-1, 0, L(com).resposta)
+    return { mensagens: msgs, estado: { ...com, passo: "formato", tentativas: 0, passouValor: pedePreco(t) } }
   }
 
   if (estado.passo === "inicio") return { mensagens: [], estado }
@@ -568,7 +606,7 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
     }
     const foge = t.length <= 90 && !/\bele\b/.test(t) && (PIX.test(t) ? PRECO_NO_PIX.test(t) : FOGE_DO_LINK.test(t))
     if (foge && !(estado.ofereceuPix && DESISTE.test(t))) {
-      return { mensagens: ["No Pix ela sai por R$ 97, meu bem, sem acréscimo. Pode ser no Pix?"], estado: { ...estado, ofereceuPix: "esperando" } }
+      return { mensagens: [`No Pix ela sai por ${reais(L(estado).preco)}, meu bem, sem acréscimo. Pode ser no Pix?`], estado: { ...estado, ofereceuPix: "esperando" } }
     }
     if (estado.ofereceuPix === "esperando" && t && !soCumprimento(t.replace(/\b(sim|ok|ta|bom|certo)\b/g, "quero")) && !ESPERA.test(t)) {
       const de: Estado = { ...estado, ofereceuPix: "sim" }
@@ -584,10 +622,26 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
     return parar(estado, "não quis agora", ["Tudo bem, meu bem! Quando quiser, é só me chamar 💜"])
   }
 
+  // Perguntou da outra leitura ou quer trocar
+  const falou = lerLeitura(t)
+  const atual = estado.leitura ?? "alem"
+  const duas = Boolean(c.leituras?.love) && t.length <= 120
+  if (duas && !antes && estado.passo !== "comprovante" && ((falou && falou !== "outra" && falou !== atual) || (!falou && DIFERENCA_LEITURAS.test(t)))) {
+    if (falou && (estado.enviouLink || (!t.includes("?") && QUER_TROCAR.test(t)) || t.replace(NOMES_LEITURA, "").replace(/[^a-z]/g, "").length < 3)) return trocarLeitura(estado, falou as LeituraId, c)
+    return {
+      mensagens: ["As duas são com tarot e baralho cigano, meu bem. A Além dos Sentimentos tem 6 perguntas e sai por R$ 97. A Intenções do Love tem 3 perguntas e sai por R$ 39.", QUAL_DAS_DUAS],
+      estado: { ...estado, enviouLink: true, passouValor: true },
+    }
+  }
+  if (duas && falou && falou !== "outra" && falou !== atual && estado.passo === "comprovante") return parar(estado, `quer trocar para a ${LEITURAS[falou].nome}`, [JA_RESPONDO])
+
   if (estado.enviouLink && !antes && t && !soCumprimento(t.replace(/\bsim\b/g, "quero"))) {
     const seguir: Estado = { ...estado, enviouLink: false }
     const qual = lerLeitura(t)
-    if (qual === "alem" || /\b(ess[ae] mesm[ao]|ess[ae]|est[ae]|a primeira|seguir|continuar|sentimentos?)\b/.test(t) || /^(sim|quero|quero sim|pode ser|ok|vamos)[.! ]*$/.test(t)) {
+    // "a primeira", "a de 6", "a mais barata", depois de ver as duas
+    const curta = !duas || t.length > 40 ? null : /\b(sentimentos?|primeira|mais completa|maior|6|seis|97)\b/.test(t) ? "alem" as const : /\b(love|segunda|mais barata|menor|3|tres|39)\b/.test(t) ? "love" as const : null
+    if (curta) return curta === atual ? { mensagens: [`Perfeito, meu bem! ${retomar(seguir, c)}`], estado: seguir } : trocarLeitura(estado, curta, c)
+    if (qual === atual || /\b(ess[ae] mesm[ao]|ess[ae]|est[ae]|a primeira|seguir|continuar|sentimentos?)\b/.test(t) || /^(sim|quero|quero sim|pode ser|ok|vamos)[.! ]*$/.test(t)) {
       return { mensagens: [`Perfeito, meu bem! ${retomar(seguir, c)}`], estado: seguir }
     }
     if (qual === "outra" || (t.length <= 80 && !t.includes("?") && /\b(outra|gostei d[aeo]|quero (a|o|essa|uma)|prefiro (a|o)|lacos|mandala|onde esta|resumo|sintonia|templo|avulsa|anual|mapa|visao|segredos|futuro|analise)\b/.test(t) && !lerFormato(t))) {
@@ -634,7 +688,7 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
     if (f === "duvida" || f === "tanto-faz") {
       return {
         mensagens: [
-          "As duas são a mesma leitura, meu bem, com as 6 perguntas. Na foto e áudio eu te mando a foto das cartas e explico por áudio. Nos vídeos, você vê as cartas enquanto eu explico.",
+          `As duas são a mesma leitura, meu bem, com as ${L(estado).qtd} perguntas. Na foto e áudio eu te mando a foto das cartas e explico por áudio. Nos vídeos, você vê as cartas enquanto eu explico.`,
           "Qual você prefere?",
         ],
         estado: de,
@@ -893,6 +947,13 @@ export function lembrete(estado: Estado): Saida {
     mensagens: [estado.pagamento && faltaDados(estado) ? `Me manda ${faltaDados(estado)}, meu bem?` : `Me diz só mais uma coisa, meu bem. ${FORMA}`],
     estado: { ...estado, lembrou: true },
   }
+}
+
+/** Dias que já chegaram no máximo de atendimentos daquela leitura. */
+export function diasCheios(marcados: Date[], max: number) {
+  const n = new Map<string, number>()
+  for (const d of marcados) n.set(diaBsb(d), (n.get(diaBsb(d)) ?? 0) + 1)
+  return new Set([...n].filter(([, q]) => q >= max).map(([dia]) => dia))
 }
 
 /** Inícios livres: dentro do expediente, fora da pausa e do que já está ocupado. */

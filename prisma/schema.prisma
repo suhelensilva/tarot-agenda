@@ -719,7 +719,8 @@ model DailyImage {
 model WaBotSettings {
   id         String   @id @default(cuid())
   userId     String   @unique
-  enabled    Boolean  @default(false) // liga o teste. Só responde quem está em testPhones
+  enabled    Boolean  @default(false) // liga o bot para quem está em testPhones
+  aoVivo     Boolean  @default(false) // responde também cliente de verdade: gente nova ou de anúncio
   testPhones String[] @default([])
   serviceId  String?  // tiragem do fluxo (duração para achar horário livre)
   pixKey     String?  // sem chave, manda um aviso no lugar

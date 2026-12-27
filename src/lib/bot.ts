@@ -1,11 +1,12 @@
 import { prisma } from "@/lib/prisma"
 import { sendText, sendTyping } from "@/lib/evolution"
 import { intlPhone, localHour, randomBetween } from "@/lib/wa-queue"
-import { aindaMandar, horariosLivres, lembrete, normalizar, responder, type Contexto, type Entrada, type Estado, type Saida } from "@/lib/bot-fluxo"
+import { aindaMandar, diaBsb, diasCheios, doContexto, horariosLivres, lembrete, lerLeitura, normalizar, precoDe, responder, type Contexto, type Entrada, type Estado, type LeituraId, type Saida } from "@/lib/bot-fluxo"
 
 // Liga as regras da conversa (bot-fluxo) ao WhatsApp e à agenda.
-// MODO DE TESTE: só existe resposta para número que está em testPhones. Para qualquer
-// outro, nada é gravado, registrado nem respondido.
+// testPhones: começa com "testar bot". Os outros números só são atendidos com "aoVivo" ligado, e
+// só gente nova ou de anúncio: quem já foi atendida, ou com quem ela já está falando, nunca.
+// Com "aoVivo" desligado, ninguém mais é respondido; só fica anotado o número com quem ela falou.
 
 const ESPERA_MS = 8_000 // silêncio antes de responder, para ler tudo que ela mandou em pedaços
 const TRAVA_MS = 4 * 60_000
@@ -20,6 +21,8 @@ export function chaveTelefone(raw: string) {
   return d.slice(2, 4) + d.slice(-8)
 }
 
+const ELA_ASSUMIU = "a Suhelen assumiu"
+
 type EvoMsg = {
   key?: { remoteJid?: string; remoteJidAlt?: string; fromMe?: boolean; id?: string }
   message?: Record<string, unknown> & {
@@ -29,6 +32,7 @@ type EvoMsg = {
     documentMessage?: { caption?: string }
   }
   messageTimestamp?: number | string
+  contextInfo?: unknown
 }
 export type EvoEvento = { event?: string; instance?: string; data?: EvoMsg }
 
@@ -43,6 +47,34 @@ function lerEntrada(m: EvoMsg["message"]): Entrada | null {
   return { texto: "", tipo: "outro" }
 }
 
+type Anuncio = { title?: string; body?: string; sourceType?: string; ctwaClid?: string }
+/** Texto do anúncio, quando a primeira mensagem veio de um clique nele. */
+export function lerAnuncio(data: EvoMsg): string | null {
+  const dentro = Object.values(data.message ?? {}).map((v) => (v && typeof v === "object" ? (v as { contextInfo?: unknown }).contextInfo : null))
+  for (const ci of [data.contextInfo, ...dentro] as ({ externalAdReply?: Anuncio } | null | undefined)[]) {
+    const ad = ci?.externalAdReply
+    if (ad && (ad.ctwaClid || ad.sourceType === "ad")) return `${ad.title ?? ""} ${ad.body ?? ""}`.trim() || "anúncio"
+  }
+  return null
+}
+
+// Sem anúncio, só entra em conversa que é claramente de cliente: o "oi" de um parente não abre o bot
+const PARECE_CLIENTE = /\b(tarot|taro|baralho cigano|leituras?|tiragens?|tiragem|consulta|anuncio|intenc(oes|ao) do love|alem dos sentimentos)\b|\b(saber|quero|queria|posso ter|gostaria de) mais (sobre|informac\w+|detalhes)\b|\bmais informac\w+\b/
+
+/** O bot atende essa pessoa? Só gente nova ou de anúncio, e nunca quem já passou por atendimento. */
+export async function podeAtender(userId: string, phone: string, texto: string, anuncio: string | null) {
+  const final = phone.slice(-4)
+  const parecidos = await prisma.client.findMany({
+    where: { userId, phone: { contains: final }, appointments: { some: {} } },
+    select: { phone: true },
+  })
+  if (parecidos.some((x) => chaveTelefone(x.phone) === chaveTelefone(phone))) return false
+  if (anuncio) return true
+  const doisDias = new Date(Date.now() - 48 * 3600_000)
+  const origens = await prisma.waLeadSource.findMany({ where: { userId, phone: { endsWith: phone.slice(-8) }, createdAt: { gt: doisDias } }, select: { phone: true } })
+  return origens.some((o) => chaveTelefone(o.phone) === chaveTelefone(phone)) || PARECE_CLIENTE.test(normalizar(texto)) || Boolean(lerLeitura(texto))
+}
+
 /** Recebe um aviso da Evolution. Devolve o que processar depois da resposta, ou null para ignorar. */
 export async function receber(ev: EvoEvento): Promise<{ chatId: string; em: Date } | null> {
   if (ev.event !== "messages.upsert" || !ev.instance || !ev.data?.key?.id) return null
@@ -54,7 +86,10 @@ export async function receber(ev: EvoEvento): Promise<{ chatId: string; em: Date
   const cfg = await prisma.whatsappConfig.findUnique({ where: { instanceId: ev.instance }, select: { userId: true } })
   if (!cfg) return null
   const settings = await prisma.waBotSettings.findUnique({ where: { userId: cfg.userId } })
-  if (!settings?.enabled || !settings.testPhones.some((p) => chaveTelefone(p) === chaveTelefone(phone))) return null
+  if (!settings?.enabled) return null
+  const deTeste = ehTeste(settings, phone)
+  // Desligado para clientes, só anota com quem ELA fala, para o bot não entrar nessas conversas depois
+  if (!deTeste && !settings.aoVivo && !key.fromMe) return null
 
   // Mensagem velha entregue numa reconexão não deve abrir conversa
   if (messageTimestamp && Date.now() - Number(messageTimestamp) * 1000 > 5 * 60_000) return null
@@ -66,12 +101,17 @@ export async function receber(ev: EvoEvento): Promise<{ chatId: string; em: Date
   if (key.fromMe) {
     // Texto que não saiu do bot = ela mesma escreveu: o bot sai da conversa
     const chat = await prisma.waBotChat.findUnique({ where: onde })
+    if (!chat && !deTeste) {
+      // Ela falou primeiro com essa pessoa: o bot não entra nessa conversa
+      await prisma.waBotChat.createMany({ data: [{ userId: cfg.userId, phone, state: { passo: "humano", motivo: ELA_ASSUMIU } }], skipDuplicates: true })
+      return null
+    }
     if (!chat || chat.outbox.some((o) => normalizar(o) === normalizar(entrada.texto))) return null
     const estado = chat.state as Estado
-    if (estado.passo && estado.motivo !== "a Suhelen assumiu") {
+    if (estado.passo && estado.motivo !== ELA_ASSUMIU) {
       await prisma.waBotChat.update({
         where: { id: chat.id },
-        data: { state: { ...estado, passo: "humano", motivo: "a Suhelen assumiu" }, inbox: [], remindAt: null },
+        data: { state: { ...estado, passo: "humano", motivo: ELA_ASSUMIU }, inbox: [], remindAt: null },
       })
     }
     return null
@@ -81,14 +121,28 @@ export async function receber(ev: EvoEvento): Promise<{ chatId: string; em: Date
   // No teste a conversa só começa (ou recomeça) com "testar bot": quem testa também fala
   // com ela normalmente, e o bot não pode entrar nessas conversas.
   // "testar bot" abre como quem veio do Além dos Sentimentos; o que vier depois vira a primeira
-  // mensagem ("testar bot quero saber mais sobre isso").
-  const teste = normalizar(entrada.texto).match(/^testar bot\b\s*(.*)$/)
+  // mensagem ("testar bot quero saber mais sobre isso"). "testar bot love" ou "39" abre a de R$ 39.
+  const teste = deTeste ? normalizar(entrada.texto).match(/^testar bot\b\s*(.*)$/) : null
   const comeca = Boolean(teste)
   if (comeca) await apagarTeste(cfg.userId, phone)
   if (comeca) await prisma.waBotChat.deleteMany({ where: { userId: cfg.userId, phone } })
-  const chat = comeca
-    ? (entrada.texto = teste?.[1] || "oi, quero saber da Além dos Sentimentos", await prisma.waBotChat.create({ data: { userId: cfg.userId, phone, state: { passo: "inicio" } } }))
+  let chat = comeca
+    ? (entrada.texto = /^(love|(a )?(de )?39|intenc\w+( do love)?)$/.test(teste?.[1] ?? "") ? "oi, quero saber da Intenções do Love" : teste?.[1] || "oi, quero saber da Além dos Sentimentos", await prisma.waBotChat.create({ data: { userId: cfg.userId, phone, state: { passo: "inicio" } } }))
     : await prisma.waBotChat.findUnique({ where: onde })
+  if (!deTeste) {
+    const anuncio = lerAnuncio(ev.data)
+    const e = chat?.state as Estado | undefined
+    // Não quis da outra vez, sem ela ter entrado na conversa, e agora clicou em outro anúncio
+    const voltou = Boolean(chat && anuncio && e?.passo === "humano" && e.motivo !== ELA_ASSUMIU && Date.now() - chat.updatedAt.getTime() > 86400_000)
+    if (!chat || voltou) {
+      if (!(await podeAtender(cfg.userId, phone, entrada.texto, anuncio))) return null
+      const state = { passo: "inicio", ...(anuncio ? { anuncio } : {}) }
+      if (voltou) await prisma.waBotChat.deleteMany({ where: { id: chat!.id } })
+      // Duas mensagens juntas: só uma cria a conversa, a outra entra nela
+      await prisma.waBotChat.createMany({ data: [{ userId: cfg.userId, phone, state }], skipDuplicates: true })
+      chat = await prisma.waBotChat.findUnique({ where: onde })
+    }
+  }
   if (!chat || ["humano", "fim"].includes((chat.state as Estado).passo)) return null
   // Num comando só, para duas mensagens juntas não se atropelarem
   const gravou = await prisma.$executeRaw`
@@ -103,6 +157,20 @@ export async function receber(ev: EvoEvento): Promise<{ chatId: string; em: Date
 const TITULO_TESTE = "TESTE BOT: "
 const ehTeste = (s: { testPhones: string[] }, phone: string) => s.testPhones.some((p) => chaveTelefone(p) === chaveTelefone(phone))
 
+type Config = { serviceId: string | null; payLink: string | null; payLinkPrice: number | null; leituras: unknown }
+type Venda = { serviceId: string; preco?: number; payLink?: string | null; payLinkPrice?: number | null; maxPorDia?: number }
+
+/** O que o bot vende: a leitura principal e as que estão em "leituras". */
+function vendas(s: Config): Partial<Record<LeituraId, Venda>> {
+  return {
+    ...(s.serviceId ? { alem: { serviceId: s.serviceId, payLink: s.payLink, payLinkPrice: s.payLinkPrice } } : {}),
+    ...(s.leituras as Partial<Record<LeituraId, Venda>> | null),
+  }
+}
+
+const doServico = (serviceId: string) => ({ OR: [{ serviceId }, { extraServiceIds: { has: serviceId } }] })
+const meiaNoite = (d: Date) => new Date(`${diaBsb(d)}T00:00:00-03:00`)
+
 /** Recomeçou o teste: tira da agenda só o agendamento que o próprio bot criou no teste anterior. */
 async function apagarTeste(userId: string, phone: string) {
   const chat = await prisma.waBotChat.findUnique({ where: { userId_phone: { userId, phone } }, select: { state: true } })
@@ -116,9 +184,11 @@ const meioDia = (ymd?: string) => (ymd ? new Date(`${ymd}T12:00:00Z`) : null)
  * Cria o agendamento de verdade, como a tela da agenda faz. Não marca como pago: o Pix quem
  * confere é ela. Devolve null se o horário foi ocupado nesse meio tempo.
  */
-export async function agendar(chat: { userId: string; phone: string }, e: Estado, s: { serviceId: string | null; testPhones: string[] }): Promise<string | null> {
+export async function agendar(chat: { userId: string; phone: string }, e: Estado, s: Config & { testPhones: string[] }): Promise<string | null> {
   const { userId, phone } = chat
-  const servico = s.serviceId ? await prisma.service.findFirst({ where: { id: s.serviceId, userId } }) : null
+  const leitura = e.leitura ?? "alem"
+  const venda = vendas(s)[leitura]
+  const servico = venda ? await prisma.service.findFirst({ where: { id: venda.serviceId, userId } }) : null
   if (!e.horario || !servico) throw new Error("sem horário ou serviço para agendar")
   const inicio = new Date(e.horario)
   const fim = new Date(inicio.getTime() + servico.duration * 60_000)
@@ -134,6 +204,11 @@ export async function agendar(chat: { userId: string; phone: string }, e: Estado
       await tx.agendaBlock.findFirst({ where: onde, select: { id: true } }),
     ]
     if (ocupado || trancado) return null
+    if (venda?.maxPorDia) {
+      const dia = meiaNoite(inicio)
+      const doDia = await tx.appointment.count({ where: { userId, status: { not: "CANCELLED" }, startTime: { gte: dia, lt: new Date(dia.getTime() + 86400_000) }, ...doServico(servico.id) } })
+      if (doDia >= venda.maxPorDia) return null
+    }
 
     // Procura pelo telefone (com ou sem 55 e nono dígito) antes de cadastrar, para não duplicar
     const final = phone.slice(-4)
@@ -167,7 +242,7 @@ export async function agendar(chat: { userId: string; phone: string }, e: Estado
         title: `${teste ? TITULO_TESTE : ""}${servico.name} — ${nome}`,
         startTime: inicio, endTime: fim,
         notes: notas, motivo: e.relato ?? null,
-        amountPaid: servico.price, paymentStatus: "Pendente",
+        amountPaid: venda?.preco ?? precoDe(leitura), paymentStatus: "Pendente",
         deliveryFormat: e.formato ?? null,
       },
       select: { id: true },
@@ -187,7 +262,7 @@ export async function agendar(chat: { userId: string; phone: string }, e: Estado
 }
 
 /** Chegou o comprovante: agenda antes de dizer que está confirmado. Se não der, ela assume. */
-async function confirmar(chat: { userId: string; phone: string }, r: Saida, s: { serviceId: string | null; testPhones: string[] }): Promise<Saida> {
+async function confirmar(chat: { userId: string; phone: string }, r: Saida, s: Config & { testPhones: string[] }): Promise<Saida> {
   const recebi = (motivo: string): Saida => ({
     mensagens: ["Recebi, meu bem! Já confirmo o seu horário por aqui, tá bom?"],
     estado: { ...r.estado, passo: "humano", motivo },
@@ -201,32 +276,49 @@ async function confirmar(chat: { userId: string; phone: string }, r: Saida, s: {
   }
 }
 
-async function contexto(userId: string, phone: string, s: { serviceId: string | null; pixKey: string | null; payLink: string | null; payLinkPrice: number | null }): Promise<Contexto> {
+export async function contexto(userId: string, phone: string, s: Config & { pixKey: string | null }): Promise<Contexto> {
+  const venda = vendas(s)
+  const ids = Object.values(venda).map((v) => v.serviceId)
   const agora = new Date()
   const ate = new Date(agora.getTime() + 15 * 86400_000)
   const duasHoras = new Date(agora.getTime() - 2 * 3600_000)
-  const [expediente, apts, blocos, servico, origens, outras] = await Promise.all([
+  const [expediente, apts, blocos, servicos, origens, outras, vendidos] = await Promise.all([
     prisma.availability.findMany({ where: { userId } }),
     prisma.appointment.findMany({ where: { userId, status: { not: "CANCELLED" }, endTime: { gt: agora }, startTime: { lt: ate } }, select: { startTime: true, endTime: true } }),
     prisma.agendaBlock.findMany({ where: { userId, endTime: { gt: agora }, startTime: { lt: ate } }, select: { startTime: true, endTime: true } }),
-    s.serviceId ? prisma.service.findFirst({ where: { id: s.serviceId, userId }, select: { duration: true } }) : null,
+    prisma.service.findMany({ where: { id: { in: ids }, userId }, select: { id: true, duration: true } }),
     // A Meta grava o número às vezes sem o nono dígito: procura pelo final e confere depois
-    prisma.waLeadSource.findMany({ where: { userId, phone: { endsWith: phone.slice(-8) } }, select: { phone: true, headline: true, body: true } }),
+    prisma.waLeadSource.findMany({ where: { userId, phone: { endsWith: phone.slice(-8) } }, select: { phone: true, headline: true, body: true }, orderBy: { createdAt: "desc" } }),
     prisma.waBotChat.findMany({ where: { userId, phone: { not: phone }, updatedAt: { gt: duasHoras } }, select: { state: true } }),
+    // Desde a meia-noite, para contar também o que já foi atendido hoje no limite do dia
+    prisma.appointment.findMany({ where: { userId, status: { not: "CANCELLED" }, startTime: { gte: meiaNoite(agora), lt: ate }, OR: ids.map(doServico) }, select: { startTime: true, serviceId: true, extraServiceIds: true } }),
   ])
   // Quem já recebeu a chave segura o horário por 2 horas: não oferece o mesmo para outra pessoa
-  const duracao = servico?.duration ?? 60
-  const seguros = outras.map((o) => o.state as Estado)
-    .filter((e) => e.horario && (e.passo === "comprovante" || e.esperandoDados))
-    .map((e) => ({ startTime: new Date(e.horario!), endTime: new Date(new Date(e.horario!).getTime() + duracao * 60_000) }))
+  const duracao = (id: LeituraId) => servicos.find((x) => x.id === venda[id]?.serviceId)?.duration ?? 60
+  const segurando = outras.map((o) => o.state as Estado).filter((e) => e.horario && (e.passo === "comprovante" || e.esperandoDados))
+  const seguros = segurando.map((e) => ({ startTime: new Date(e.horario!), endTime: new Date(new Date(e.horario!).getTime() + duracao(e.leitura ?? "alem") * 60_000) }))
+  const leituras: NonNullable<Contexto["leituras"]> = {}
+  for (const [id, v] of Object.entries(venda) as [LeituraId, Venda][]) {
+    if (!servicos.some((x) => x.id === v.serviceId)) continue
+    const livres = horariosLivres(expediente, [...apts, ...blocos, ...seguros], duracao(id), agora)
+    const cheios = !v.maxPorDia ? new Set<string>() : diasCheios([
+      ...vendidos.filter((a) => a.serviceId === v.serviceId || a.extraServiceIds.includes(v.serviceId)).map((a) => a.startTime),
+      ...segurando.filter((e) => (e.leitura ?? "alem") === id).map((e) => new Date(e.horario!)),
+    ], v.maxPorDia)
+    leituras[id] = {
+      livres: livres.filter((d) => !cheios.has(diaBsb(d))),
+      link: v.payLink && v.payLinkPrice ? { url: v.payLink, valor: v.payLinkPrice } : null,
+    }
+  }
   const origem = origens.find((o) => chaveTelefone(o.phone) === chaveTelefone(phone))
   return {
     agora,
     anuncio: origem ? `${origem.headline ?? ""} ${origem.body ?? ""}` : null,
     horaLocal: localHour(phone, agora),
     foraDoBrasil: !phone.startsWith("55"),
-    livres: horariosLivres(expediente, [...apts, ...blocos, ...seguros], duracao, agora),
-    link: s.payLink && s.payLinkPrice ? { url: s.payLink, valor: s.payLinkPrice } : null,
+    livres: leituras.alem?.livres ?? [],
+    link: leituras.alem?.link ?? null,
+    leituras,
     chavePix: s.pixKey ?? "(TESTE: aqui vai a sua chave Pix)",
   }
 }
@@ -300,7 +392,7 @@ export async function processar(chatId: string, em?: Date) {
       const lidas = inbox.map((e) => ({ ...e, antes: Boolean(estado.perguntouEm && e.em && e.em < estado.perguntouEm) }))
       const ctx = await contexto(chat.userId, chat.phone, s)
       const r = responder(estado, lidas, ctx)
-      await enviar(chat, r.estado.passo === "fim" ? await confirmar(chat, r, s) : r, ctx)
+      await enviar(chat, r.estado.passo === "fim" ? await confirmar(chat, r, s) : r, doContexto(r.estado, ctx))
     }
   } catch (e) {
     // Não tenta de novo sozinho: melhor ela assumir do que a pessoa receber em dobro
