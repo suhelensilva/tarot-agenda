@@ -577,6 +577,16 @@ export function lerLeitura(texto: string): LeituraId | "outra" | null {
   return achou.length === 1 ? achou[0] : null
 }
 
+// Quem lê e responde é ela. Pega só a frase inteira, para não confundir com "vc faz a leitura hoje?" ou "vc faz leitura de trabalho?"
+const O_QUE_ELA_FAZ = "(as |a |essas |essa |todas as |todas |o )?(\\d |tres |seis )?(perguntas?|leituras?|tiragem|tiragens|jogo|cartas)( todas| da leitura| dessa leitura)?"
+const ELA_QUE_FAZ = new RegExp(
+  "^(oi+ |ola |e |mas |mais |ai |entao |so uma duvida |me diz |amor |moca )*(" +
+  "(e |eh |sera |seria )?(voce|vc|tu|ce|a suhelen|a suelen)( mesm[ao])?( e)?( que| quem)?( vai| ira| mesm[ao])* (responde|responder|respondera|faz|fazer|le|ler|tira|tirar|joga|jogar) " + O_QUE_ELA_FAZ +
+  "|quem( e)?( que)?( vai| ira)? (responde|responder|faz|fazer|le|ler|tira|tirar) " + O_QUE_ELA_FAZ +
+  "|" + O_QUE_ELA_FAZ + " (e|sao|quem|vai ser|e respondida|sao respondidas)( e)? (voce|vc|por voce|por vc|com voce|com vc)( mesm[ao])?( que| quem)?( responde| faz| le)?" +
+  ")( mesm[ao]| ne| amor| meu bem| moca| entao| pra mim| para mim)*[?!. ]*$"
+)
+
 const AGUARDO = "Fico no aguardo do comprovante para confirmar o seu horário, tá bom?"
 
 /** A pergunta que ficou em aberto, para voltar ao roteiro depois de responder outra coisa. */
@@ -798,6 +808,13 @@ const cap = (x: string) => x[0].toUpperCase() + x.slice(1)
 /** Perguntas que aparecem em qualquer ponto e não mudam o roteiro. */
 function perguntaSolta(t: string, e: Estado, c: Contexto): Saida | null {
   if (t.length > 160) return null
+  // "e vc responde as 3 perguntas?", "é você que faz a leitura?"
+  if (t.length <= 80 && ELA_QUE_FAZ.test(t)) {
+    const comoVem = e.formato === "Foto e áudio" ? "Eu te mando a foto das cartas e explico tudo por áudio."
+      : e.formato === "Vídeo gravado" ? "Eu te mando em vídeos, e você vê as cartas enquanto eu explico."
+      : "Na foto e áudio, eu te mando a foto das cartas e explico tudo por áudio. Nos vídeos, você vê as cartas enquanto eu explico."
+    return dizerEVoltar(`Sim, amor! Sou eu que respondo as ${L(e).qtd + (e.extras ?? 0)} perguntas. ${comoVem}`, e, c)
+  }
   // Nome que aparece no Pix
   if (/\btitular da chave\?/.test(t)) return dizerEVoltar("Isso mesmo, meu bem! Flávia Suelen da Silva.", e, c)
   if (e.pagamento !== "link" && !/\b(dele|dela|meu nome)\b/.test(t) && (/\bnome\b.{0,25}\b(pix|chave|aparece|conta|titular|cnpj|recebedor)\b|\b(pix|chave|conta|cnpj)\b.{0,20}\b(nome|de quem|quem)\b|\b(em nome de quem|no nome de quem|quem e o titular)\b/.test(t))) {

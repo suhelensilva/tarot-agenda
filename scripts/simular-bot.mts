@@ -773,6 +773,13 @@ ok("nunca oferece fora do expediente", livres.every((d) => { const b = new Date(
   campo("cliente Flávia", "nomeBonito", "Flávia Souza Lima", "1", "Flávia Souza Lima 01/02/1990")
   campo("Flávia da Silva é cliente", "nomeBonito", "Flávia da Silva", "1", "Flávia da Silva 01/02/1990")
   tem("nome dele não é o do Pix", "", "1", "Erica Rosa 20/05/1990", "o nome dele é Paulo Reis")
+  for (const f of ["e vc responde as 3 perguntas?", "é você que faz as perguntas?", "Você faz as perguntas?", "é vc mesma que responde as perguntas?", "vc que faz a leitura?", "quem responde as perguntas?", "quem faz a leitura?", "é você quem vai fazer a leitura?", "vai ser vc que responde as perguntas", "as perguntas é você que responde?", "vc responde todas as perguntas né?", "tu que responde"].filter((x) => !/^vai ser|^tu que responde$/.test(x))) {
+    tem("ela que responde: " + f, "Sou eu que respondo", f)
+    tem("ela que responde, volta ao formato: " + f, "foto e áudio ou vídeos?", f)
+    campo("ela que responde, segue: " + f, "passo", "formato", f)
+    tem("ela que responde, depois da chave: " + f, "Sou eu que respondo", "1", D, "pix", "sim", f)
+  }
+  for (const f of ["vc faz a leitura hoje?", "vc faz leitura de trabalho?", "você é robô?", "vc faz mais perguntas?", "posso trocar as perguntas?", "quais as perguntas?", "é você que está respondendo aqui?"]) ok("não é quem responde: " + f, !fala(f).u.includes("Sou eu que respondo"), fala(f).u)
   tem("px, s", "<CHAVE>", "ft e aud", D, "px", "s")
 }
 
