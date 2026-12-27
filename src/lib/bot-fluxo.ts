@@ -9,6 +9,8 @@ export type LeituraId = "alem" | "love"
 
 export type Estado = {
   passo: Passo
+  manterHorario?: boolean // perguntou se deixa o horário já combinado
+  confirmaTroca?: string // perguntou se quer mesmo trocar o horário; guarda o que a pessoa tinha pedido
   esperaPerguntas?: boolean // vai mandar perguntas dela (trocadas ou a mais)
   perguntasDela?: string[]
   extras?: number // perguntas a mais, R$ 20 cada
@@ -711,6 +713,49 @@ export function responder(anterior: Estado, recebidas: Entrada[], c: Contexto): 
   return r.mensagens.some((m) => m.includes("por causa do acréscimo do banco")) ? { ...r, estado: { ...r.estado, disseLink: true } } : r
 }
 
+// "vou estar no trabalho", "não vou estar online", "trabalho nesse horário", "vou estar ocupada"
+const OCUPADA = /\b(vou (estar|ta|tar|ficar)|estarei|(to|tou|estou|fico|tenho que (estar|ficar))) ([a-z]+ ){0,3}?(trabalho|trabalhando|servico|ocupad[ao]|rua|fora|viajando|viagem|dirigindo|reuniao|medico|dentista|consulta|academia|faculdade|escola|curso|aula|igreja|culto|estrada|onibus|offline|sem (internet|sinal|celular)|outr[oa] (lugar|canto|lado|coisa|compromisso)|longe do celular)\b|\bvou (trabalhar|sair|viajar)\b|\b(eu )?(trabalho|estudo|dou aula) (ate|nes[st]e|nes[st]a|es[st]e|hoje|amanha|de (manha|tarde|noite)|a (tarde|noite)|o dia (todo|inteiro))\b|\btenho (um |outro )?(compromisso|aula|medico|consulta|reuniao|culto)\b|\bnao (vou|posso|consigo|vou conseguir|vou poder|da pra|da para) (estar|ficar|ta|tar|mexer|entrar|olhar)( \w+){0,2} (online|on line|on|disponivel|celular|whats\w*)\b|\b(sem|nao tenho|nao vou ter) (internet|sinal|wifi)\b/
+const TEM_QUE_ONLINE = /\b(preciso|precisa|tenho que|tem que|necessario|obrigatorio)( eu)? (estar|ficar|ta|tar) (online|on line|on|disponivel|presente|no (celular|whats\w*)|ai)\b|\b(posso|da pra|da para|consigo) (eu )?(ver|ouvir|assistir|olhar|ler)\b.{0,25}\b(depois|mais tarde|outra hora|outro (dia|horario)|quando|a noite)\b/
+const NAO_PRECISA = "ocê não precisa estar online na hora da leitura. Esse horário é só para eu iniciar o seu atendimento, e você vê no momento que quiser."
+
+/** A pessoa acha que tem que estar online: explica que não, e só troca o horário se ela quiser mesmo. */
+function naoPrecisaOnline(t: string, e: Estado, entradas: Entrada[], c: Contexto): Saida | null {
+  const combinado = !!e.horario && !e.esperandoDados && (e.passo === "horario" || e.passo === "comprovante")
+  const segue = (de: Estado, texto: string) => decidir({ ...de, passo: "horario" }, [{ texto, tipo: "texto" }], c)
+  const manter = (de: Estado): Saida => de.passo === "horario" ? segue(de, "sim") : { mensagens: ["Perfeito, meu bem!", retomar(de, c)], estado: de, retoma: true }
+
+  if (e.confirmaTroca !== undefined && combinado) {
+    const de: Estado = { ...e, confirmaTroca: undefined }
+    const quer = t.replace(/^(sim|s|quero( sim)?|isso|claro|pode ser|nao)[ ,.!]+/, "").replace(new RegExp(OCUPADA, "g"), " ").trim()
+    // Já disse para quando: "sim, às 19h", "prefiro à noite"
+    if (/\b(mais (tarde|cedo)|outro (horario|dia)|noite|tarde|manha|amanha|depois d|domingo|segunda|terca|quarta|quinta|sexta|sabado)\b|\b\d{1,2} ?(h|hs|hrs|horas?|:\d{2})/.test(quer) && !/\bnao precisa\b|^(nao|n)\b/.test(quer)) return segue(de, quer)
+    if (/^(nao|n|nn|nao precisa)\b|\b(deixa|deixar|manter|mantem|mantenha|esse mesmo|nesse mesmo|esse horario|nesse horario|nao precisa|assim mesmo|como (ta|esta))\b/.test(t)) return manter(de)
+    if (/^(ah+ |a |entao |ata )*(ok|ta( bom| bem)?|tudo bem|beleza|blz|entendi|pode ser|pode|certo|que bom|otimo)\b/.test(t)) return { mensagens: [`Então deixo ${falarHorario(new Date(e.horario!), c.agora, c.foraDoBrasil)} mesmo, meu bem?`], estado: de.passo === "horario" ? de : { ...de, confirmaTroca: undefined, manterHorario: true } }
+    if (SIM.test(t) || /\b(certeza|trocar|troca|mudar|quero|prefiro)\b/.test(t)) return segue(de, e.confirmaTroca || "tem mais tarde?")
+    delete e.confirmaTroca
+  }
+  if (e.manterHorario) {
+    const de: Estado = { ...e, manterHorario: undefined }
+    if (SIM.test(t) && t.length <= 40) return manter(de)
+    if (/^(nao|n)\b/.test(t) && t.length <= 40) return segue(de, "tem mais tarde?")
+    delete e.manterHorario
+  }
+
+  if (t.length > 160) return null
+  if (TEM_QUE_ONLINE.test(t)) return { mensagens: [`Não precisa, meu bem! V${NAO_PRECISA}`, retomar(e, c)], estado: e, retoma: true }
+  // Só avisou que está ocupada agora: espera. E "ele trabalha" é relato, não é ela.
+  if (!OCUPADA.test(t) || /\b(ele|ela|dele|dela|nos|gente)\b/.test(t) || (ESPERA.test(t) && !/\b(horario|hora|hoje|amanha|online)\b/.test(t)) || entradas.some((x) => x.tipo !== "texto")) return null
+  const explica = `Não tem problema, meu bem! V${NAO_PRECISA}`
+  if (!combinado) return { mensagens: [explica, retomar(e, c)], estado: e, retoma: true }
+  // "vou estar no trabalho, mas pode ser": já aceitou
+  if (/\b(mas|mesmo assim|entao)\b.{0,12}\b(pode( ser)?|tudo bem|ok|aceito|deixa)\b(?!.*\?)/.test(t)) {
+    const s = manter(e)
+    return { ...s, mensagens: [explica, ...s.mensagens] }
+  }
+  const pediu = t.includes("?") || /\b(mais tarde|depois d|so (depois|a partir|posso|consigo|chego)|prefiro|queria|melhor|pode ser)\b/.test(t) ? t : /\bmanha\b/.test(t) ? "não posso de manhã" : ""
+  return { mensagens: [explica, "Tem certeza que deseja trocar o horário para mais tarde?"], estado: { ...e, confirmaTroca: normalizar(pediu.replace(new RegExp(OCUPADA, "g"), " ").replace(/^[ ,.;]+(e |mas |entao )?/, "")) } }
+}
+
 function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
   const estado = anterior.passo === "inicio" && !entradas.some((e) => normalizar(e.texto).match(NASC)) ? anterior : anotar(anterior, entradas)
   const t = normalizar(entradas.map((e) => e.texto).filter(Boolean).join(" \n "))
@@ -732,7 +777,7 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
   if (RECLAMA.test(t)) return parar(estado, "reclamação")
 
   if (estado.passo !== "inicio" && !antes && !arquivo) {
-    const r = perguntasAMais(t, estado, c) ?? perguntasDela(t, estado, entradas, c)
+    const r = perguntasAMais(t, estado, c) ?? perguntasDela(t, estado, entradas, c) ?? naoPrecisaOnline(t, estado, entradas, c)
     if (r) return r
   }
 
