@@ -14,10 +14,11 @@ export type Estado = {
   tentativas?: number // vezes seguidas sem entender, no passo atual
   lembrou?: boolean // já perguntou de novo Pix ou link
   pediuComprovante?: boolean
+  perguntouEm?: string // quando a última mensagem do bot saiu
   motivo?: string // por que parou e passou para a Suhelen
 }
 
-export type Entrada = { texto: string; tipo: "texto" | "audio" | "imagem" | "documento" | "outro" }
+export type Entrada = { texto: string; tipo: "texto" | "audio" | "imagem" | "documento" | "outro"; antes?: boolean } // antes = escreveu enquanto o bot ainda mandava, sem ter visto a pergunta
 
 export type Contexto = {
   agora: Date
@@ -36,9 +37,9 @@ export function normalizar(t: string) {
 }
 
 export function saudacao(hora: number) {
-  if (hora >= 5 && hora < 12) return "bom dia"
-  if (hora >= 12 && hora < 18) return "boa tarde"
-  return "boa noite"
+  if (hora >= 5 && hora < 12) return "Bom Dia"
+  if (hora >= 12 && hora < 18) return "Boa Tarde"
+  return "Boa Noite"
 }
 
 const RISCO = /\b(suicid\w*|me matar|tirar minha vida|tirar a minha vida|nao quero mais viver|acabar com a minha vida|me cortar)\b/
@@ -128,6 +129,14 @@ function combina(d: Date, p: Preferencia) {
 const SIM = /\b(sim|s|ss|pode|ok|okay|blz|beleza|ta bom|tudo bem|perfeito|fechado|fechou|quero|claro|confirmo|confirmado|isso|serve|otimo|bora|vamos|combinado|certo|maravilha)\b/
 const NAO = /\b(nao|n|nn|outro|outra|mais tarde|mais cedo|tem depois)\b/
 
+/** Só cumprimento ("tudo bem e você?"): não é resposta nem dúvida, o bot só espera. */
+export function soCumprimento(t: string) {
+  const resto = t
+    .replace(/\b(oi+e?|ola|bom dia|boa tarde|boa noite|(ta |esta )?(tudo|td) (bem|bom|otimo|joia|certo)|(estou|to|tou) (bem|otima|bom)|bem|sim|gracas a deus|e (com )?(voce|vc|ti|tu)|obrigad[ao]|obg|ok|okay|certo|entendi|legal|hum+|ah|ta|meu bem|querida|flor)\b/g, " ")
+    .replace(/[^a-z0-9]/g, "")
+  return !resto
+}
+
 // ---- A conversa ----
 
 const parar = (estado: Estado, motivo: string, mensagens: string[] = []): Saida => ({
@@ -139,10 +148,10 @@ const JA_RESPONDO = "Meu bem, quero ver isso com calma para te responder direiti
 
 function abertura(c: Contexto): string[] {
   return [
-    `Oi, meu bem, ${saudacao(c.horaLocal)}! Tudo bem com você?`,
-    "Vou te explicar como funciona a tiragem Além dos Sentimentos. Ela é uma tiragem de 6 perguntas, incluindo o tarô e o baralho cigano.",
-    "No tarô a gente vê as energias e os sentimentos aprofundados, e no baralho cigano vemos os acontecimentos e o que tem para acontecer.",
-    "As formas de entrega são foto e áudio, ou vídeos gravados separadamente no momento da sua leitura. Qual você prefere?",
+    `Oie meu bem, ${saudacao(c.horaLocal)}! 🌷\nTudo bem com você?`,
+    "Vou te explicar como funciona a tiragem Além dos Sentimentos.\n\nEla é uma tiragem com 6 perguntas, incluindo tarot e baralho cigano.",
+    "Onde no tarot vemos as energias e sentimentos aprofundados, e no cigano vemos os acontecimentos e o cotidiano.",
+    "As formas de entrega são:\n\n1. Foto e áudio\n2. Vídeos gravados separadamente no momento da leitura\n\nQual dessas você prefere?",
   ]
 }
 
@@ -171,6 +180,7 @@ export function responder(estado: Estado, entradas: Entrada[], c: Contexto): Sai
   const audio = entradas.some((e) => e.tipo === "audio")
   const arquivo = entradas.some((e) => e.tipo === "imagem" || e.tipo === "documento")
   const tentativas = estado.tentativas ?? 0
+  const antes = entradas.length > 0 && entradas.every((e) => e.antes)
 
   if (estado.passo === "humano" || estado.passo === "fim") return { mensagens: [], estado }
 
@@ -197,6 +207,8 @@ export function responder(estado: Estado, entradas: Entrada[], c: Contexto): Sai
     if (f === "Foto e áudio" || f === "Vídeo gravado") {
       return { mensagens: pedirDados(), estado: { ...estado, passo: "dados", formato: f, tentativas: 0, temData: DATA.test(t) } }
     }
+    // Respondeu o "tudo bem?" ou escreveu antes de ver a pergunta: não repete, só espera
+    if (!f && !PRECO_RE.test(t) && (antes || soCumprimento(t))) return { mensagens: [], estado }
     if (tentativas >= 2) return parar(estado, "não escolheu o formato", [JA_RESPONDO])
     const de = { ...estado, tentativas: tentativas + 1 }
     if (PRECO_RE.test(t)) return { mensagens: [PRECO, "Você prefere foto e áudio ou vídeos?"], estado: de }
@@ -231,6 +243,7 @@ export function responder(estado: Estado, entradas: Entrada[], c: Contexto): Sai
 
   if (estado.passo === "horario") {
     const de: Estado = { ...estado, temData: estado.temData || DATA.test(t) }
+    if (antes) return { mensagens: [], estado: de } // ainda não tinha visto o horário oferecido
     const oferecido = de.horario ? new Date(de.horario) : null
     const recusados = de.recusados ?? []
     // Data de nascimento no meio não pode virar horário ("nasci às 3h de 10/05/1990")

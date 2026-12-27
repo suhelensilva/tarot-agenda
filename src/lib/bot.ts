@@ -66,7 +66,7 @@ export async function receber(ev: EvoEvento): Promise<{ chatId: string; em: Date
   if (key.fromMe) {
     // Texto que não saiu do bot = ela mesma escreveu: o bot sai da conversa
     const chat = await prisma.waBotChat.findUnique({ where: onde })
-    if (!chat || chat.outbox.includes(entrada.texto)) return null
+    if (!chat || chat.outbox.some((o) => normalizar(o) === normalizar(entrada.texto))) return null
     const estado = chat.state as Estado
     if (estado.passo && estado.passo !== "humano") {
       await prisma.waBotChat.update({
@@ -89,7 +89,7 @@ export async function receber(ev: EvoEvento): Promise<{ chatId: string; em: Date
   // Num comando só, para duas mensagens juntas não se atropelarem
   const gravou = await prisma.$executeRaw`
     update wa_bot_chats set
-      "inbox" = "inbox" || ${JSON.stringify([entrada])}::jsonb,
+      "inbox" = "inbox" || ${JSON.stringify([{ ...entrada, em: em.toISOString() }])}::jsonb,
       "seenIds" = (array_append("seenIds", ${id}::text))[greatest(1, cardinality("seenIds") - 28):],
       "lastInboundAt" = ${em}, "remindAt" = null, "updatedAt" = ${em}
     where "id" = ${chat.id} and not (${id}::text = any("seenIds"))`
@@ -131,8 +131,11 @@ async function enviar(chat: { id: string; userId: string; phone: string }, r: Sa
     // Guarda antes de mandar: o aviso da própria mensagem pode chegar antes da resposta do envio
     await prisma.waBotChat.update({ where: { id: chat.id }, data: { outbox: [...atual.outbox, texto].slice(-30) } })
     const digitando = Math.min(12_000, 2_500 + texto.length * 50) + randomBetween(0, 1_500)
+    if (texto !== r.mensagens[0]) await dormir(randomBetween(2_000, 4_000)) // respiro entre uma e outra
     await sendText(cfg.instanceId, chat.phone, texto, digitando)
   }
+  // Por SQL para não apagar o "a Suhelen assumiu" que pode ter chegado no meio
+  await prisma.$executeRaw`update wa_bot_chats set "state" = "state" || ${JSON.stringify({ perguntouEm: new Date().toISOString() })}::jsonb where "id" = ${chat.id}`
 }
 
 /** Espera ela terminar de escrever e responde. Só uma execução por conversa de cada vez. */
@@ -153,7 +156,7 @@ export async function processar(chatId: string, em?: Date) {
   try {
     while (Date.now() < fim) {
       const chat = await prisma.waBotChat.findUnique({ where: { id: chatId } })
-      const inbox = (chat?.inbox ?? []) as Entrada[]
+      const inbox = (chat?.inbox ?? []) as (Entrada & { em?: string })[]
       if (!chat || !inbox.length) return
       const quieta = Date.now() - (chat.lastInboundAt?.getTime() ?? 0)
       if (quieta < ESPERA_MS) { await dormir(ESPERA_MS - quieta); continue }
@@ -164,7 +167,9 @@ export async function processar(chatId: string, em?: Date) {
         where "id" = ${chatId}`
       const s = await prisma.waBotSettings.findUnique({ where: { userId: chat.userId } })
       if (!s?.enabled) return
-      await enviar(chat, responder(chat.state as Estado, inbox, await contexto(chat.userId, chat.phone, s)))
+      const estado = chat.state as Estado
+      const lidas = inbox.map((e) => ({ ...e, antes: Boolean(estado.perguntouEm && e.em && e.em < estado.perguntouEm) }))
+      await enviar(chat, responder(estado, lidas, await contexto(chat.userId, chat.phone, s)))
     }
   } catch (e) {
     // Não tenta de novo sozinho: melhor ela assumir do que a pessoa receber em dobro

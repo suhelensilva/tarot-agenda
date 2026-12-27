@@ -40,9 +40,15 @@ for (const f of ["2", "Vídeos", "video", "vidio", "o de vídeo", "segunda", "po
 for (const f of ["qual a diferença entre foto e vídeo?", "tanto faz"]) ok("duvida: " + f, conversa([oi, f]).estado.passo === "formato")
 ok("preço", conversa([oi, "quanto custa?"]).ultimas[0].includes("97"))
 ok("4 mensagens separadas", conversa([oi]).tudo.length === 4)
-ok("boa noite de madrugada", conversa([oi]).tudo[0].includes("boa noite"))
-ok("boa noite 21h30", conversa([oi], false, { ...c, horaLocal: 21 }).tudo[0].includes("boa noite"))
-ok("boa tarde", conversa([oi], false, { ...c, horaLocal: 12 }).tudo[0].includes("boa tarde"))
+ok("boa noite de madrugada", conversa([oi]).tudo[0].includes("Boa Noite"))
+ok("boa noite 21h30", conversa([oi], false, { ...c, horaLocal: 21 }).tudo[0].includes("Boa Noite"))
+ok("boa tarde", conversa([oi], false, { ...c, horaLocal: 12 }).tudo[0].includes("Boa Tarde"))
+
+for (const f of ["tudo bem e você?", "oi, tudo bem sim", "boa noite", "Tudo ótimo, e com vc?"]) { const r = conversa([oi, f]); ok("cumprimento: " + f, r.ultimas.length === 0 && r.estado.passo === "formato") }
+ok("escreveu antes da pergunta", conversa([oi, { texto: "to nervosa", tipo: "texto", antes: true }]).ultimas.length === 0)
+ok("escolheu antes de ler tudo", conversa([oi, { texto: "quero foto", tipo: "texto", antes: true }]).estado.passo === "dados")
+ok("cumprimento e depois escolha", conversa([oi, "tudo bem e vc?", "2"]).estado.formato === "Vídeo gravado")
+ok("ok antes do horário não aceita", conversa([oi, "1", "pix", { texto: "ok", tipo: "texto", antes: true }]).estado.passo === "horario")
 
 // Pagamento e horário
 const ate = [oi, "1", "Bruna 10/05/1990"]
