@@ -73,6 +73,11 @@ ok("hoje não", conversa([...ate, "pix", "hoje não posso"]).ultimas[0].includes
 ok("quarta", conversa([...ate, "pix", "só na quarta"]).ultimas[0].includes("quarta-feira"))
 ok("20h não existe", conversa([...ate, "pix", "tem às 20h?"]).ultimas[0].startsWith("Nesse eu não tenho"), conversa([...ate, "pix", "tem às 20h?"]).ultimas)
 ok("sexta 1/1 trancada", !conversa([...ate, "pix", "sexta"]).ultimas[0].includes("01/01"), conversa([...ate, "pix", "sexta"]).ultimas)
+for (const f of ["Pode sim, não tem nada antes?", "tem mais cedo?", "não tem antes?"]) { const r = conversa([...ate, "pix", f]); ok("antes: " + f, r.ultimas[0].startsWith("Esse é o primeiro") && r.ultimas[0].includes("hoje às 11h30"), r.ultimas) }
+ok("antes e aceita", conversa([...ate, "pix", "não tem nada antes?", "pode ser"]).ultimas[1] === "<CHAVE>")
+ok("antes, havendo", conversa([...ate, "pix", "amanhã de tarde", "tem mais cedo?"]).ultimas[0].includes("Tenho horário"), conversa([...ate, "pix", "amanhã de tarde", "tem mais cedo?"]).ultimas)
+ok("depois das 16h", conversa([...ate, "pix", "só depois das 16h"]).ultimas[0].includes("hoje às 16h"), conversa([...ate, "pix", "só depois das 16h"]).ultimas)
+ok("amanhã antes das 15h", conversa([...ate, "pix", "amanhã antes das 15h"]).ultimas[0].includes("amanhã, terça-feira, às 10h30"), conversa([...ate, "pix", "amanhã antes das 15h"]).ultimas)
 ok("cobra os dados", conversa([oi, "1", "pix", "sim"]).ultimas.length === 3)
 ok("horário sumiu", conversa([...ate, "pix"]).estado.passo === "horario" && responder(conversa([...ate, "pix"]).estado, [{ texto: "sim", tipo: "texto" }], { ...c, livres: livres.slice(1) }).mensagens[0].includes("preenchido"))
 ok("comprovante", conversa([...ate, "pix", "sim", img]).estado.passo === "fim")

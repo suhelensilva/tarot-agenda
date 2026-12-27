@@ -90,7 +90,7 @@ export function falarHorario(d: Date, agora: Date, foraDoBrasil = false) {
   return `${semana}, dia ${String(b.getUTCDate()).padStart(2, "0")}/${String(b.getUTCMonth() + 1).padStart(2, "0")}, ${hora}`
 }
 
-type Preferencia = { dia?: string; semana?: number; periodo?: "manha" | "tarde" | "noite"; minutos?: number; semDia?: string }
+type Preferencia = { dia?: string; semana?: number; periodo?: "manha" | "tarde" | "noite"; minutos?: number; ate?: number; desde?: number; semDia?: string }
 
 export function lerPreferencia(t: string, agora: Date): Preferencia | null {
   const p: Preferencia = {}
@@ -102,14 +102,18 @@ export function lerPreferencia(t: string, agora: Date): Preferencia | null {
   else if (/\bamanha\b/.test(t)) p.dia = amanha
   const s = SEMANA_RE.findIndex((r) => r.test(t))
   if (s >= 0) p.semana = s
-  if (/\b(de|pela|na|a) manha\b|\bmais cedo\b/.test(t)) p.periodo = "manha"
+  if (/\b(de|pela|na|a) manha\b/.test(t)) p.periodo = "manha"
   else if (/\btarde\b/.test(t) && !/\b(boa tarde|mais tarde)\b/.test(t)) p.periodo = "tarde"
   else if (/\bnoite\b|\bfim do dia\b/.test(t) && !/\bboa noite\b/.test(t)) p.periodo = "noite"
   const h = t.match(/\b(\d{1,2})\s*(?:h|hs|hrs|horas?|:)\s*(\d{2})?\b/) ?? t.match(/\b(?:as|umas)\s+(\d{1,2})()\b/)
   if (h) {
     let hora = Number(h[1])
     if (hora >= 1 && hora <= 8) hora += 12 // "às 3" é 15h: ela não atende de madrugada
-    if (hora < 24) p.minutos = hora * 60 + Number(h[2] || 0)
+    const m = hora * 60 + Number(h[2] || 0)
+    if (hora >= 24) { /* não é hora */ }
+    else if (/\b(antes|ate)\b[^\d]{0,8}\d/.test(t)) p.ate = m
+    else if (/\b(depois|a partir|apos)\b[^\d]{0,8}\d/.test(t)) p.desde = m
+    else p.minutos = m
   }
   return Object.keys(p).length ? p : null
 }
@@ -122,6 +126,8 @@ function combina(d: Date, p: Preferencia) {
   if (p.periodo === "manha" && m >= 720) return false
   if (p.periodo === "tarde" && (m < 720 || m >= 1080)) return false
   if (p.periodo === "noite" && m < 1080) return false
+  if (p.ate !== undefined && m >= p.ate) return false
+  if (p.desde !== undefined && m < p.desde) return false
   if (p.minutos !== undefined && m !== p.minutos) return false
   return true
 }
@@ -256,6 +262,17 @@ export function responder(estado: Estado, entradas: Entrada[], c: Contexto): Sai
     const recusados = de.recusados ?? []
     // Data de nascimento no meio não pode virar horário ("nasci às 3h de 10/05/1990")
     const pref = DATA.test(t) ? null : lerPreferencia(t, c.agora)
+
+    // "não tem nada antes?" é antes do que ele ofereceu: ou acha um mais cedo, ou diz que
+    // esse é o primeiro. Nunca pula para um horário mais tarde.
+    if (oferecido && /\b(antes|mais cedo|adiantar)\b/.test(t) && pref?.ate === undefined) {
+      const cedo = c.livres.filter((d) => d < oferecido && !recusados.includes(d.toISOString()) && (!pref || combina(d, pref)))
+      if (cedo.length) return oferecer({ ...de, tentativas: 0 }, c, cedo)
+      return {
+        mensagens: [`Esse é o primeiro horário que eu tenho, meu bem. Posso deixar ${falarHorario(oferecido, c.agora, c.foraDoBrasil)} para você?`],
+        estado: { ...de, tentativas: 0 },
+      }
+    }
     const aceitou = oferecido && (pref ? combina(oferecido, pref) && !NAO.test(t) : SIM.test(t) && !NAO.test(t))
 
     if (aceitou) {
