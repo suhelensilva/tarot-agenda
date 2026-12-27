@@ -83,7 +83,7 @@ export async function receber(ev: EvoEvento): Promise<{ chatId: string; em: Date
   const comeca = normalizar(entrada.texto) === "testar bot"
   if (comeca) await prisma.waBotChat.deleteMany({ where: { userId: cfg.userId, phone } })
   const chat = comeca
-    ? await prisma.waBotChat.create({ data: { userId: cfg.userId, phone, state: { passo: "inicio" } } })
+    ? (entrada.texto = "oi", await prisma.waBotChat.create({ data: { userId: cfg.userId, phone, state: { passo: "inicio" } } }))
     : await prisma.waBotChat.findUnique({ where: onde })
   if (!chat || ["humano", "fim"].includes((chat.state as Estado).passo)) return null
   // Num comando só, para duas mensagens juntas não se atropelarem
