@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma"
 import { sendText, sendTyping } from "@/lib/evolution"
 import { intlPhone, localHour, randomBetween } from "@/lib/wa-queue"
 import { PAUSA_MS } from "@/lib/expediente"
-import { aindaMandar, esperaMs, pareceDados, concluir, diaBsb, diasCheios, doContexto, horariosLivres, lembrete, lerLeitura, MINUTOS_EXTRA, normalizar, responder, totalDe, type Contexto, type Entrada, type Estado, type LeituraId, type Saida } from "@/lib/bot-fluxo"
+import { aindaMandar, separar, esperaMs, pareceDados, concluir, diaBsb, diasCheios, doContexto, horariosLivres, lembrete, lerLeitura, MINUTOS_EXTRA, normalizar, responder, totalDe, type Contexto, type Entrada, type Estado, type LeituraId, type Saida } from "@/lib/bot-fluxo"
 
 // Liga as regras da conversa (bot-fluxo) ao WhatsApp e à agenda.
 // testPhones: começa com "testar bot". Os outros números só são atendidos com "aoVivo" ligado, e
@@ -357,6 +357,7 @@ export async function contexto(userId: string, phone: string, s: Config & { pixK
 
 /** Manda uma por vez, com "digitando". Para na hora se ela assumir a conversa. */
 async function enviar(chat: { id: string; userId: string; phone: string }, r: Saida, ctx?: Contexto, perguntou = false) {
+  r = { ...r, mensagens: r.mensagens.flatMap(separar) }
   const gravou = await prisma.waBotChat.updateMany({
     where: { id: chat.id, NOT: { state: { path: ["passo"], equals: "humano" } } }, // ela assumiu agora: não mexe
     data: { state: r.estado, remindAt: r.lembrarEmMin ? new Date(Date.now() + r.lembrarEmMin * 60_000) : null },

@@ -697,14 +697,16 @@ function interrupcao(t: string, estado: Estado, entradas: Entrada[], c: Contexto
   if (passo === "formato" && curto && /\b(formas? de pagamento|como (eu )?(pago|faco (o|para|pra) paga\w*)|(aceita|pode ser|posso pagar|pagar|tem) (no |por |com |em )?(pix|cartao|credito|debito|link|boleto))\b/.test(t)) return volta(`Você pode pagar por Pix ou link de pagamento, meu bem. ${acrescimo(c)}`)
   // "é online?", "vai ser ao vivo?": explica como e quando ela grava
   if (curto && /\b(online|on line|ao vivo|por (video)?chamada|por ligacao|chamada de video)\b/.test(t) && !/\b(presencial|pessoalmente|ele|dele|conhec\w+)\b/.test(t) && (t.includes("?") || (passo !== "dados" && t.length <= 40))) {
-    const inicio = /\b(online|on line)\b/.test(t) ? "Sim, meu bem, é online!" : "Não é ao vivo, meu bem, é gravado."
+    // Duas mensagens curtas, com as palavras dela: ninguém lê mensagem grande
     const n = L(estado).qtd + (estado.extras ?? 0)
-    const videos = `${n} vídeos gravados separadamente, um para cada pergunta`
-    const audio = "eu te mando a foto das cartas e explico tudo por áudio"
-    const como = estado.formato === "Vídeo gravado" ? `Nesse momento eu vou gravar ${videos}, e te envio tudo por aqui, tá?`
-      : estado.formato ? `Nesse momento eu abro as suas cartas, e ${audio} por aqui, tá?`
-      : `Se for em vídeo, são ${videos}. Se for em foto e áudio, ${audio}.`
-    return volta(`${inicio} Eu dou início ao seu atendimento no horário marcado, e a leitura é feita na hora, só para você. ${como}`)
+    const inicio = /\b(online|on line)\b/.test(t) ? "Sim, meu bem!" : "Não é ao vivo, meu bem."
+    const jeito = estado.formato === "Vídeo gravado" ? "com vídeos gravados" : estado.formato ? "com foto e áudio" : "com vídeos gravados ou foto e áudio"
+    const recebe = estado.formato === "Foto e áudio" ? "Você vai receber a foto das cartas, e eu te explico tudo por áudio."
+      : `${estado.formato ? "Você vai receber" : "Em vídeo, você recebe"} ${n} vídeos gravados separadamente, detalhados, um para cada pergunta.`
+    const r = volta(`${inicio} O meu atendimento é online, ${jeito}, tá?`)
+    if (r.estado.passo === "humano") return r
+    // Esperando o comprovante, não cobra de novo
+    return { ...r, mensagens: [r.mensagens[0], recebe, ...(passo === "comprovante" ? [] : r.mensagens.slice(1))], retoma: passo !== "comprovante" }
   }
   if (curto && /\b(presencial|pessoalmente|a distancia|onde (voce|vc) (atende|fica)|qual (o )?endereco|por ligacao|por chamada|ao vivo)\b/.test(t) && (t.includes("?") || (passo !== "dados" && t.length <= 40))) {
     return volta("É tudo por aqui pelo WhatsApp, meu bem. Você recebe a leitura em foto e áudio ou em vídeos gravados.")
@@ -1627,6 +1629,20 @@ export function aindaMandar(r: Saida, i: number, chegou: Entrada[], c: Contexto)
 }
 
 /** Ela mandou os dados e não disse como quer pagar: pergunta uma única vez. */
+const GRANDE = 110
+/** Ninguém lê mensagem grande: divide nas frases. Lista, link e o aviso do CVV vão inteiros. */
+export function separar(m: string): string[] {
+  if (m.length <= GRANDE || /\n|https?:|\b188\b/.test(m)) return [m]
+  const partes: string[] = []
+  for (const frase of m.split(/(?<=[.!?]) +(?=[A-ZÀ-Ú])/)) {
+    const ultima = partes.at(-1)
+    // Frase curtinha ("Pode ser?") nunca vai sozinha
+    if (ultima !== undefined && (ultima.length < 40 || frase.length < 40 || ultima.length + frase.length < GRANDE)) partes[partes.length - 1] = `${ultima} ${frase}`
+    else partes.push(frase)
+  }
+  return partes
+}
+
 export function lembrete(estado: Estado): Saida {
   if (estado.passo === "formato" && !estado.lembrouFormato && !estado.pausou) {
     const recebeu = estado.nome || estado.temData || estado.relato || estado.foto === "tem"

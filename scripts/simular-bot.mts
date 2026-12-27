@@ -1,6 +1,6 @@
 // @ts-nocheck
 // Simula conversas do bot sem WhatsApp nem banco: node --experimental-strip-types scripts/simular-bot.mts
-import { aindaMandar, esperaMs, arrumarData, normalizar, diaBsb, diasCheios, responder, lembrete, horariosLivres, type Estado, type Entrada, type Contexto } from "../src/lib/bot-fluxo.ts"
+import { aindaMandar, separar, esperaMs, arrumarData, normalizar, diaBsb, diasCheios, responder, lembrete, horariosLivres, type Estado, type Entrada, type Contexto } from "../src/lib/bot-fluxo.ts"
 
 const exp = [0, 1, 2, 3, 4, 5, 6].map((d) => d === 0
   ? { dayOfWeek: 0, startTime: "14:00", endTime: "18:30", active: true, lunchStart: null, lunchEnd: null }
@@ -167,7 +167,10 @@ for (const [nome, p] of Object.entries(pontos)) {
   const volta = (f: string, tem: string) => { const r = x(f); ok(`${nome}: ${f}`, r.estado.passo === nome && r.ultimas.length === 2 && r.ultimas[0].includes(tem) && r.ultimas[1] === p.volta, [r.ultimas, r.estado.passo, r.estado.motivo]) }
   for (const f of ["qual o valor?", "quanto custa", "quanto é?", "e o preço?", "valor", "Quanto fica a leitura?", "tem desconto?"]) volta(f, "97")
   for (const f of ["quais são as 6 perguntas?", "quais são as perguntas"]) volta(f, "O que ele realmente sente")
-  volta("é presencial?", "WhatsApp"); volta("é online?", "Sim, meu bem, é online!"); volta("é ao vivo?", "Não é ao vivo")
+  volta("é presencial?", "WhatsApp")
+  for (const [f, tem] of [["é online?", "Sim, meu bem! O meu atendimento é online"], ["é ao vivo?", "Não é ao vivo, meu bem."]]) {
+    const r = conversa([...p.ate, f]); ok(nome + " online, em mensagens curtas: " + f, r.ultimas[0].startsWith(tem) && r.ultimas.length === (r.estado.passo === "comprovante" ? 2 : 3) && r.ultimas.every((m) => m.length <= 110), r.ultimas)
+  }
   for (const [f, tem] of [["quanto tempo demora?", "3 horas"], ["quando recebo?", "3 horas"], ["é sigiloso?", "Sigilo total"]]) volta(f, tem)
   for (const f of ["tem outras leituras?", "tem outros jogos?", "tem algo mais completo?", "você tem outros tipos de leitura?", "quais leituras você faz?", "me manda o link das leituras", "só tem essa?"]) { const r = x(f); ok(nome + ": " + f, r.ultimas[1] === "https://www.suelensilva.com.br/leituras" && r.ultimas[2].endsWith("?") && r.estado.passo === nome, [r.ultimas, r.estado.motivo]) }
   for (const f of ["quero seguir com essa", "a além dos sentimentos mesmo", "essa mesma"]) { const r = conversa([...p.ate, "tem outras leituras?", f]); ok(nome + ": viu o link e volta: " + f, r.ultimas.join() === "Perfeito, meu bem! " + p.volta, r.ultimas) }
@@ -233,7 +236,7 @@ ok("valor de cara", conversa(["Oi, qual o valor da Além dos Sentimentos?"]).ult
   ok("resposta do valor", tudo("valor?").ultimas[0].startsWith("Claro, meu bem! Hoje ela está saindo com 20% de desconto"))
   for (const f of ["ele quer mais jogos e menos amor", "ele tem outras mulheres", "ela fez outros jogos com ele por muito tempo e ele acreditou nela"]) ok("relato não é outra leitura: " + f, tudo("1", f).ultimas.length === 0, tudo("1", f).ultimas)
   // toda interrupção termina com pergunta
-  for (const [n, p] of Object.entries(pontos)) for (const f of ["qual o valor?", "é seguro?", "é online?", "quais as perguntas?", "não, quero antes"]) { const r = conversa([...p.ate, f]); ok("termina perguntando: " + n + " / " + f, r.ultimas.at(-1)!.trim().endsWith("?"), r.ultimas) }
+  for (const [n, p] of Object.entries(pontos)) for (const f of ["qual o valor?", "é seguro?", "é presencial?", "quais as perguntas?", "não, quero antes"]) { const r = conversa([...p.ate, f]); ok("termina perguntando: " + n + " / " + f, r.ultimas.at(-1)!.trim().endsWith("?"), r.ultimas) }
 }
 
 { // não quer o próximo: mostra opções e ela escolhe
@@ -824,13 +827,20 @@ ok("nunca oferece fora do expediente", livres.every((d) => { const b = new Date(
   }
   {
     const v = fala("2", D, "pix", "sim", "a leitura é online?")
-    ok("online em vídeo: um vídeo para cada pergunta", v.u.includes("é online!") && v.u.includes("6 vídeos gravados separadamente, um para cada pergunta") && v.u.includes("horário marcado"), v.u)
-    const f = fala("1", D, "pix", "sim", "é online?"); ok("online em foto e áudio", f.u.includes("é online!") && f.u.includes("por áudio") && !f.u.includes("vídeos gravados"), f.u)
+    ok("online em vídeo: um vídeo para cada pergunta", v.u === "Sim, meu bem! O meu atendimento é online, com vídeos gravados, tá?|Você vai receber 6 vídeos gravados separadamente, detalhados, um para cada pergunta.", v.u)
+    const f = fala("1", D, "pix", "sim", "é online?"); ok("online em foto e áudio", f.u.includes("é online") && f.u.includes("por áudio") && !f.u.includes("vídeos gravados"), f.u)
     const love = responder({ ...v.e, leitura: "love", interrupcoes: 0 }, [{ texto: "vai ser online?", tipo: "texto" }], cx).mensagens.join("|"); ok("online: 3 vídeos na Intenções", love.includes("3 vídeos gravados"), love)
     ok("história com online não é pergunta", fala("a gente se conheceu online").u === "")
     const so: Estado = { ...v.e, soComprovante: true }
     for (const x of ["oi?", "é online?", "Paulo Reis", "não posso às 17h", "obrigada"]) { const r = responder(so, [{ texto: x, tipo: "texto" }], cx); ok("só comprovante: calado: " + x, r.mensagens.length === 0 && r.estado.passo === "comprovante", r.mensagens.join("|")) }
     for (const tipo of ["imagem", "documento"] as const) { const r = responder(so, [{ texto: "", tipo }], cx); ok("só comprovante: confirma e termina: " + tipo, r.estado.passo === "fim" && r.mensagens.length === 2, r.mensagens.join("|") + r.estado.passo) }
+  }
+  {
+    const g = "As duas são com tarot e baralho cigano, meu bem. A Além dos Sentimentos tem 6 perguntas e sai por R$ 97. A Intenções do Love tem 3 perguntas e sai por R$ 39."
+    ok("divide mensagem grande", separar(g).length === 2 && separar(g).join(" ") === g, separar(g))
+    ok("não divide a pequena", separar("Tenho horário amanhã, às 17h. Pode ser?").length === 1)
+    ok("lista e link inteiros", separar("1. a\n" + g).length === 1 && separar(g + " https://x.com").length === 1)
+    ok("pergunta curta não vai sozinha", separar(g + " Pode ser?").at(-1)!.length > 40)
   }
   for (const f of ["foto e áudio", "2", "pix", "Pix", "sim", "Boa Noite", "quanto custa?", "Pode ser", "Muito Obrigada"]) ok("espera curta: " + f, esperaMs({ passo: "formato" }, [{ texto: f, tipo: "texto" }]) === 8_000)
   ok("dados: relato espera mais", esperaMs({ passo: "dados" }, [{ texto: "ele sumiu faz um mes", tipo: "texto" }]) === 30_000)
