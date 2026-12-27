@@ -80,10 +80,13 @@ export async function receber(ev: EvoEvento): Promise<{ chatId: string; em: Date
   const em = new Date()
   // No teste a conversa só começa (ou recomeça) com "testar bot": quem testa também fala
   // com ela normalmente, e o bot não pode entrar nessas conversas.
-  const comeca = normalizar(entrada.texto) === "testar bot"
+  // "testar bot" abre como quem veio do Além dos Sentimentos; o que vier depois vira a primeira
+  // mensagem ("testar bot quero saber mais sobre isso").
+  const teste = normalizar(entrada.texto).match(/^testar bot\b\s*(.*)$/)
+  const comeca = Boolean(teste)
   if (comeca) await prisma.waBotChat.deleteMany({ where: { userId: cfg.userId, phone } })
   const chat = comeca
-    ? (entrada.texto = "oi", await prisma.waBotChat.create({ data: { userId: cfg.userId, phone, state: { passo: "inicio" } } }))
+    ? (entrada.texto = teste?.[1] || "oi, quero saber da Além dos Sentimentos", await prisma.waBotChat.create({ data: { userId: cfg.userId, phone, state: { passo: "inicio" } } }))
     : await prisma.waBotChat.findUnique({ where: onde })
   if (!chat || ["humano", "fim"].includes((chat.state as Estado).passo)) return null
   // Num comando só, para duas mensagens juntas não se atropelarem
@@ -99,14 +102,18 @@ export async function receber(ev: EvoEvento): Promise<{ chatId: string; em: Date
 async function contexto(userId: string, phone: string, s: { serviceId: string | null; pixKey: string | null }): Promise<Contexto> {
   const agora = new Date()
   const ate = new Date(agora.getTime() + 15 * 86400_000)
-  const [expediente, apts, blocos, servico] = await Promise.all([
+  const [expediente, apts, blocos, servico, origens] = await Promise.all([
     prisma.availability.findMany({ where: { userId } }),
     prisma.appointment.findMany({ where: { userId, status: { not: "CANCELLED" }, endTime: { gt: agora }, startTime: { lt: ate } }, select: { startTime: true, endTime: true } }),
     prisma.agendaBlock.findMany({ where: { userId, endTime: { gt: agora }, startTime: { lt: ate } }, select: { startTime: true, endTime: true } }),
     s.serviceId ? prisma.service.findFirst({ where: { id: s.serviceId, userId }, select: { duration: true } }) : null,
+    // A Meta grava o número às vezes sem o nono dígito: procura pelo final e confere depois
+    prisma.waLeadSource.findMany({ where: { userId, phone: { endsWith: phone.slice(-8) } }, select: { phone: true, headline: true, body: true } }),
   ])
+  const origem = origens.find((o) => chaveTelefone(o.phone) === chaveTelefone(phone))
   return {
     agora,
+    anuncio: origem ? `${origem.headline ?? ""} ${origem.body ?? ""}` : null,
     horaLocal: localHour(phone, agora),
     foraDoBrasil: !phone.startsWith("55"),
     livres: horariosLivres(expediente, [...apts, ...blocos], servico?.duration ?? 60, agora),
