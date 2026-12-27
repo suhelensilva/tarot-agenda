@@ -736,6 +736,11 @@ const cap = (x: string) => x[0].toUpperCase() + x.slice(1)
 /** Perguntas que aparecem em qualquer ponto e não mudam o roteiro. */
 function perguntaSolta(t: string, e: Estado, c: Contexto): Saida | null {
   if (t.length > 160) return null
+  // Nome que aparece no Pix
+  if (/\btitular da chave\?/.test(t)) return dizerEVoltar("Isso mesmo, meu bem! Flávia Suelen da Silva.", e, c)
+  if (e.pagamento !== "link" && !/\b(dele|dela|meu nome)\b/.test(t) && (/\bnome\b.{0,25}\b(pix|chave|aparece|conta|titular|cnpj|recebedor)\b|\b(pix|chave|conta|cnpj)\b.{0,20}\b(nome|de quem|quem)\b|\b(em nome de quem|no nome de quem|quem e o titular)\b/.test(t))) {
+    return dizerEVoltar("Aparece Flávia Suelen da Silva, meu bem.", e, c)
+  }
   // "é pra minha filha, posso?"
   if (/\b(pra|para) (a )?minha (filha|irma|mae|amiga|prima|sobrinha|nora|tia|avo|cunhada|sogra|neta|colega)\b/.test(t) && (!e.paraOutra || t.includes("?")) && e.passo !== "comprovante" && !DATA.test(t)) {
     const de: Estado = { ...e, paraOutra: true }
@@ -881,7 +886,9 @@ function avisarOnline(antes: Estado, r: Saida, entradas: Entrada[], c: Contexto)
 
 export function responder(anterior: Estado, recebidas: Entrada[], c: Contexto): Saida {
   const ruim = (x: string) => x.replace(/\b((que|esse|nesse|é|e) )*hor[aá]rio ((é|e|ta|tá) )?((muito|meio) )?(ruim|p[eé]ssimo|horr[ií]vel)(?![a-zà-ú])/gi, "não posso nesse horário")
-  const dela = (y: string, x = ruim(y)) => !anterior.paraOutra && !(!anterior.nomeCompleto && /\bnome dela\b/i.test(x) && /\b(ele|dele)\b/i.test(x)) ? x : x.replace(/\b(o )?nome dela\b/gi, "meu nome").replace(/\bela (é|e|nasceu|se chama)\b/gi, "meu nome").replace(/\bdela\b/gi, "meu nome").replace(/\bminha (filha|irmã|irma|mãe|mae|amiga|prima|sobrinha|nora|tia|avó|avo|cunhada|sogra|neta|colega)\b/gi, "")
+  // O nome da Suelen no Pix não pode virar nome da cliente
+  const titular = (x: string) => x.replace(/\bfl[aá]via( s[uh]*el+en)?( da)?( silva)?(?![a-zà-ú])|\bs[uh]*el+en da silva\b/gi, (m) => (/s[uh]*el+en/i.test(m) ? "titular da chave?" : m))
+  const dela = (y: string, x = ruim(titular(y))) => !anterior.paraOutra && !(!anterior.nomeCompleto && /\bnome dela\b/i.test(x) && /\b(ele|dele)\b/i.test(x)) ? x : x.replace(/\b(o )?nome dela\b/gi, "meu nome").replace(/\bela (é|e|nasceu|se chama)\b/gi, "meu nome").replace(/\bdela\b/gi, "meu nome").replace(/\bminha (filha|irmã|irma|mãe|mae|amiga|prima|sobrinha|nora|tia|avó|avo|cunhada|sogra|neta|colega)\b/gi, "")
   const entradas = recebidas.map((e) => ({ ...e, texto: arrumarData(dela(/^[\s👍👌✅🆗🤝🏻🏼🏽🏾🏿]+$/u.test(e.texto) && /[👍👌✅🆗🤝]/u.test(e.texto) ? "ok" : e.texto.replace(/([a-zà-ú])(?=\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})/gi, "$1 "))) }))
   const r = avisarOnline(anterior, decidir(anterior, entradas, doContexto(anterior, c)), entradas, c)
   if (!r.mensagens.length && anterior.formato && r.estado.formato !== anterior.formato && r.estado.passo !== "humano" && !entradas.some((x) => x.antes)) {

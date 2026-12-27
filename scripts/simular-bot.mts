@@ -740,6 +740,11 @@ ok("nunca oferece fora do expediente", livres.every((d) => { const b = new Date(
   campo("não, vídeo", "formato", "Vídeo gravado", "foto", "nao, video")
   campo("pode ser foto?", "formato", "Foto e áudio", "2", D, "pix", "sim", "pode ser foto?")
   campo("no link, pediu a chave: vira Pix", "pagamento", "pix", "1", D, "link", "sim", "manda a chave")
+  for (const f of ["qual o nome que aparece no pix?", "essa chave é de quem?", "ta em nome de quem?", "qual nome da conta?"]) tem("nome no Pix: " + f, "Aparece Flávia Suelen da Silva", "1", D, "pix", "sim", f)
+  for (const f of ["é Flávia Suelen da Silva?", "apareceu flavia suelen da silva", "Flávia Suelen da Silva, tá certo?", "flavia suellen?"]) { tem("confirma o nome: " + f, "Isso mesmo", "1", D, "pix", "sim", f); campo("não vira nome: " + f, "nome", undefined, "1", f) }
+  campo("cliente Flávia", "nomeBonito", "Flávia Souza Lima", "1", "Flávia Souza Lima 01/02/1990")
+  campo("Flávia da Silva é cliente", "nomeBonito", "Flávia da Silva", "1", "Flávia da Silva 01/02/1990")
+  tem("nome dele não é o do Pix", "", "1", "Erica Rosa 20/05/1990", "o nome dele é Paulo Reis")
   tem("px, s", "<CHAVE>", "ft e aud", D, "px", "s")
 }
 
