@@ -9,6 +9,8 @@ export type LeituraId = "alem" | "love"
 
 export type Estado = {
   passo: Passo
+  explicouOnline?: boolean // já disse que não precisa estar online
+  horarioAntes?: string // o que estava combinado antes de pedir para trocar
   manterHorario?: boolean // perguntou se deixa o horário já combinado
   confirmaTroca?: string // perguntou se quer mesmo trocar o horário; guarda o que a pessoa tinha pedido
   esperaPerguntas?: boolean // vai mandar perguntas dela (trocadas ou a mais)
@@ -706,9 +708,36 @@ function perguntasAMais(t: string, e: Estado, c: Contexto): Saida | null {
   return null
 }
 
+const SO_INICIAR = "Você não precisa estar online na hora, tá? Esse horário é só para eu iniciar o seu atendimento, e você vê quando quiser."
+
+/** Pediu outro horário: responde o que pediu, avisa que não precisa estar online e pergunta se quer trocar mesmo. Uma vez só. */
+function avisarOnline(antes: Estado, r: Saida, entradas: Entrada[], c: Contexto): Saida {
+  const e = r.estado
+  const ultima = r.mensagens.at(-1)
+  if (!ultima || e.explicouOnline || !antes.horario || e.passo !== "horario" || (antes.passo !== "horario" && antes.passo !== "comprovante")) return r
+  const t = normalizar(entradas.map((x) => x.texto).join(" \n "))
+  // Quer mais cedo ou para hoje: aí é pressa, não é por causa de estar online
+  if (querAgora(t) || /\b(antes|mais cedo|adiantar|para hoje|pra hoje|tem hoje)\b/.test(t)) return r
+  const estado: Estado = { ...e, explicouOnline: true, horarioAntes: antes.horario }
+  if (e.opcoes?.length) {
+    return { ...r, mensagens: [`Sem problema, meu bem! ${SO_INICIAR}`, ...r.mensagens.map((m) => m.replace(/^Sem problema, meu bem! /, ""))], estado }
+  }
+  if (!e.horario || e.horario <= antes.horario || !ultima.endsWith(" Pode ser?")) return r
+  const d = new Date(e.horario)
+  const p = lerPreferencia(t, c.agora)
+  const dif = Math.round((Date.parse(diaBsb(d)) - Date.parse(diaBsb(c.agora))) / 86400_000)
+  const semana = SEMANA[bsb(d).getUTCDay()]
+  // "Tenho de manhã sim, mas o próximo é só na terça-feira"
+  const outroDia = p?.periodo && combina(d, { periodo: p.periodo }) && p.minutos === undefined && !p.dia && p.semana === undefined && diaBsb(d) !== diaBsb(new Date(antes.horario))
+  const frase = outroDia
+    ? `Tenho ${{ manha: "de manhã", tarde: "à tarde", noite: "à noite" }[p.periodo!]} sim, meu bem, mas o próximo é só ${dif === 1 ? "amanhã" : dif < 7 ? `${/feira/.test(semana) ? "na" : "no"} ${semana}` : falarHorario(d, c.agora).split(", às")[0]}, ${falarHora(d, c.foraDoBrasil)}.`
+    : ultima.slice(0, -" Pode ser?".length)
+  return { ...r, mensagens: [...r.mensagens.slice(0, -1), frase, `${SO_INICIAR} Tem certeza que quer esse horário?`], estado }
+}
+
 export function responder(anterior: Estado, recebidas: Entrada[], c: Contexto): Saida {
   const entradas = recebidas.map((e) => ({ ...e, texto: arrumarData(e.texto) }))
-  const r = decidir(anterior, entradas, doContexto(anterior, c))
+  const r = avisarOnline(anterior, decidir(anterior, entradas, doContexto(anterior, c)), entradas, c)
   const links = [c.chavePix, c.link?.url, ...Object.values(c.leituras ?? {}).map((l) => l.link?.url)].filter(Boolean)
   const enviado = r.mensagens.findLast((m) => links.includes(m))
   if (enviado) r.estado = { ...r.estado, mandouChave: true, enviado }
@@ -743,19 +772,30 @@ function naoPrecisaOnline(t: string, e: Estado, entradas: Entrada[], c: Contexto
     delete e.manterHorario
   }
 
+  if (e.horarioAntes && e.passo === "horario" && !e.esperandoDados && t.length <= 60 && !t.includes("?")) {
+    const de: Estado = { ...e, horario: e.horarioAntes, horarioAntes: undefined, opcoes: undefined }
+    const pref = lerPreferencia(t, c.agora)
+    if (!e.opcoes?.length && /\bcerteza\b/.test(t) && !/\bnao\b/.test(t) && !pref) return segue(e, "sim")
+    if (/\b((o |a )?(de antes|anterior|inicial|que (voce )?(falou|disse) (antes|primeiro))|como (estava|tava)|aquele( mesmo| horario)?|(nao precisa|nao quero) (trocar|mudar)|mante[mr]|o outro mesmo)\b/.test(t) || (!e.opcoes?.length && (/^(nao|n|nn)( nao| precisa| obrigad[ao])?[.!, ]*$|\bprimeiro\b|^nao,? (pode )?deixa/.test(t) || (pref && /\b(deixa|melhor|prefiro|fico|entao|mesmo)\b/.test(t) && !/\bnao\b/.test(t) && combina(new Date(e.horarioAntes), pref) && !(e.horario && combina(new Date(e.horario), pref)))))) return manter(de)
+    // "ah então deixa", "ah entendi": confirma antes, em vez de dar tchau
+    if (/^(ah+,? |a,? )?(entendi|ata|ah ta|a ta|que bom|nao sabia|entao (deixa|pode)|deixa( entao| assim| quieto| (pra|para) la)?)\b/.test(t) && !/\b(esse|nesse|obrigad[ao]|brigad[ao])\b/.test(t) && !pref) {
+      return { mensagens: [`Então deixo ${falarHorario(new Date(e.horarioAntes), c.agora, c.foraDoBrasil)} mesmo, meu bem?`], estado: { ...de, manterHorario: true } }
+    }
+  }
+
   if (t.length > 160) return null
-  if (TEM_QUE_ONLINE.test(t)) return { mensagens: [`Não precisa, meu bem! V${NAO_PRECISA}`, retomar(e, c)], estado: e, retoma: true }
+  if (TEM_QUE_ONLINE.test(t)) return { mensagens: [`Não precisa, meu bem! V${NAO_PRECISA}`, retomar(e, c)], estado: { ...e, explicouOnline: true }, retoma: true }
   // Só avisou que está ocupada agora: espera. E "ele trabalha" é relato, não é ela.
   if (!OCUPADA.test(t) || /\b(ele|ela|dele|dela|nos|gente)\b/.test(t) || (ESPERA.test(t) && !/\b(horario|hora|hoje|amanha|online)\b/.test(t)) || entradas.some((x) => x.tipo !== "texto")) return null
   const explica = `Não tem problema, meu bem! V${NAO_PRECISA}`
-  if (!combinado) return { mensagens: [explica, retomar(e, c)], estado: e, retoma: true }
+  if (!combinado) return { mensagens: [explica, retomar(e, c)], estado: { ...e, explicouOnline: true }, retoma: true }
   // "vou estar no trabalho, mas pode ser": já aceitou
   if (/\b(mas|mesmo assim|entao)\b.{0,12}\b(pode( ser)?|tudo bem|ok|aceito|deixa)\b(?!.*\?)/.test(t)) {
     const s = manter(e)
     return { ...s, mensagens: [explica, ...s.mensagens] }
   }
   const pediu = t.includes("?") || /\b(mais tarde|depois d|so (depois|a partir|posso|consigo|chego)|prefiro|queria|melhor|pode ser)\b/.test(t) ? t : /\bmanha\b/.test(t) ? "não posso de manhã" : ""
-  return { mensagens: [explica, "Tem certeza que deseja trocar o horário para mais tarde?"], estado: { ...e, confirmaTroca: normalizar(pediu.replace(new RegExp(OCUPADA, "g"), " ").replace(/^[ ,.;]+(e |mas |entao )?/, "")) } }
+  return { mensagens: [explica, "Tem certeza que deseja trocar o horário para mais tarde?"], estado: { ...e, explicouOnline: true, confirmaTroca: normalizar(pediu.replace(new RegExp(OCUPADA, "g"), " ").replace(/^[ ,.;]+(e |mas |entao )?/, "")) } }
 }
 
 function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
@@ -1204,7 +1244,7 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
     return { mensagens: [`Já está ${falarHorario(new Date(de.horario), c.agora, c.foraDoBrasil)}, meu bem.`, retomar(de, c)], estado: de }
   }
   // Quer trocar o horário depois de já ter combinado
-  const naoPode = (/\bnao (posso|consigo|da|vai dar|vou poder|vou conseguir)( mais)?\b.{0,15}\b(horario|hora)\b/.test(t) || Boolean(quando?.semDia && de.horario && diaBsb(new Date(de.horario)) === quando.semDia)) && !/\b(pag\w+|pix|transf\w+|mandar|enviar|banco|dinheiro)\b/.test(t)
+  const naoPode = (/^nao (posso|consigo|vou poder|vou conseguir)[.! ]*$|\b(outros|mais|quais|que) (os )?(outros )?horarios\b/.test(t) || /\bnao (posso|consigo|da|vai dar|vou poder|vou conseguir)( mais)?\b.{0,15}\b(horario|hora)\b/.test(t) || Boolean(quando?.semDia && de.horario && diaBsb(new Date(de.horario)) === quando.semDia)) && !/\b(pag\w+|pix|transf\w+|mandar|enviar|banco|dinheiro)\b/.test(t)
   const troca = !DATA.test(t) && t.length <= 80 && de.horario && (naoPode || /\b(mudar|trocar|remarcar|outro horario|outro dia|antes|mais cedo|mais tarde)\b/.test(t) || (pede && querAgora(t)) || ((pede || marcou || t.includes("?")) && quando))
   if (troca) {
     if (!lerPreferencia(t, c.agora) && /\b(mudar|trocar|remarcar)\b/.test(t) && !/\b(antes|mais cedo|mais tarde)\b/.test(t)) {
