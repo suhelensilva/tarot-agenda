@@ -168,7 +168,7 @@ for (const [nome, p] of Object.entries(pontos)) {
   for (const f of ["qual o valor?", "quanto custa", "quanto é?", "e o preço?", "valor", "Quanto fica a leitura?", "tem desconto?"]) volta(f, "97")
   for (const f of ["quais são as 6 perguntas?", "quais são as perguntas"]) volta(f, "O que ele realmente sente")
   for (const f of ["é presencial?", "é online?"]) volta(f, "WhatsApp")
-  for (const [f, tem] of [["quanto tempo demora?", "3 horas"], ["quando recebo?", "3 horas"], ["é sigiloso?", "Sigilo total"], ["posso fazer minhas perguntas?", "já vêm definidas"]]) volta(f, tem)
+  for (const [f, tem] of [["quanto tempo demora?", "3 horas"], ["quando recebo?", "3 horas"], ["é sigiloso?", "Sigilo total"]]) volta(f, tem)
   for (const f of ["tem outras leituras?", "tem outros jogos?", "tem algo mais completo?", "você tem outros tipos de leitura?", "quais leituras você faz?", "me manda o link das leituras", "só tem essa?"]) { const r = x(f); ok(nome + ": " + f, r.ultimas[1] === "https://www.suelensilva.com.br/leituras" && r.ultimas[2].endsWith("?") && r.estado.passo === nome, [r.ultimas, r.estado.motivo]) }
   for (const f of ["quero seguir com essa", "a além dos sentimentos mesmo", "essa mesma"]) { const r = conversa([...p.ate, "tem outras leituras?", f]); ok(nome + ": viu o link e volta: " + f, r.ultimas.join() === "Perfeito, meu bem! " + p.volta, r.ultimas) }
   for (const f of ["gostei de outra", "quero a Laços Eternos", "gostei da Mandala"]) ok(nome + ": quer outra: " + f, conversa([...p.ate, "tem outras leituras?", f]).estado.motivo?.startsWith("quer outra leitura") === true, conversa([...p.ate, "tem outras leituras?", f]).ultimas)
@@ -565,6 +565,21 @@ for (const [h, f] of [["2026-12-28T17:00:00", "hoje às 17h"], ["2026-12-29T15:3
   ok("anúncio veio sem dizer qual", conversa(["oi"], false, { ...cd, anuncio: "Descubra hoje mesmo!" }).ultimas[1] === ANUNCIO)
   ok("não fala de anúncio com quem não veio de um", !conversa(["oi, quero uma leitura"], false, cd).ultimas[1].includes("anúncio"))
   for (const f of ["não sei", "não lembro", "qual a diferença?"]) { const r = conversa(["quero saber mais sobre isso", f], false, cd); ok("não sabe qual: " + f, r.ultimas[0].includes("3 perguntas") && r.ultimas[0].includes("tem 6") && r.ultimas[1] === "Qual das duas você prefere?", r.ultimas) }
+}
+
+{ // trocar perguntas: pode, só precisa mandar qual
+  const dados = "Bruna Souza 10/05/1990\nnome dele: José Roberto 03/02/1988\nsomos casados"
+  const k = (...f: (string | Entrada)[]) => conversa(f, false, c, "foto")
+  for (const p of [[oi], [oi, "1"], [oi, "1", dados], [oi, "1", dados, "pix"], [oi, "1", dados, "pix", "sim"]]) {
+    for (const f of ["posso trocar uma pergunta?", "dá pra mudar as perguntas?", "posso trocar a pergunta 3?", "posso fazer as minhas perguntas?", "queria alterar uma das perguntas", "posso trocar 2 perguntas?", "posso tirar uma pergunta e colocar outra?"]) {
+      const r = k(...p, f); ok("pode trocar: " + f, r.ultimas.join() === "Pode sim, meu bem! Me manda qual você quer tirar e qual pergunta quer colocar no lugar?" && !r.estado.motivo, r.ultimas)
+      for (const q of ["ele tem outra?", "tira a 4 e coloca se ele tem outra mulher no lugar", "quero saber se ele vai voltar"]) { const z = k(...p, f, q); ok("anota: " + q, z.ultimas[0] === "Anotado, meu bem!" && z.ultimas.at(-1)!.endsWith("?") && z.estado.perguntasDela?.[0] === q && !z.estado.motivo, [z.ultimas, z.estado.perguntasDela]) }
+    }
+    const j = k(...p, "posso trocar a pergunta 4 por: ele tem outra?"); ok("já disse qual", j.ultimas[0] === "Pode sim, meu bem! Já anotei a sua pergunta." && j.estado.perguntasDela?.length === 1, j.ultimas)
+  }
+  ok("troca e vai até o fim", k(oi, "1", dados, "posso trocar uma pergunta?", "ele tem outra?", "pix", "sim", img).estado.passo === "fim")
+  ok("pergunta a mais também anota", k(oi, "1", dados, "quero mais uma pergunta", "sim", "ele tem outra?").estado.perguntasDela?.length === 1)
+  ok("preço no meio não vira pergunta", k(oi, "1", dados, "posso trocar uma pergunta?", "quanto custa?").ultimas[0].includes("R$ 97"))
 }
 
 // Travas

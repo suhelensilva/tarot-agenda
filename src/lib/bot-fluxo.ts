@@ -9,6 +9,8 @@ export type LeituraId = "alem" | "love"
 
 export type Estado = {
   passo: Passo
+  esperaPerguntas?: boolean // vai mandar perguntas dela (trocadas ou a mais)
+  perguntasDela?: string[]
   extras?: number // perguntas a mais, R$ 20 cada
   extraPergunta?: number // perguntou se quer essas a mais; 0 = perguntou quantas
   leitura?: LeituraId // sem nada = Além dos Sentimentos
@@ -472,7 +474,6 @@ const SITE: [RegExp, string][] = [
   [/\b(quanto tempo (demora|leva|para|pra|ate)|demora (muito|quanto|pra|para)|(quando|que horas) (eu )?(recebo|vou receber|fica pront[ao]|chega)|qual (e )?o prazo|prazo de entrega|fica pronta quando)\b/, "Na maioria das vezes a leitura fica pronta em até 3 horas, meu bem."],
   [/\b(e|eh) (seguro|confiavel|serio|golpe|verdade|de verdade)\b|\b(posso|da pra|da para) confiar\b|\b(nao e|tenho medo de|medo de ser) golpe\b/, "Pode ficar tranquila, meu bem. O atendimento é todo por aqui comigo, e o que você conta fica entre nós."],
   [/\b(sigilo|sigilos[oa]|confidencial|alguem (vai )?(saber|ver|descobrir)|fica entre (nos|a gente))\b/, "Sigilo total, meu bem. O que você conta fica entre nós."],
-  [/\b((posso|da pra|da para) (fazer|escolher|mandar|trocar|mudar) (as |a )?(minhas?|outras?|proprias?)? ?(proprias? )?perguntas?|eu (que )?escolho as perguntas|(tirar|fazer) (as )?minhas perguntas)\b/, "Nessa leitura as perguntas já vêm definidas, meu bem, para cobrir todos os ângulos da sua situação. Nas Perguntas Avulsas você escolhe as suas."],
   [/\b((duvida|perguntar|pergunta)s? depois|depois (da leitura )?(posso|da pra) (perguntar|tirar))\b/, "Você tem até 7 dias para tirar dúvidas sobre a sua leitura, meu bem."],
   [/\b(quantos minutos|(qual|quanto) (o |de )?(tempo|tamanho|duracao) (d[oe]s?|cada) videos?|videos? (tem|dura[m]?) quanto)\b/, "Os vídeos têm de 2 a 5 minutos cada, meu bem, e são gravados só para você."],
 ]
@@ -640,13 +641,33 @@ export function doContexto(e: Estado, c: Contexto): Contexto {
 // "dá pra aumentar o número de perguntas?", "quero mais 2 perguntas", "pergunta extra"
 const EXTRA = /\b(acrescent|adicion|aument|inclui|coloca|botar|bota)\w*[^.!?]{0,30}per+guntas?\b|\bmais (\w{1,7} )?per+guntas?\b|per+guntas? (a mais|extras?|adiciona\w+)\b/
 const NAO_E_EXTRA = /\b(so|tenho|deixa|ultima|te fazer|tirar)\b[^?]{0,20}\bmais (uma|algumas|umas) per+gunta|\bnao quero\b|\b(leitura|tiragem) com mais\b/
+// "posso trocar uma pergunta?", "dá pra mudar as perguntas?", "posso fazer as minhas perguntas?"
+const TROCA_PERGUNTA = /\b(troc|mud|alter|substitu)\w*[^.!?]{0,25}per+guntas?\b|\btirar (uma|duas|a|as|essa|alguma)( \w+)? ?per+guntas?\b|\b(posso|da pra|da para|quero|queria|tem como) (eu )?(fazer|escolher|mandar|colocar) (as |a |uma )?(minhas?|outras?|proprias?) ?(proprias? )?per+guntas?\b|\beu (que )?escolho as per+guntas\b|\b(tirar|fazer) (as )?minhas per+guntas\b|\bper+guntas? minhas?\b/
+
+/** Pode trocar as perguntas da leitura pelas dela, sem custo: só precisa mandar qual é. */
+function perguntasDela(t: string, e: Estado, entradas: Entrada[], c: Contexto): Saida | null {
+  const texto = entradas.map((x) => x.texto.trim()).filter(Boolean).join(" ").slice(0, 400)
+  const anotada = (frase: string): Saida => {
+    const novo: Estado = { ...e, esperaPerguntas: true, perguntasDela: [...(e.perguntasDela ?? []), texto].slice(-12) }
+    return { mensagens: [frase, retomar(novo, c)], estado: novo, retoma: true }
+  }
+  if (TROCA_PERGUNTA.test(t) && !/\b(leitura|tiragem|nao quero)\b/.test(t)) {
+    // Já disse qual: "posso trocar a 4 por: ele tem outra?"
+    if (/\b(por|pela|pelo|no lugar|colocar|saber)\b.*\b(ele|ela|dele|dela|nos|eu|vou|meu|minha)\b/.test(t)) return anotada("Pode sim, meu bem! Já anotei a sua pergunta.")
+    return { mensagens: ["Pode sim, meu bem! Me manda qual você quer tirar e qual pergunta quer colocar no lugar?"], estado: { ...e, esperaPerguntas: true } }
+  }
+  if (!e.esperaPerguntas || t.length > 400 || pedePreco(t) || PIX.test(t) || LINK.test(t) || DATA.test(t)) return null
+  const dela = /\b(ele|ela|dele|dela|nos|gente|sera|vou|vamos|amor|relacao|relacionamento)\b/.test(t) && !/\b(nome (dele|dela)|horario|hoje|amanha|foto)\b/.test(t)
+  return dela && (t.includes("?") || /\b(sera que|quero saber|queria saber|saber se|no lugar|tirar|trocar?)\b|^(se|quando|o que|por ?que|quem|como|qual) /.test(t)) ? anotada("Anotado, meu bem!") : null
+}
+
 const NUMEROS: Record<string, number> = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6 }
 const lerNumero = (x?: string) => { const n = x ? NUMEROS[x] ?? Number(x) : NaN; return n >= 1 && n <= 10 ? n : 0 }
 
 /** Perguntas a mais: R$ 20 cada. Null = não é disso que está falando. */
 function perguntasAMais(t: string, e: Estado, c: Contexto): Saida | null {
   const aceitar = (n: number): Saida => {
-    const novo: Estado = { ...e, extras: n, extraPergunta: undefined, passouValor: true }
+    const novo: Estado = { ...e, extras: n, esperaPerguntas: true, extraPergunta: undefined, passouValor: true }
     const frase = `Perfeito, meu bem! Com ${maisPerguntas(n)}, fica ${reais(totalDe(novo))}`
     if (e.pagamento === "link") return parar(novo, `quer ${maisPerguntas(n)} e link de pagamento`, [`${frase}, mais o acréscimo do link. Já te envio o link com o valor certinho por aqui.`])
     const cn = doContexto(novo, c)
@@ -706,7 +727,7 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
   if (RECLAMA.test(t)) return parar(estado, "reclamação")
 
   if (estado.passo !== "inicio" && !antes && !arquivo) {
-    const r = perguntasAMais(t, estado, c)
+    const r = perguntasAMais(t, estado, c) ?? perguntasDela(t, estado, entradas, c)
     if (r) return r
   }
 
