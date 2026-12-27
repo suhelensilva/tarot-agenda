@@ -59,7 +59,7 @@ function lerEntrada(m: EvoMsg["message"]): Entrada | null {
   if (m.documentMessage || m.documentWithCaptionMessage) return { texto: m.documentMessage?.caption ?? "", tipo: "documento" }
   const editada = textoEditado(m)
   if (editada) return { texto: editada, tipo: "texto", editada: true }
-  if (m.editedMessage || m.reactionMessage || m.protocolMessage || m.stickerMessage) return null
+  if (m.editedMessage || m.secretEncryptedMessage || m.albumMessage || m.reactionMessage || m.protocolMessage || m.stickerMessage) return null
   return { texto: "", tipo: "outro" }
 }
 

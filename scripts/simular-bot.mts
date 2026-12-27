@@ -400,7 +400,7 @@ ok("não troca ao dizer quando paga", conversa([...ate, "pix", "sim", "pago aman
   const D = "Rogério de Almeida Prado \nNascimento  08/03/1976\n\nMarta cristina  da silva de Souza \nNascimento  22/09/1977"
   const base = [oi, "foto", D, "pix", "sim"], q = "Então farei esta pergunta substituir se ela já está com alguém ou não ok"
   const a = conversa(base, false, c, true).estado
-  ok("dois nomes: guarda os dois e avisa para conferir", a.nomeDele === "Marta Cristina da Silva de Souza" && a.nascimentoDele === "1977-09-22" && a.quemEQuem === true, a)
+  ok("dois nomes: guarda os dois e avisa para conferir", a.nomeBonito === "Marta Cristina da Silva de Souza" && a.nascimento === "1977-09-22" && a.nomeDele === "Rogério de Almeida Prado" && a.nascimentoDele === "1976-03-08" && a.quemEQuem === true, a)
   ok("disse quem é quem: sem aviso", !conversa([oi, "foto", "Marta Souza 22/09/1977\nele Rogério Prado 08/03/1976"], false, c, true).estado.quemEQuem)
   for (const p of [[oi, "foto", D], base, [...base, "Amanhã vou estar no trabalho mas as 15:00 dou uma parada pra falar com vc..."]]) {
     const r = conversa([...p, q], false, c, true)
@@ -841,6 +841,19 @@ ok("nunca oferece fora do expediente", livres.every((d) => { const b = new Date(
     ok("não divide a pequena", separar("Tenho horário amanhã, às 17h. Pode ser?").length === 1)
     ok("lista e link inteiros", separar("1. a\n" + g).length === 1 && separar(g + " https://x.com").length === 1)
     ok("pergunta curta não vai sozinha", separar(g + " Pode ser?").at(-1)!.length > 40)
+  }
+  {
+    // Nome de homem nunca é o da cliente
+    const q = (...fs: string[]) => { const e = fala("2", ...fs).e; return [e.nomeBonito, e.nascimento, e.nomeDele, e.nascimentoDele].join(" ; ") }
+    const casal = "Marina Souza Prado ; 1979-12-14 ; Leonardo Reis Prado ; 1977-10-11"
+    ok("ela e depois ele", q("Marina Souza Prado \n14/12/1979", "Leonardo Reis Prado \n11/10/1977") === casal, q("Marina Souza Prado \n14/12/1979", "Leonardo Reis Prado \n11/10/1977"))
+    ok("ele e depois ela", q("Leonardo Reis Prado \n11/10/1977", "Marina Souza Prado \n14/12/1979") === casal, q("Leonardo Reis Prado \n11/10/1977", "Marina Souza Prado \n14/12/1979"))
+    ok("ele antes, na mesma mensagem", q("Leonardo Reis Prado 11/10/1977\nMarina Souza Prado 14/12/1979") === casal, q("Leonardo Reis Prado 11/10/1977\nMarina Souza Prado 14/12/1979"))
+    ok("só o dele: não vira o dela", q("Leonardo Reis Prado 11/10/1977") === " ;  ; Leonardo Reis Prado ; 1977-10-11", q("Leonardo Reis Prado 11/10/1977"))
+    ok("nome dele e a data em outra mensagem", q("Leonardo Reis Prado", "11/10/1977") === " ;  ; Leonardo Reis Prado ; 1977-10-11", q("Leonardo Reis Prado", "11/10/1977"))
+    ok("só o dele: pede o dela depois da chave", fala("2", "Leonardo Reis Prado 11/10/1977", "pix", "sim").u.includes("<CHAVE>") && fala("2", "Leonardo Reis Prado 11/10/1977", "pix", "sim").u.includes("seu nome completo"), fala("2", "Leonardo Reis Prado 11/10/1977", "pix", "sim").u)
+    ok("cliente homem que diz o nome", q("meu nome é Leonardo Reis Prado 11/10/1977").startsWith("Leonardo Reis Prado ; 1977-10-11"), q("meu nome é Leonardo Reis Prado 11/10/1977"))
+    for (const n of ["Socorro Lima Dias", "Conceição Alves Rocha", "Rosário Pinto Melo"]) ok("nome de mulher: " + n, q(n + " 14/12/1979").startsWith(n), q(n + " 14/12/1979"))
   }
   for (const f of ["foto e áudio", "2", "pix", "Pix", "sim", "Boa Noite", "quanto custa?", "Pode ser", "Muito Obrigada"]) ok("espera curta: " + f, esperaMs({ passo: "formato" }, [{ texto: f, tipo: "texto" }]) === 8_000)
   ok("dados: relato espera mais", esperaMs({ passo: "dados" }, [{ texto: "ele sumiu faz um mes", tipo: "texto" }]) === 30_000)

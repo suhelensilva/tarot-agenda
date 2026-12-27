@@ -443,6 +443,14 @@ export function esperaMs(e: Estado, entradas: Entrada[]): number {
   return colhendo && !decidiu ? ESPERA_LONGA : ESPERA_CURTA
 }
 
+// Quem compra é mulher: nome de homem é sempre o dele, mesmo que venha primeiro ou sozinho
+const DE_MULHER = /^(socorro|rosario|amparo|consuelo|conceicao|carmo|desterro|livramento|perpetuo|loreto|cleo|jo|aparecido|margo|coco)$/
+const DE_HOMEM = /^(jose|joao|luiz|luis|carlos|marcos|lucas|matheus|mateus|rafael|gabriel|daniel|samuel|miguel|manoel|manuel|ismael|israel|joel|natanael|emanuel|felipe|filipe|andre|alexandre|henrique|jorge|vitor|victor|igor|heitor|arthur|artur|cesar|oscar|edgar|valdir|valmir|ademir|jair|wagner|vagner|walter|valter|wellington|welington|washington|anderson|jefferson|jeferson|emerson|robson|edson|gerson|nelson|wilson|gilson|adilson|jackson|cleiton|kleiton|everton|ailton|milton|nilton|elton|helton|wesley|kevin|ryan|bryan|brian|willian|william|wiliam|ruan|juan|luan|renan|ivan|allan|alan|adriel|davi|david|jonas|nicolas|elias|tobias|isaias|jeremias|josias|matias|thomas|tomas|douglas|moises|ulisses|marcel|maciel|rodrigues|benjamin|joaquim|valentim|rubens|raul|paul|caue|kaique|caique|enrique|dante|vicente|clemente|jaime|guilherme|ueslei|sidnei|sidney|wanderley|vanderlei|claudinei|rudinei|derek|erick|eric|erik|patrick|frederick|isaac|noah|caleb|jonathan|jonatan|nathan|natan|ian|yan|cristian|christian|sebastian|estevam|estevan|roger|peter|alex|max|felix)$/
+const nomeDeHomem = (palavras: string) => {
+  const p = palavras.trim().split(" ")[0]
+  return DE_HOMEM.test(p) || (p.length > 3 && /o$/.test(p) && !DE_MULHER.test(p))
+}
+
 function anotar(estado: Estado, entradas: Entrada[]): Estado {
   const e: Estado = { ...estado }
   for (const entrada of entradas) {
@@ -459,18 +467,26 @@ function anotar(estado: Estado, entradas: Entrada[]): Estado {
     if (entrada.editada && !nova && e.nomeCompleto) continue
     // Mensagem nova volta a ser sobre ela ("ele me traiu" e depois o nome dela), a não ser que
     // tenha acabado de dizer o nome dele e falte a data dele
-    if (!e.nomeCompleto || !(e.nomeDele && !e.nascimentoDele) || (e.pediuDados && !e.temData)) e.dono = "ela"
+    if (!e.nomeCompleto || !(e.nomeDele && !e.nascimentoDele) || (e.pediuDados && !e.temData)) e.dono = !e.nome && e.nomeDele && !e.nascimentoDele && !e.pediuDados ? "ele" : "ela"
     // Pergunta não é nome ("é sigiloso?")
     const semPergunta = entrada.texto.replace(/[^\n.,;!?]*\?/g, (m) => (/\d{2}|\b(nome|chama|chamo)\b/i.test(m) ? m : " | "))
     const texto = normalizar(semPergunta.replace(/[\n,;:()]+|\.\s/g, " | ").replace(/\p{Extended_Pictographic}/gu, " "))
       .replace(/\b(o|meu|e|eo)nome(?=dele\b|dela\b|completo\b|\b)/g, (_, x) => `${x === "eo" ? "e o" : x} nome`).replace(/\bnome(dele|dela|completo)\b/g, "nome $1").replace(/\bmeu (no|nom|nme|noem|mome|nomr|nim)( e| eh)?\b/g, "meu nome").replace(/\b(dele|dela)(e|eh)\b/g, "$1 e") // digitou grudado
       .replace(DELE, " | @ele $& | ").replace(MEU, " | @ela $& ").replace(NASC, "$& | ")
-    let logoDepois = false, explicito = false
+    let logoDepois = false, explicito = false, peloNome = false
+    // Cliente homem de verdade: disse "meu nome é", ou repetiu o nome quando o bot pediu o dela
+    const homemMesmo = /\b(meu nome|me chamo|sou o)\b/.test(texto) || Boolean(estado.pediuDados && estado.nomeDele)
     // "Erica Rosa e Paulo Reis 20/05/1990 e 13/11/1988": as duas pessoas juntas
     const duplas = (texto.match(NASC) ?? []).length > 1
     for (const parte of texto.split("|")) {
       if (parte.includes("@ele")) { e.dono = "ele"; logoDepois = true; explicito = /\bnome\b/.test(parte); continue }
-      const coladoNoEle = logoDepois // "ele Rafa"
+      const cabeca = parte.replace("@ela", " ").replace(NASC, " ").replace(ROTULO, " ").replace(/[^a-z' ]/g, " ").replace(/\s+/g, " ").trim()
+      const deHomem = !homemMesmo && !e.nomeDele && nomeDeHomem(cabeca) && cabeca.split(" ").length <= 7 && !NAO_E_NOME.test(cabeca) && !palavrasDe(cabeca)
+        && (cabeca.split(" ").length > 1 || NASC.test(parte)) && (comMaiuscula(cabeca, entrada.texto) || (texto.match(NASC) ?? []).length > 0)
+      if (deHomem) { e.dono = "ele"; explicito = true; peloNome = true }
+      // Depois do nome dele veio um nome de mulher: agora é ela
+      else if (peloNome && !e.nomeCompleto && cabeca.split(" ").length > 1 && !nomeDeHomem(cabeca) && !NAO_E_NOME.test(cabeca)) { e.dono = "ela"; peloNome = false }
+      const coladoNoEle = logoDepois || deHomem // "ele Rafa"
       if (parte.trim()) logoDepois = false
       if (parte.includes("@ela")) e.dono = "ela"
       const p = parte.replace("@ela", " ")
@@ -482,7 +498,7 @@ function anotar(estado: Estado, entradas: Entrada[]): Estado {
       // "me chamo Kelly Barros tenho 34 anos": o nome vai até a primeira palavra que não é nome
       const casal = duplas && !e.nome && palavrasDe(inteiras)
       if (casal && !NAO_E_NOME.test(inteiras)) {
-        const [ela, dele] = casal
+        const [ela, dele] = nomeDeHomem(casal[0]) && !nomeDeHomem(casal[1]) ? [casal[1], casal[0]] : casal
         Object.assign(e, { nome: ela, nomeBonito: embelezar(ela, entrada.texto), nomeCompleto: true, nomeDele: e.nomeDele ?? embelezar(dele, entrada.texto) })
         continue
       }
