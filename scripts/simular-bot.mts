@@ -386,6 +386,14 @@ ok("não troca ao dizer quando paga", conversa([...ate, "pix", "sim", "pago aman
   ok("mandou tudo de uma vez", v("Bruna", "pix", "sim", "Souza 10/05/1990, José, somos casados").ultimas[1] === "<CHAVE>", v("Bruna", "pix", "sim", "Souza 10/05/1990, José, somos casados").ultimas)
 }
 
+{ // palavras grudadas (teste de 27/12: "onome dele" virou o nome dele)
+  for (const f of ["onome dele é Percival Jones", "o nomedele é Percival Jones", "onomedele é Percival Jones", "eonome dele é Percival Jones", "nomedele: Percival Jones", "o nome delee Percival Jones"]) {
+    const r = conversa([oi, "2", "Marcia Clodoval\n21/03/85, " + f + "\nsou casada, acho que ele me trai", "pix", "sim"], false, c, true)
+    ok("grudado: " + f, r.estado.nomeDele === "Percival Jones" && r.estado.nomeBonito === "Marcia Clodoval" && r.ultimas[1] === "<CHAVE>", [r.estado.nomeDele, r.estado.nomeBonito, r.ultimas])
+  }
+  ok("meunome", conversa([oi, "2", "meunome é Marcia Clodoval 21/03/85"], false, c, true).estado.nomeBonito === "Marcia Clodoval")
+}
+
 // Travas
 for (const f of ["você é um robô?", "isso é IA?", "to falando com uma pessoa real?"]) { const r = conversa([oi, f]); ok("robô: " + f, r.estado.passo === "humano" && r.ultimas.length === 0) }
 ok("ia de 'eu ia'", conversa([oi, "1", "eu ia casar com ele"]).estado.passo === "dados", conversa([oi, "1", "eu ia casar com ele"]).estado)

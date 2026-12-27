@@ -261,6 +261,7 @@ function anotar(estado: Estado, entradas: Entrada[]): Estado {
     // tenha acabado de dizer o nome dele e falte a data dele
     if (!e.nomeCompleto || !(e.nomeDele && !e.nascimentoDele)) e.dono = "ela"
     const texto = normalizar(entrada.texto.replace(/[\n,;:()]+|\.\s/g, " | ").replace(/\p{Extended_Pictographic}/gu, " "))
+      .replace(/\b(o|meu|e|eo)nome(?=dele\b|dela\b|completo\b|\b)/g, (_, x) => `${x === "eo" ? "e o" : x} nome`).replace(/\bnome(dele|dela|completo)\b/g, "nome $1").replace(/\b(dele|dela)(e|eh)\b/g, "$1 e") // digitou grudado
       .replace(DELE, " | @ele $& | ").replace(MEU, " | @ela $& ").replace(NASC, "$& | ")
     for (const parte of texto.split("|")) {
       if (parte.includes("@ele")) { e.dono = "ele"; continue }
