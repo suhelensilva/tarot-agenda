@@ -63,6 +63,8 @@ ok("sexta 1/1 trancada", !conversa([...ate, "pix", "sexta"]).ultimas[0].includes
 ok("cobra os dados", conversa([oi, "1", "pix", "sim"]).ultimas.length === 3)
 ok("horário sumiu", conversa([...ate, "pix"]).estado.passo === "horario" && responder(conversa([...ate, "pix"]).estado, [{ texto: "sim", tipo: "texto" }], { ...c, livres: livres.slice(1) }).mensagens[0].includes("preenchido"))
 ok("comprovante", conversa([...ate, "pix", "sim", img]).estado.passo === "fim")
+ok("frase final", conversa([...ate, "pix", "sim", img]).ultimas.join() === "Agendamento confirmado! Assim que eu iniciar o seu atendimento, eu te aviso, tá bom?")
+for (const f of ["obrigada", "que horas vai ser?", "você é robô?", "pix", img]) ok("quieto depois do fim", conversa([...ate, "pix", "sim", img, f]).ultimas.length === 0)
 ok("nunca confirma pagamento", !conversa([...ate, "pix", "sim", img]).ultimas.join().includes("pagamento confirmado"))
 ok("paguei sem foto", conversa([...ate, "pix", "sim", "paguei"]).ultimas[0].includes("comprovante"))
 ok("nasci às 3h não vira horário", conversa([oi, "1", "pix", "Bruna, nasci 10/05/1990 às 3h"]).estado.passo === "horario")

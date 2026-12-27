@@ -271,10 +271,10 @@ export function responder(estado: Estado, entradas: Entrada[], c: Contexto): Sai
   // comprovante
   const de: Estado = { ...estado, temData: estado.temData || DATA.test(t) }
   if (arquivo) {
-    const quando = de.horario ? falarHorario(new Date(de.horario), c.agora, c.foraDoBrasil) : ""
-    // Nunca diz "pagamento confirmado": quem confere é ela
+    // Frase dela. É a última do bot: no passo "fim" ele não responde mais nada.
+    // Confirma o agendamento, não o pagamento: o Pix quem confere é ela.
     return {
-      mensagens: [`Recebi, meu bem! Assim que eu conferir o pagamento, te confirmo o horário${quando ? ` de ${quando}` : ""} 💜`],
+      mensagens: ["Agendamento confirmado! Assim que eu iniciar o seu atendimento, eu te aviso, tá bom?"],
       estado: { ...de, passo: "fim", motivo: "comprovante para conferir" },
     }
   }
