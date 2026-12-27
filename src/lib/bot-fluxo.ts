@@ -93,7 +93,12 @@ const maisPerguntas = (n: number) => (n === 1 ? "mais 1 pergunta" : `mais ${n} p
 const FORMA = "Qual forma de pagamento você prefere?\nPix ou link de pagamento?"
 
 export function normalizar(t: string) {
-  return t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim()
+  const s = t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim()
+  // Vídeo, foto e áudio digitados errado: vidio, vidiu, vedo, vdeo, "v deu", "ve deu", fotu, aldio
+  return (s.length <= 40 ? s.replace(/\bv[ie]? ?d[ie]?[ou]\b/g, "video") : s)
+    .replace(/\b(v[ie]*d[ie]*[ou]+e?|v[ie]*d[ie]*[ou]+e?s|[bf]ideos?|vidro gravado|vid|vids|vi[fsr]eos?|vieos?|vodeos?)\b/g, (x) => (x.endsWith("s") ? "videos" : "video"))
+    .replace(/\b(fot[ou]+|ph?otos?|fto|ftos|foot|fots|fotis?|ftoo|fotinhas?|fotso)\b/g, "foto")
+    .replace(/\b(a[ul]d[ie]*[ou]+s?|adios?|auidos?|aidios?|uadios?|audi)\b/g, "audio")
 }
 
 export function saudacao(hora: number) {

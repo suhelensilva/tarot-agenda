@@ -1,6 +1,6 @@
 // @ts-nocheck
 // Simula conversas do bot sem WhatsApp nem banco: node --experimental-strip-types scripts/simular-bot.mts
-import { aindaMandar, arrumarData, diaBsb, diasCheios, responder, lembrete, horariosLivres, type Estado, type Entrada, type Contexto } from "../src/lib/bot-fluxo.ts"
+import { aindaMandar, arrumarData, normalizar, diaBsb, diasCheios, responder, lembrete, horariosLivres, type Estado, type Entrada, type Contexto } from "../src/lib/bot-fluxo.ts"
 
 const exp = [0, 1, 2, 3, 4, 5, 6].map((d) => d === 0
   ? { dayOfWeek: 0, startTime: "14:00", endTime: "18:30", active: true, lunchStart: null, lunchEnd: null }
@@ -580,6 +580,15 @@ for (const [h, f] of [["2026-12-28T17:00:00", "hoje às 17h"], ["2026-12-29T15:3
   ok("troca e vai até o fim", k(oi, "1", dados, "posso trocar uma pergunta?", "ele tem outra?", "pix", "sim", img).estado.passo === "fim")
   ok("pergunta a mais também anota", k(oi, "1", dados, "quero mais uma pergunta", "sim", "ele tem outra?").estado.perguntasDela?.length === 1)
   ok("preço no meio não vira pergunta", k(oi, "1", dados, "posso trocar uma pergunta?", "quanto custa?").ultimas[0].includes("R$ 97"))
+}
+
+{ // vídeo, foto e áudio digitados errado
+  const dados = "Bruna Souza 10/05/1990\nnome dele: José Roberto 03/02/1988\nsomos casados"
+  for (const f of ["vídeo", "video", "Vídeo", "VIDEO", "vedo", "vê deu", "v deu", "V deu", "ve deu", "vdeu", "vídiu", "vidiu", "vidio", "vídio", "vedio", "vdeo", "vdo", "videu", "vidoe", "viedo", "vido", "vid", "bideo", "videos", "vidios", "videooo", "quero vidiu", "pode ser vedo", "prefiro o vidio", "em v deu", "vidio gravado"]) ok("vídeo errado: " + f, conversa([oi, f], false, c, "foto").estado.formato === "Vídeo gravado", conversa([oi, f], false, c, "foto").estado)
+  for (const f of ["foto", "fotu", "fto e audio", "foto e aldio", "foto e audiu", "fotos e áudios", "aldio", "audeo", "auido"]) ok("foto errado: " + f, conversa([oi, f], false, c, "foto").estado.formato === "Foto e áudio", conversa([oi, f], false, c, "foto").estado)
+  ok("troca para vidiu depois", conversa([oi, "foto", dados, "pix", "mudei de ideia, quero em vidiu"], false, c, "foto").estado.formato === "Vídeo gravado")
+  for (const f of ["ele ainda me ve", "minha vida", "tenho duvida", "estou vendo", "ele tem vindo aqui", "sou viuva", "Ovidio Prado", "ele é um veado", "devido a isso", "vivido", "adiou"]) ok("não é vídeo: " + f, !/\b(video|audio|foto)/.test(normalizar(f)), normalizar(f))
+  ok("nome continua certo", conversa([oi, "vidiu", dados], false, c, "foto").estado.nomeBonito === "Bruna Souza")
 }
 
 // Travas
