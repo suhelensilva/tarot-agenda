@@ -236,6 +236,7 @@ export async function agendar(chat: { userId: string; phone: string }, e: Estado
       `Ela: ${nome}, nascimento ${br(e.nascimento)}`,
       e.nomeDele || e.nascimentoDele ? `Ele: ${e.nomeDele ?? "sem nome"}, nascimento ${br(e.nascimentoDele)}` : null,
       e.conferirDados ? "Conferir nome e nascimento dela: o bot não reconheceu tudo." : null,
+      e.foto === "tem" ? "Mandou foto dele no WhatsApp (não sabe a data de nascimento)" : null,
       e.duvidas?.length ? `Perguntas para responder: ${e.duvidas.join(" / ")}` : null,
     ].filter(Boolean).join("\n")
     const apt = await tx.appointment.create({

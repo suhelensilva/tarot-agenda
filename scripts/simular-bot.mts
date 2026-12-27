@@ -16,7 +16,7 @@ const c: Contexto = { agora, horaLocal: 0, foraDoBrasil: false, livres, chavePix
 let falhas = 0, total = 0
 const ok = (nome: string, v: boolean, extra: unknown = "") => { total++; if (!v) { falhas++; console.log("FALHOU:", nome, extra) } }
 
-function conversa(falas: (string | Entrada | Entrada[])[], ver = false, ctx = c, cru = false) {
+function conversa(falas: (string | Entrada | Entrada[])[], ver = false, ctx = c, cru: boolean | "foto" = false) {
   let estado: Estado = { passo: "inicio" }
   const tudo: string[] = []
   let ultimas: string[] = []
@@ -27,6 +27,11 @@ function conversa(falas: (string | Entrada | Entrada[])[], ver = false, ctx = c,
     // Perguntou o nome dele: as conversas que testam outra coisa respondem isto (cru = testa isso mesmo)
     if (!cru && /Antes de te enviar (a chave|o link), me (conta|manda também)|o que vocês são hoje\? Namorados/.test(ultimas.at(-1) ?? "")) {
       const s = responder(estado, [{ texto: "não sei, somos casados", tipo: "texto" }], ctx)
+      estado = s.estado; ultimas = s.mensagens; tudo.push(...s.mensagens)
+    }
+    // Pediu foto dele: responde que não tem, menos nos testes da própria foto
+    if (cru !== "foto" && f !== "<3min>" && estado.passo === "horario" && /Tem alguma foto (dele|dela)\?$/.test(ultimas.at(-1) ?? "")) {
+      const s = responder(estado, [{ texto: "não tenho", tipo: "texto" }], ctx)
       estado = s.estado; ultimas = s.mensagens; tudo.push(...s.mensagens)
     }
     if (ver) { console.log("\nCLIENTE:", ent.map((e) => e.texto || `[${e.tipo}]`).join(" / ")); r.mensagens.forEach((m) => console.log("   BOT:", m)); if (r.estado.motivo) console.log("   >>", r.estado.passo, r.estado.motivo) }
@@ -56,7 +61,7 @@ ok("cumprimento e depois escolha", conversa([oi, "tudo bem e vc?", "2"]).estado.
 ok("ok antes do horário não aceita", conversa([oi, "1", "pix", { texto: "ok", tipo: "texto", antes: true }]).estado.passo === "horario")
 
 // Pagamento e horário
-const ate = [oi, "1", "Bruna Souza 10/05/1990\nnome dele: José Roberto\nsomos casados"]
+const ate = [oi, "1", "Bruna Souza 10/05/1990\nnome dele: José Roberto 03/02/1988\nsomos casados"]
 ok("pula ocupado", conversa([...ate, "pix"]).ultimas[0].includes("hoje às 11h30"), conversa([...ate, "pix"]).ultimas)
 ok("não aceita sozinho", conversa([...ate, "pix"]).estado.passo === "horario")
 ok("link chama ela", conversa([...ate, "prefiro o link"]).estado.motivo === "quer link de pagamento")
@@ -71,23 +76,23 @@ ok("pix ganha do link", conversa([...ate, "link não, pix"]).estado.passo === "h
 ok("sem link/pix espera", conversa(ate).ultimas.length === 0)
 ok("lembra uma vez", conversa([...ate, "<3min>", "<3min>"]).ultimas.length === 0)
 ok("aceita", conversa([...ate, "pix", "pode ser"]).ultimas[1] === "<CHAVE>")
-ok("pede 15h", conversa([...ate, "pix", "pode ser às 15h?"]).ultimas[0].includes("hoje às 15h"), conversa([...ate, "pix", "pode ser às 15h?"]).ultimas)
+ok("pede 15h", conversa([...ate, "pix", "pode ser às 15h?"]).ultimas[0] === "Claro, meu bem! Tenho às 15h. Pode ser?", conversa([...ate, "pix", "pode ser às 15h?"]).ultimas)
 ok("às 3 da tarde", conversa([...ate, "pix", "as 3 da tarde"]).ultimas[0].includes("às 15h"))
 ok("amanhã de manhã", conversa([...ate, "pix", "amanhã de manhã"]).ultimas[0].includes("amanhã, terça-feira, às 10h30"), conversa([...ate, "pix", "amanhã de manhã"]).ultimas)
 ok("hoje não", conversa([...ate, "pix", "hoje não posso"]).ultimas[0].includes("amanhã"))
 ok("quarta", conversa([...ate, "pix", "só na quarta"]).ultimas[0].includes("quarta-feira"))
-ok("20h não existe", conversa([...ate, "pix", "tem às 20h?"]).ultimas[0].startsWith("Nesse eu não tenho"), conversa([...ate, "pix", "tem às 20h?"]).ultimas)
+ok("20h não existe", conversa([...ate, "pix", "tem às 20h?"]).ultimas[0].startsWith("Às 20h eu não tenho, meu bem. O mais perto"), conversa([...ate, "pix", "tem às 20h?"]).ultimas)
 ok("sexta 1/1 trancada", !conversa([...ate, "pix", "sexta"]).ultimas[0].includes("01/01"), conversa([...ate, "pix", "sexta"]).ultimas)
 for (const f of ["Pode sim, não tem nada antes?", "tem mais cedo?", "não tem antes?"]) { const r = conversa([...ate, "pix", f]); ok("antes: " + f, r.ultimas[0].startsWith("Esse é o primeiro") && r.ultimas[0].includes("hoje às 11h30"), r.ultimas) }
 ok("antes e aceita", conversa([...ate, "pix", "não tem nada antes?", "pode ser"]).ultimas[1] === "<CHAVE>")
-ok("antes, havendo", conversa([...ate, "pix", "amanhã de tarde", "tem mais cedo?"]).ultimas[0].includes("Tenho horário"), conversa([...ate, "pix", "amanhã de tarde", "tem mais cedo?"]).ultimas)
-ok("depois das 16h", conversa([...ate, "pix", "só depois das 16h"]).ultimas[0].includes("hoje às 16h"), conversa([...ate, "pix", "só depois das 16h"]).ultimas)
+ok("antes, havendo", conversa([...ate, "pix", "amanhã de tarde", "tem mais cedo?"]).ultimas[0].startsWith("Tenho sim, meu bem, "), conversa([...ate, "pix", "amanhã de tarde", "tem mais cedo?"]).ultimas)
+ok("depois das 16h", conversa([...ate, "pix", "só depois das 16h"]).ultimas[0] === "Claro, meu bem! Tenho às 16h. Pode ser?", conversa([...ate, "pix", "só depois das 16h"]).ultimas)
 ok("amanhã antes das 15h", conversa([...ate, "pix", "amanhã antes das 15h"]).ultimas[0].includes("amanhã, terça-feira, às 10h30"), conversa([...ate, "pix", "amanhã antes das 15h"]).ultimas)
 { // a conversa do print de 27/12: domingo 10h26, primeiro livre é segunda 10h30
   const ag = new Date("2026-12-27T10:26:00-03:00")
   const hojeCheio = [{ startTime: new Date("2026-12-27T14:00:00-03:00"), endTime: new Date("2026-12-27T18:30:00-03:00") }]
   const cx = { ...c, agora: ag, horaLocal: 10, livres: horariosLivres(exp, hojeCheio, 60, ag) }
-  const b = [oi, "2", "Bruna Souza 10/05/1990\nnome dele: José Roberto\nsomos casados", "pix"]
+  const b = [oi, "2", "Bruna Souza 10/05/1990\nnome dele: José Roberto 03/02/1988\nsomos casados", "pix"]
   const u = (...f: string[]) => conversa([...b, ...f], false, cx).ultimas.join(" | ")
   ok("print: oferece", u().includes("amanhã, segunda-feira, às 10h30"), u())
   ok("print: antes", u("Pode sim, não tem nada antes?").startsWith("Esse é o primeiro"), u("Pode sim, não tem nada antes?"))
@@ -96,9 +101,9 @@ ok("amanhã antes das 15h", conversa([...ate, "pix", "amanhã antes das 15h"]).u
   ok("não posso às 10h30", u("não posso às 10h30").includes("1. amanhã, segunda-feira, às 11h\n"), u("não posso às 10h30"))
   ok("não, quero 15h", u("não, quero às 15h").includes("Fica amanhã, segunda-feira, às 15h"), u("não, quero às 15h"))
   ok("terça e depois às 16h fica na terça", u("terça", "às 16h").includes("Fica terça-feira, dia 29/12, às 16h"), u("terça", "às 16h"))
-  ok("tem às 20h no dia", u("tem amanhã às 20h?").includes("Nesse eu não tenho, meu bem. Tenho horário amanhã, segunda-feira, às 18h30"), u("tem amanhã às 20h?"))
+  ok("tem às 20h no dia", u("tem amanhã às 20h?").startsWith("Amanhã às 20h eu não tenho, meu bem. O mais perto que eu tenho é às 18h30."), u("tem amanhã às 20h?"))
   for (const f of ["queria para antes", "queria pra antes", "não tem antes?", "tem mais cedo?"]) ok("antes: " + f, u(f).startsWith("Esse é o primeiro"), u(f))
-  for (const f of ["queria para agora", "queria pra agora", "tem agora?", "é urgente", "não tem agora?", "queria para hoje", "queria pra hoje", "não tem para hoje?", "você não tem para hoje?", "vc não tem pra hoje", "tem hoje?", "hoje não tem?", "queria para hoje de tarde", "preciso o quanto antes"]) ok("hoje cheio: " + f, u(f) === "Hoje eu não tenho mais horário, meu bem. O primeiro que eu tenho é amanhã, segunda-feira, às 10h30. Pode ser?", u(f))
+  for (const f of ["queria para agora", "queria pra agora", "tem agora?", "é urgente", "não tem agora?", "queria para hoje", "queria pra hoje", "não tem para hoje?", "você não tem para hoje?", "vc não tem pra hoje", "tem hoje?", "hoje não tem?", "queria para hoje de tarde", "preciso o quanto antes"]) ok("hoje cheio: " + f, u(f) === "Hoje eu não tenho mais horário, meu bem. O primeiro que eu tenho é esse mesmo, amanhã, segunda-feira, às 10h30. Pode ser?", u(f))
   ok("hoje cheio e aceita", u("não tem para hoje?", "pode ser então").includes("<CHAVE>"), u("não tem para hoje?", "pode ser então"))
   const cy = { ...cx, livres: horariosLivres(exp, [], 60, ag) } // domingo com a tarde livre
   const v = (...f: string[]) => conversa([...b, ...f], false, cy).ultimas.join(" | ")
@@ -134,7 +139,7 @@ ok("amanhã antes das 15h", conversa([...ate, "pix", "amanhã antes das 15h"]).u
   ok("manda só metade", conversa([...p, "Bruna Souza"]).ultimas[0] === "Só falta a sua data de nascimento, com dia, mês e ano, meu bem, para eu te enviar a chave.", conversa([...p, "Bruna Souza"]).ultimas)
   ok("insiste 2x e não trava a venda", conversa([...p, "pode mandar", "manda a chave"]).ultimas[1] === "<CHAVE>" && Boolean(conversa([...p, "pode mandar", "manda a chave"]).estado.conferirDados))
   ok("pergunta o valor no meio", conversa([...p, "qual o valor?"]).ultimas[1].startsWith("Me manda o seu sobrenome"))
-  ok("muda o horário no meio", conversa([...p, "pode ser às 15h?"]).ultimas[0].includes("hoje às 15h"), conversa([...p, "pode ser às 15h?"]).ultimas)
+  ok("muda o horário no meio", conversa([...p, "pode ser às 15h?"]).ultimas[0] === "Claro, meu bem! Tenho às 15h. Pode ser?", conversa([...p, "pode ser às 15h?"]).ultimas)
 }
 for (const [nome, pt] of Object.entries({ formato: [oi], dados: [oi, "1"], horario: [...ate, "pix"], comprovante: [...ate, "pix", "sim"] })) {
   for (const f of ["peraí", "volto já", "tô no trabalho", "1 minutinho"]) ok(nome + " espera: " + f, conversa([...pt, f]).ultimas.length === 0, conversa([...pt, f]).ultimas)
@@ -144,7 +149,7 @@ for (const f of ["meu marido não pode saber", "já fiz com outra taróloga e n�
 ok("sigiloso nos dados", conversa([oi, "1", "é sigiloso?"]).ultimas.length === 2)
 ok("horário sumiu", conversa([...ate, "pix"]).estado.passo === "horario" && responder(conversa([...ate, "pix"]).estado, [{ texto: "sim", tipo: "texto" }], { ...c, livres: livres.slice(1) }).mensagens[0].includes("preenchido"))
 ok("comprovante", conversa([...ate, "pix", "sim", img]).estado.passo === "fim")
-ok("frase final", conversa([...ate, "pix", "sim", img]).ultimas.join() === "Agendamento confirmado! Assim que eu iniciar o seu atendimento, eu te aviso, tá bom?")
+ok("frase final", conversa([...ate, "pix", "sim", img]).ultimas.join() === "Agendamento confirmado, meu bem! Ficou para segunda-feira, dia 28/12, às 11h30. Assim que eu iniciar o seu atendimento, eu te aviso, tá bom?", conversa([...ate, "pix", "sim", img]).ultimas)
 for (const f of ["obrigada", "que horas vai ser?", "você é robô?", "pix", img]) ok("quieto depois do fim", conversa([...ate, "pix", "sim", img, f]).ultimas.length === 0)
 ok("nunca confirma pagamento", !conversa([...ate, "pix", "sim", img]).ultimas.join().includes("pagamento confirmado"))
 ok("paguei sem foto", conversa([...ate, "pix", "sim", "paguei"]).ultimas[0].includes("comprovante"))
@@ -345,10 +350,12 @@ ok("não troca ao dizer quando paga", conversa([...ate, "pix", "sim", "pago aman
   const x = conversa(p, false, c, true)
   ok("pede o nome dele", x.ultimas.length === 1 && x.ultimas[0].includes("a chave, me manda também o nome dele") && x.ultimas[0].endsWith("?"), x.ultimas)
   for (const [f, nome, data] of [["José", "José"], ["josé", 1], ["José Roberto", "José Roberto"], ["o nome dele é Zé", "Zé"], ["José 10/05/1985", "José", "1985-05-10"], ["Carlos Lima\n03/02/1980", "Carlos Lima", "1980-02-03"]] as [string, string | number, string?][]) {
+    const q = conversa([...p, f], false, c, "foto")
+    ok("pede foto só sem a data: " + f, q.ultimas.at(-1)!.endsWith("Tem alguma foto dele?") === !data, q.ultimas)
     const r = conversa([...p, f], false, c, true)
     ok("mandou o dele: " + f, r.ultimas[1] === "<CHAVE>" && (nome === 1 ? Boolean(r.estado.nomeDele) : r.estado.nomeDele === nome) && r.estado.nascimentoDele === data && r.estado.nome === "bruna souza", [r.ultimas, r.estado])
   }
-  for (const f of ["não sei", "não", "não tenho a data", "não lembro o nome completo", "precisa?", "pode ser sem o nome?", "não tem ninguém", "sim", "manda a chave", "ok", "terminamos mês passado", "sumiu"]) {
+  for (const f of ["não sei", "não", "não lembro o nome completo", "precisa?", "pode ser sem o nome?", "não tem ninguém", "sim", "manda a chave", "ok", "terminamos mês passado", "sumiu"]) {
     const r = conversa([...p, f], false, c, true)
     ok("não souber não trava: " + f, r.ultimas[1] === "<CHAVE>" && !r.estado.nomeDele && !r.estado.motivo, [r.ultimas, r.estado.nomeDele])
   }
@@ -398,7 +405,7 @@ ok("não troca ao dizer quando paga", conversa([...ate, "pix", "sim", "pago aman
   const l39 = { livres: livres.slice(2), link: { url: "<LINK39>", valor: 42 } }
   const cd: Contexto = { ...c, leituras: { alem: { livres, link: { url: "<LINK97>", valor: 102 } }, love: l39 } }
   const k = (...f: (string | Entrada)[]) => conversa(f, false, cd, true)
-  const love = "Oi, quero saber da Intenções do Love", dados = "Bruna Souza 10/05/1990\nnome dele: José Roberto\nsomos casados"
+  const love = "Oi, quero saber da Intenções do Love", dados = "Bruna Souza 10/05/1990\nnome dele: José Roberto 03/02/1988\nsomos casados"
   const a = k(love)
   ok("love: explica com 3 perguntas", a.tudo[1].includes("Intenções do Love") && a.tudo[1].includes("3 perguntas") && a.estado.leitura === "love" && a.tudo.length === 4, a.tudo)
   ok("love: valor", k(love, "quanto custa?").ultimas[0] === "Claro, meu bem! Hoje ela está saindo com 40% de desconto, de R$ 60 por R$ 39, as 3 perguntinhas.", k(love, "quanto custa?").ultimas)
@@ -438,6 +445,64 @@ ok("não troca ao dizer quando paga", conversa([...ate, "pix", "sim", "pago aman
   const dia1 = diaBsb(livres[0]), cheio: Contexto = { ...cd, leituras: { ...cd.leituras, love: { ...l39, livres: livres.filter((x) => diaBsb(x) !== dia1) } } }
   const h = conversa([love, "1", dados, "pix", "não tem para hoje?"], false, cheio, true)
   ok("dia cheio oferece o próximo", h.ultimas[0].startsWith("Hoje eu não tenho mais horário") && diaBsb(new Date(h.estado.horario!)) !== dia1, h.ultimas)
+}
+
+{ // responde ao que a pessoa pediu sobre horário, como gente
+  const dom = new Date("2026-12-27T13:50:00-03:00"), dia = (x: string) => new Date(x + "-03:00")
+  const cx: Contexto = { ...c, agora: dom, livres: ["2026-12-28T10:00:00", "2026-12-28T10:30:00", "2026-12-28T15:30:00", "2026-12-28T16:00:00", "2026-12-29T10:00:00", "2026-12-29T14:00:00", "2026-12-31T10:00:00"].map(dia) }
+  const u = (f: string, ctx = cx) => conversa([...ate, "pix", f], false, ctx, true)
+  const hoje: Contexto = { ...cx, livres: [dia("2026-12-27T17:00:00"), ...cx.livres] }
+  for (const f of ["não pode ser à tarde?", "não pode ser de tarde?", "tem de tarde?", "queria à tarde", "não posso de manhã", "de manhã não posso", "de manhã eu não consigo", "não posso de manhã, tem de tarde?", "trabalho de manhã", "não dá de manhã", "não posso amanhã de manhã"]) {
+    const r = u(f); ok("tarde: " + f, /^(Claro|Sem problema), meu bem! Tenho às 15h30\. Pode ser\?$/.test(r.ultimas[0]), r.ultimas)
+  }
+  ok("hoje cheio, o mesmo", u("não pode ser hoje?").ultimas[0] === "Hoje eu não tenho mais horário, meu bem. O primeiro que eu tenho é esse mesmo, amanhã, segunda-feira, às 10h. Pode ser?", u("não pode ser hoje?").ultimas)
+  const h = conversa([...ate, "pix", "de amanhã eu não consigo de manhã", "não pode ser hoje?"], false, hoje, true)
+  ok("hoje tem", h.ultimas[0] === "Claro, meu bem! Tenho hoje às 17h. Pode ser?", h.ultimas)
+  ok("noite não tem", u("tem à noite?").ultimas[0] === "À noite eu não tenho, meu bem. O mais perto que eu tenho é às 16h. Pode ser?", u("tem à noite?").ultimas)
+  ok("dia cheio", u("tem na quarta?").ultimas[0] === "Na quarta-feira eu não tenho horário, meu bem. O mais perto que eu tenho é quinta-feira, dia 31/12, às 10h. Pode ser?", u("tem na quarta?").ultimas)
+  ok("outro dia que tem", u("tem na terça de tarde?").ultimas[0] === "Claro, meu bem! Tenho terça-feira, dia 29/12, às 14h. Pode ser?", u("tem na terça de tarde?").ultimas)
+  ok("amanhã não", /^Sem problema, meu bem! Tenho terça-feira, dia 29\/12/.test(u("amanhã não posso").ultimas[0]), u("amanhã não posso").ultimas)
+  ok("só não", u("não posso").ultimas[0].startsWith("Sem problema, meu bem! Tenho também estes horários:"), u("não posso").ultimas)
+  ok("aceita depois", !conversa([...ate, "pix", "não pode ser à tarde?", "pode"], false, cx, true).estado.motivo && conversa([...ate, "pix", "não pode ser à tarde?", "pode"], false, cx, true).ultimas[1] === "<CHAVE>")
+}
+
+{ // só o nome dele: aceita, pede foto, e a foto nunca vira comprovante antes da chave
+  const k = (...f: (string | Entrada)[]) => conversa(f, false, c, "foto")
+  const sem = "Bruna Souza 10/05/1990\nnome dele: José Roberto\nsomos casados", legenda: Entrada = { texto: "essa é a foto dele", tipo: "imagem" }
+  const PEDE = "Perfeito, meu bem! Sem a data de nascimento dele não tem problema, tá? Tem alguma foto dele?"
+  const p = [oi, "1", sem, "pix", "sim"]
+  ok("pede foto antes da chave", k(...p).ultimas.join() === PEDE, k(...p).ultimas)
+  ok("com nascimento não pede", k(oi, "1", sem.replace("Roberto", "Roberto 03/02/1988"), "pix", "sim").ultimas[1] === "<CHAVE>")
+  for (const i of [img, legenda]) {
+    const r = k(...p, i)
+    ok("foto e depois a chave", r.ultimas[0].startsWith("Recebi a foto, meu bem! Vou te enviar a chave") && r.ultimas[1] === "<CHAVE>" && r.estado.passo === "comprovante", r.ultimas)
+    ok("depois o comprovante", k(...p, i, img).estado.passo === "fim")
+    ok("legenda depois da chave não é comprovante", k(...p, i, legenda).estado.passo === "comprovante", k(...p, i, legenda).ultimas)
+  }
+  for (const f of ["não tenho", "não", "nao tenho nenhuma"]) ok("sem foto: " + f, k(...p, f).ultimas[0].startsWith("Não tem problema, meu bem! Vou te enviar a chave"), k(...p, f).ultimas)
+  ok("tenho sim", k(...p, "tenho sim").ultimas.join() === "Me manda por aqui, por favor?", k(...p, "tenho sim").ultimas)
+  ok("tenho, e manda", k(...p, "tenho sim", img).estado.passo === "comprovante" && k(...p, "tenho sim", img, img).estado.passo === "fim")
+  const tarde = [...p, "tenho sim", "depois eu te mando", img]
+  ok("foto atrasada: pergunta", k(...tarde).ultimas[0] === "Recebi, meu bem! Essa é a foto dele ou o comprovante?" && k(...tarde).estado.passo === "comprovante", [k(...tarde).ultimas, k(...tarde).estado])
+  ok("era a foto", k(...tarde, "a foto dele").estado.passo === "comprovante" && k(...tarde, "a foto dele", img).estado.passo === "fim", k(...tarde, "a foto dele").ultimas)
+  ok("era o comprovante", k(...tarde, "o comprovante").estado.passo === "fim", k(...tarde, "o comprovante").ultimas)
+  for (const f of ["tem só o nome, pode ser?", "só tenho o nome dele, pode ser?", "tenho só o nome, tem problema?", "não sei a data de nascimento dele, pode ser?"]) {
+    const r = k(oi, "1", "Bruna Souza 10/05/1990", f)
+    ok("só o nome: " + f, r.ultimas.join() === "Pode sim, meu bem! Me manda o nome dele, e se tiver alguma foto, me manda também?", r.ultimas)
+    const r2 = k(oi, "1", sem, f)
+    ok("já deu o nome: " + f, r2.ultimas.join() === "Pode sim, meu bem! Tem alguma foto dele?", r2.ultimas)
+    ok("só o nome no horário: " + f, k(oi, "1", "Bruna Souza 10/05/1990", "pix", "sim", f).ultimas[0].startsWith("Pode sim, meu bem!"), k(oi, "1", "Bruna Souza 10/05/1990", "pix", "sim", f).ultimas)
+  }
+  for (const i of [img, legenda]) for (const q of [[oi, "1", sem], [oi, "1", sem, "tem só o nome, pode ser?"], [oi, "1", sem, "pix"], [oi, "1"]]) {
+    const r = k(...q, i); ok("foto antes da chave nunca confirma " + q.length, r.estado.passo !== "fim" && !r.estado.motivo && r.ultimas[0]?.startsWith("Recebi a foto") && r.ultimas.at(-1)!.endsWith("?") && !r.ultimas.join().includes("confirmado"), [r.ultimas, r.estado.passo])
+  }
+  ok("foto adiantada não pede de novo", k(oi, "1", sem, img, "pix", "sim").ultimas[1] === "<CHAVE>", k(oi, "1", sem, img, "pix", "sim").ultimas)
+  ok("foto e aceite juntos", conversa([oi, "1", sem, "pix", [img, { texto: "pode ser", tipo: "texto" }]], false, c, "foto").ultimas[1] === "<CHAVE>")
+  ok("sem foto, no começo", k(oi, "1", sem, "tem só o nome, pode ser?", "não tenho").ultimas[0] === "Não tem problema, meu bem!", k(oi, "1", sem, "tem só o nome, pode ser?", "não tenho").ultimas)
+  ok("tem foto, no começo", k(oi, "1", sem, "tem só o nome, pode ser?", "sim").ultimas.join() === "Me manda por aqui, por favor?")
+  ok("não tem a data nem deu o nome", k(oi, "1", "Bruna Souza 10/05/1990", "pix", "sim", "não tenho a data", "não").ultimas[1] === "<CHAVE>" && k(oi, "1", "Bruna Souza 10/05/1990", "pix", "sim", "não tenho a data", "José", "somos casados").ultimas[1] === "<CHAVE>", [k(oi, "1", "Bruna Souza 10/05/1990", "pix", "sim", "não tenho a data", "não").ultimas, k(oi, "1", "Bruna Souza 10/05/1990", "pix", "sim", "não tenho a data", "José", "somos casados").ultimas])
+  ok("comprovante cedo demais", k(oi, "1", sem, { texto: "paguei, segue o comprovante", tipo: "imagem" }).estado.passo === "humano")
+  ok("trocando horário com chave já enviada", k(...p, "não tenho", "quero trocar o horário", img).estado.passo === "humano")
 }
 
 // Travas

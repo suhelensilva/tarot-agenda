@@ -32,6 +32,8 @@ export type Estado = {
   nascimento?: string // AAAA-MM-DD, dela
   nomeBonito?: string // com acento e maiúsculas, para o cadastro
   nomeDele?: string
+  foto?: "pediu" | "prometeu" | "tem" | "duvida" // foto dele, quando não sabe o nascimento. duvida = chegou foto depois da chave e pode ser o comprovante
+  mandouChave?: boolean // só depois da chave ou do link uma foto pode ser comprovante
   nascimentoDele?: string
   relato?: string // o que ela escreveu junto com os dados, sem mexer
   agendado?: string // id do agendamento criado
@@ -139,10 +141,19 @@ const minutosBsb = (d: Date) => bsb(d).getUTCHours() * 60 + bsb(d).getUTCMinutes
 const SEMANA = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"]
 const SEMANA_RE = [/\bdomingo\b/, /\bsegunda\b/, /\bterca\b/, /\bquarta\b/, /\bquinta\b/, /\bsexta\b/, /\bsabado\b/]
 
+const falarMinutos = (m: number) => `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, "0") : ""}`
+const falarHora = (d: Date, foraDoBrasil = false) => `às ${falarMinutos(minutosBsb(d))}${foraDoBrasil ? " (horário de Brasília)" : ""}`
+
+/** Frase dela, sempre com o dia da semana e a data: ela pode reler dias depois, então nada de "amanhã". */
+function confirmado(e: Estado, c: Contexto) {
+  const d = e.horario ? new Date(e.horario) : null
+  const quando = d && `${SEMANA[bsb(d).getUTCDay()]}, dia ${diaBsb(d).slice(8)}/${diaBsb(d).slice(5, 7)}, ${falarHora(d, c.foraDoBrasil)}`
+  return `Agendamento confirmado, meu bem!${quando ? ` Ficou para ${quando}.` : ""} Assim que eu iniciar o seu atendimento, eu te aviso, tá bom?`
+}
+
 export function falarHorario(d: Date, agora: Date, foraDoBrasil = false) {
   const b = bsb(d)
-  const min = b.getUTCMinutes()
-  const hora = `às ${b.getUTCHours()}h${min ? String(min).padStart(2, "0") : ""}${foraDoBrasil ? " (horário de Brasília)" : ""}`
+  const hora = falarHora(d, foraDoBrasil)
   const semana = SEMANA[b.getUTCDay()]
   const dif = Math.round((Date.parse(diaBsb(d)) - Date.parse(diaBsb(agora))) / 86400_000)
   if (dif === 0) return `hoje ${hora}`
@@ -150,10 +161,18 @@ export function falarHorario(d: Date, agora: Date, foraDoBrasil = false) {
   return `${semana}, dia ${String(b.getUTCDate()).padStart(2, "0")}/${String(b.getUTCMonth() + 1).padStart(2, "0")}, ${hora}`
 }
 
-type Preferencia = { dia?: string; semana?: number; periodo?: "manha" | "tarde" | "noite"; minutos?: number; ate?: number; desde?: number; semDia?: string }
+type Periodo = "manha" | "tarde" | "noite"
+// "não posso de manhã", "de tarde não consigo", "trabalho de manhã": é o período que NÃO serve
+const SEM_PERIODO = /\b(?:nao (?:posso|consigo|da|vai dar|quero)|trabalho|estudo)(?: (?:hoje|amanha))?(?: (?:so|nem))? (?:de|pela|na|no|a) (manha|tarde|noite)\b(?!\?)|\b(?:de|pela|na|a) (manha|tarde|noite) (?:eu )?(?:nao (?:posso|consigo|da|vai dar|quero)|trabalho|estudo)\b/
+type Preferencia = { dia?: string; semana?: number; periodo?: Periodo; semPeriodo?: Periodo; minutos?: number; ate?: number; desde?: number; semDia?: string }
 
 export function lerPreferencia(t: string, agora: Date): Preferencia | null {
   const p: Preferencia = {}
+  const neg = t.match(SEM_PERIODO)
+  if (neg) {
+    p.semPeriodo = (neg[1] ?? neg[2]) as Periodo
+    t = t.replace(neg[0], " ")
+  }
   const hoje = diaBsb(agora)
   const amanha = diaBsb(new Date(agora.getTime() + 86400_000))
   if (/\bhoje nao\b(?! (tem|teria|tinha|sobrou))|\bnao (posso|consigo|da|vai dar) hoje\b/.test(t)) p.semDia = hoje
@@ -178,11 +197,37 @@ export function lerPreferencia(t: string, agora: Date): Preferencia | null {
   return Object.keys(p).length ? p : null
 }
 
+const periodoDe = (m: number): Periodo => (m < 720 ? "manha" : m < 1080 ? "tarde" : "noite")
+const NO_PERIODO = { manha: "de manhã", tarde: "à tarde", noite: "à noite" }
+
+/** O dia que a pessoa pediu (AAAA-MM-DD), se pediu algum. */
+function diaPedido(p: Preferencia, agora: Date): string | undefined {
+  if (p.dia) return p.dia
+  if (p.semana === undefined) return undefined
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(agora.getTime() + i * 86400_000)
+    if (bsb(d).getUTCDay() === p.semana) return diaBsb(d)
+  }
+}
+
+/** "Hoje à tarde", "Amanhã às 20h", "Na quarta-feira": o que ela pediu, para dizer que não tem. */
+function falarPedido(p: Preferencia, agora: Date) {
+  const dia = !p.dia && p.semana !== undefined ? `${p.semana % 6 ? "na" : "no"} ${SEMANA[p.semana]}`
+    : !p.dia ? "" : p.dia === diaBsb(agora) ? "hoje" : "amanhã"
+  const hora = p.minutos !== undefined ? `às ${falarMinutos(p.minutos)}`
+    : p.ate !== undefined ? `antes das ${falarMinutos(p.ate)}`
+    : p.desde !== undefined ? `depois das ${falarMinutos(p.desde)}`
+    : p.periodo ? NO_PERIODO[p.periodo] : ""
+  const s = [dia, hora].filter(Boolean).join(" ")
+  return s ? s[0].toUpperCase() + s.slice(1) : ""
+}
+
 function combina(d: Date, p: Preferencia) {
   const m = minutosBsb(d)
   if (p.semDia && diaBsb(d) === p.semDia) return false
   if (p.dia && diaBsb(d) !== p.dia) return false
   if (p.semana !== undefined && bsb(d).getUTCDay() !== p.semana) return false
+  if (p.semPeriodo && periodoDe(m) === p.semPeriodo) return false
   if (p.periodo === "manha" && m >= 720) return false
   if (p.periodo === "tarde" && (m < 720 || m >= 1080)) return false
   if (p.periodo === "noite" && m < 1080) return false
@@ -221,13 +266,13 @@ export const querAgora = (t: string) => AGORA.test(t) && !AGORA_NAO.test(t)
 const PEDE_HOJE = /\b(pra|para|p|ainda) (hoje|agora)\b|\b(horario|vaga|agenda|atende|atender|atendimento|consegue|leitura|tiragem)\b[^.!?]{0,15}\b(hoje|agora)\b|\b(e|muito) urgente\b/
 
 /** Resposta honesta sobre hoje: o que ainda tem, ou o primeiro dia livre. */
-function sobreHoje(c: Contexto, livres = c.livres): { frase: string; d: Date } | null {
+function sobreHoje(c: Contexto, livres = c.livres, oferecido: Date | null = null): { frase: string; d: Date } | null {
   const d = livres[0]
   if (!d) return null
   const quando = falarHorario(d, c.agora, c.foraDoBrasil)
   return diaBsb(d) === diaBsb(c.agora)
     ? { d, frase: `O mais cedo que eu tenho é ${quando}, meu bem.` }
-    : { d, frase: `Hoje eu não tenho mais horário, meu bem. O primeiro que eu tenho é ${quando}.` }
+    : { d, frase: `Hoje eu não tenho mais horário, meu bem. O primeiro que eu tenho é ${oferecido?.getTime() === d.getTime() ? "esse mesmo, " : ""}${quando}.` }
 }
 
 // ---- Dados dela: nome, sobrenome e nascimento. Os dele são opcionais. ----
@@ -318,7 +363,7 @@ function anotar(estado: Estado, entradas: Entrada[]): Estado {
     const t = normalizar(entrada.texto)
     const contou = RELACAO.test(t)
     if (contou) e.relacao = true
-    if ((e.passo === "dados" || e.esperandoDados || (e.passo === "formato" && contou)) && (t.length > 3 || contou) && !lerPagamentoCurto(entrada.texto) && !soCumprimento(t) && !((PIX.test(t) || LINK.test(t)) && t.length < 35) && !(t.includes("?") && t.length < 60)) {
+    if ((e.passo === "dados" || e.esperandoDados || (e.passo === "formato" && contou)) && (t.length > 3 || contou) && !(e.foto === "pediu" && t.length <= 25 && /^(nao|sim|tenho|tem|claro)\b/.test(t)) && !lerPagamentoCurto(entrada.texto) && !soCumprimento(t) && !((PIX.test(t) || LINK.test(t)) && t.length < 35) && !(t.includes("?") && t.length < 60)) {
       e.relato = `${e.relato ? e.relato + "\n" : ""}${entrada.texto.trim()}`.slice(0, 1500)
     }
   }
@@ -331,8 +376,15 @@ const RELACAO = /\b(namor(o|a|ada|ado|adas|ados|amos|ando|ava|avamos|ei)|casad[o
 const faltaRelacao = (e: Estado) => !e.relacao && (!e.pediuRelacao || (e.pediuRelacao === "junto" && Boolean(e.nomeDele)))
 const TIPOS = "Namorados, casados, ex, crush?"
 const SEM_ELE = /\bnao (sei|lembro|tenho|tem|quero (falar|dizer))\b|\bninguem\b|\bsolteir[ao]\b|\b(prefiro|melhor) nao\b/
+/** "tem só o nome, pode ser?", "não sei a data de nascimento dele" */
+const SO_NOME = /\b(so|somente|apenas) ((eu )?(tenho|sei) )?(o |pelo )?(primeiro )?nome\b|\b(tenho|tem|sei) (so|somente|apenas) (o )?(primeiro )?nome\b|\bnao (sei|lembro|tenho|faco ideia)( \w+){0,4} (data|nascimento|aniversario|nasceu)\b|\bsem (a )?data\b/
+const SO_NOME_G = new RegExp(SO_NOME.source, "g")
+const FALA_COMPROVANTE = /\b(comprovante|paguei|pago|pagamento|transferi|fiz o pix)\b/
+const FALA_FOTO_DELE = /\b(foto|ele|dele|ela|dela|crush|namorad[oa]|marido|ex)\b/
+/** Sabe o nome dele mas não o nascimento: pergunta uma vez se tem foto. */
+const faltaFoto = (e: Estado) => Boolean(e.nomeDele) && !e.nascimentoDele && !e.foto
 /** Não veio nada da outra pessoa e ainda não perguntou. */
-const faltaEle = (e: Estado) => !e.nomeDele && !e.nascimentoDele && !e.pediuDele && !SEM_ELE.test(normalizar(e.relato ?? ""))
+const faltaEle = (e: Estado) => !e.nomeDele && !e.nascimentoDele && !e.pediuDele && !SEM_ELE.test(normalizar(e.relato ?? "").replace(SO_NOME_G, " "))
 const deQuem = (e: Estado) => /\b(namorada|esposa|minha ex|minha mulher|nome dela)\b/.test(normalizar(e.relato ?? "")) ? "dela" : "dele"
 export function faltaDados(e: Estado): string | null {
   if (!e.nomeCompleto && !e.temData) return e.nome ? "o seu sobrenome e a sua data de nascimento" : "o seu nome completo e a sua data de nascimento"
@@ -403,6 +455,7 @@ export function lerLeitura(texto: string): LeituraId | "outra" | null {
 function retomar(e: Estado, c: Contexto): string {
   if (e.passo === "formato") return "Você prefere foto e áudio ou vídeos?"
   if (e.passo === "dados") return e.pagamento && faltaDados(e) ? `Me manda ${faltaDados(e)}, por favor?` : FORMA
+  if (e.passo === "horario" && e.esperandoDados && !faltaDados(e) && e.foto === "pediu") return `Tem alguma foto ${deQuem(e)}, meu bem?`
   if (e.passo === "horario" && e.esperandoDados) return !faltaDados(e) && (e.nomeDele || !e.pediuDele) ? "Me conta o que vocês são hoje, meu bem?" : `Me manda ${faltaDados(e) ?? `o nome ${deQuem(e)}`}, por favor?`
   if (e.passo === "horario" && e.horario) return `Posso deixar ${falarHorario(new Date(e.horario), c.agora, c.foraDoBrasil)} para você?`
   if (e.passo === "horario" && e.opcoes) return "Qual desses horários fica melhor para você?"
@@ -512,11 +565,11 @@ function escolherOpcoes(livres: Date[]) {
   return out
 }
 
-function oferecerOpcoes(estado: Estado, c: Contexto, livres: Date[]): Saida {
+function oferecerOpcoes(estado: Estado, c: Contexto, livres: Date[], antes = ""): Saida {
   const op = escolherOpcoes(livres)
-  if (op.length < 2) return oferecer({ ...estado, opcoes: undefined }, c, op)
+  if (op.length < 2) return oferecer({ ...estado, opcoes: undefined }, c, op, antes)
   return {
-    mensagens: [`Tenho também estes horários, meu bem:\n${op.map((d, i) => `${i + 1}. ${falarHorario(d, c.agora, c.foraDoBrasil)}`).join("\n")}\nQual fica melhor para você?`],
+    mensagens: [`${antes ? `${antes}Tenho também estes horários` : "Tenho também estes horários, meu bem"}:\n${op.map((d, i) => `${i + 1}. ${falarHorario(d, c.agora, c.foraDoBrasil)}`).join("\n")}\nQual fica melhor para você?`],
     estado: { ...estado, passo: "horario", horario: undefined, opcoes: op.map((d) => d.toISOString()) },
   }
 }
@@ -540,6 +593,8 @@ export const doContexto = (e: Estado, c: Contexto): Contexto => ({ ...c, ...c.le
 
 export function responder(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
   const r = decidir(anterior, entradas, doContexto(anterior, c))
+  const links = [c.chavePix, c.link?.url, ...Object.values(c.leituras ?? {}).map((l) => l.link?.url)].filter(Boolean)
+  if (r.mensagens.some((m) => links.includes(m))) r.estado = { ...r.estado, mandouChave: true }
   return r.mensagens.some((m) => m.includes("por causa do acréscimo do banco")) ? { ...r, estado: { ...r.estado, disseLink: true } } : r
 }
 
@@ -700,6 +755,45 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
     return { mensagens: ["Foto e áudio ou vídeos, meu bem?"], estado: de }
   }
 
+  // Foto antes da chave ou do link é foto dele, nunca comprovante
+  if ((estado.passo === "dados" || estado.passo === "horario") && !antes) {
+    const imagem = entradas.some((e) => e.tipo === "imagem")
+    const quem = deQuem(estado)
+    // Com os dados completos, segue; senão, retoma do que falta
+    const seguir = (frase: string): Saida | null => {
+      if (estado.passo === "horario" && estado.esperandoDados) return null
+      if (estado.passo === "dados" && estado.pagamento && !faltaDados(estado)) return oferecer({ ...estado, tentativas: 0, recusados: [] }, c, c.livres, `${frase} `)
+      return { mensagens: [frase, retomar(estado, c)], estado, retoma: true }
+    }
+    if (imagem) {
+      if (FALA_COMPROVANTE.test(t)) return parar(estado, "mandou comprovante antes de fechar o horário", [JA_RESPONDO])
+      // Trocando de horário depois de já ter recebido a chave: pode ser o comprovante, ela confere
+      if (estado.mandouChave && !FALA_FOTO_DELE.test(t)) return parar(estado, "mandou foto (talvez o comprovante) enquanto trocava o horário", [JA_RESPONDO])
+      const jaTinha = estado.foto === "tem"
+      estado.foto = "tem"
+      if (!t || (t.length <= 40 && !t.includes("?") && FALA_FOTO_DELE.test(t) && !PIX.test(t) && !LINK.test(t))) {
+        if (jaTinha && !estado.esperandoDados) return { mensagens: [], estado }
+        const r = seguir("Recebi a foto, meu bem!")
+        if (r) return r
+      }
+    } else if (SO_NOME.test(t) && !estado.foto && !estado.nascimentoDele && !PIX.test(t) && !LINK.test(t)) {
+      const sim = t.includes("?") ? "Pode sim, meu bem!" : "Não tem problema, meu bem!"
+      return estado.nomeDele
+        ? { mensagens: [`${sim} Tem alguma foto ${quem}?`], estado: { ...estado, foto: "pediu" } }
+        : { mensagens: [`${sim} Me manda o nome ${quem}, e se tiver alguma foto, me manda também?`], estado: { ...estado, foto: "pediu", pediuDele: true } }
+    } else if (estado.foto !== "tem" && /\b(posso|pode|serve|quer|mando|mandar|enviar)\b[^?]{0,25}\bfoto\b/.test(t) && t.includes("?") && !/\b(audio|video)\b/.test(t)) {
+      return { mensagens: ["Pode sim, meu bem! Me manda por aqui?"], estado: { ...estado, foto: "prometeu" } }
+    } else if (estado.foto === "pediu" && (estado.passo === "dados" || estado.esperandoDados) && t.length <= 40 && !t.includes("?")) {
+      if (/^(sim|s|ss|tenho|tem|claro|vou|deixa eu|pera|perai|espera|ja (mando|envio))\b/.test(t) && !/\bnao\b/.test(t) && !PIX.test(t) && !LINK.test(t)) {
+        return { mensagens: ESPERA.test(t) || /\b(vou|ja|pera|perai)\b/.test(t) ? [] : ["Me manda por aqui, por favor?"], estado: { ...estado, foto: "prometeu" } }
+      }
+      if (/^(nao|n|nn|infelizmente)\b|\bnao (tenho|tem)\b/.test(t) && estado.passo === "dados") {
+        const r = seguir("Não tem problema, meu bem!")
+        if (r) return r
+      }
+    }
+  }
+
   if (estado.passo === "dados") {
     const de: Estado = { ...estado }
     const curto = entradas.filter((e) => !e.antes).map((e) => lerPagamentoCurto(e.texto)).find(Boolean)
@@ -760,11 +854,23 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
           estado: { ...de, horario: d.toISOString(), opcoes: undefined, esperandoDados: true, pediuDele: de.pediuDele || semEle, pediuRelacao: !semRelacao ? de.pediuRelacao : semEle ? "junto" : "sim", tentativas: 0 },
         }
       }
+      if (faltaFoto(de)) {
+        return {
+          mensagens: [`${antesDaChave}${antesDaChave.startsWith("Não tem problema") ? "" : `Sem a data de nascimento ${deQuem(de)} não tem problema, tá? `}Tem alguma foto ${deQuem(de)}?`],
+          estado: { ...de, horario: d.toISOString(), opcoes: undefined, esperandoDados: true, foto: "pediu", tentativas: 0 },
+        }
+      }
       return {
         mensagens: cobranca(de, c, antesDaChave),
         estado: { ...de, passo: "comprovante", horario: d.toISOString(), opcoes: undefined, esperandoDados: false, conferirDados: Boolean(falta), tentativas: 0 },
       }
     }
+    // Resposta a um pedido de horário: no mesmo dia de que já estão falando, diz só a hora
+    const falar = (d: Date, dia = oferecido ? diaBsb(oferecido) : undefined) => (dia === diaBsb(d) ? falarHora(d, c.foraDoBrasil) : falarHorario(d, c.agora, c.foraDoBrasil))
+    const propor = (e: Estado, d: Date, frase: string): Saida => ({
+      mensagens: [`${frase} Pode ser?`],
+      estado: { ...e, passo: "horario", horario: d.toISOString(), opcoes: undefined },
+    })
     // Escolhendo entre as opções mostradas
     const opcoes = (de.opcoes ?? []).map((x) => new Date(x))
     const base = oferecido ?? opcoes[0] ?? null
@@ -788,16 +894,16 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
     // Já aceitou e está mandando os dados que faltam. Se falar de horário, volta a negociar.
     const falaDeHorario = pref || querAgora(t) || /\b(antes|mais cedo|mais tarde|outro (dia|horario)|mudar|trocar)\b/.test(t)
     if (oferecido && de.esperandoDados && !falaDeHorario) {
-      const soEle = (de.pediuDele || de.pediuRelacao) && !faltaDados(de)
+      const soEle = (de.pediuDele || de.pediuRelacao || de.foto) && !faltaDados(de)
       if (soCumprimento(t) && !audio && !arquivo && !soEle) return { mensagens: [], estado: de }
       if (soEle && (SEM_ELE.test(t) || /^(nao|n|nn)[.! ]*$|\b(precisa|obrigatorio|necessario|sem (o nome|isso|ele|os dados))\b/.test(t))) return fechar(oferecido, "Não tem problema, meu bem! ")
       if (t.includes("?")) return naoSei(t, de, c)
-      return fechar(oferecido, "Perfeito, meu bem! ")
+      return fechar(oferecido, arquivo && de.foto === "tem" ? "Recebi a foto, meu bem! " : "Perfeito, meu bem! ")
     }
     // "queria para agora", "não tem para hoje?": hoje se ainda tiver, senão o primeiro livre
     const pedeHoje = pref?.dia === diaBsb(c.agora)
     if (!DATA.test(t) && (querAgora(t) || (pedeHoje && !c.livres.some((d) => combina(d, { dia: pref?.dia }))))) {
-      const h = sobreHoje(c)
+      const h = sobreHoje(c, c.livres, oferecido)
       if (!h) return parar(de, "sem horário livre para oferecer", [JA_RESPONDO])
       return { mensagens: [`${h.frase} Pode ser?`], estado: { ...de, horario: h.d.toISOString(), opcoes: undefined, tentativas: 0 } }
     }
@@ -805,7 +911,7 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
     // esse é o primeiro. Nunca pula para um horário mais tarde.
     if (oferecido && /\b(antes|mais cedo|adiantar)\b/.test(t) && pref?.ate === undefined) {
       const cedo = c.livres.filter((d) => d < oferecido && !recusados.includes(d.toISOString()) && (!pref || combina(d, pref)))
-      if (cedo.length) return oferecer({ ...de, tentativas: 0 }, c, cedo)
+      if (cedo.length) return propor({ ...de, tentativas: 0 }, cedo[0], `Tenho sim, meu bem, ${falar(cedo[0])}.`)
       return {
         mensagens: [`Esse é o primeiro horário que eu tenho, meu bem. Posso deixar ${falarHorario(oferecido, c.agora, c.foraDoBrasil)} para você?`],
         estado: { ...de, tentativas: 0 },
@@ -827,7 +933,7 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
     // "meu marido não pode saber" não é recusa do horário
     const nao = NAO.test(t) && (t.length <= 20 || /\bnao (posso|consigo|da|vai dar|quero|serve|e bom|rola|tem)\b|^(nao|n|nn)\b|\b(outro (horario|dia)|outra hora|tem outr[oa]|mais tarde|tem depois)\b/.test(t))
     if (!nao && !pref && NAO.test(t)) return { mensagens: [retomar(de, c)], estado: de }
-    if (oferecido && !nao && (pref ? combina(oferecido, pref) : SIM.test(t))) return fechar(oferecido, "Perfeito, meu bem! ")
+    if (oferecido && !nao && (pref ? combina(oferecido, pref) && (!pref.semPeriodo || SIM.test(t)) : SIM.test(t))) return fechar(oferecido, "Perfeito, meu bem! ")
 
     // Recusou repetindo o próprio horário ("não posso às 10h30"): é só um não
     const quer = pref && !(nao && oferecido && pref.minutos === minutosBsb(oferecido) && combina(oferecido, pref)) ? pref : null
@@ -848,21 +954,29 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
           const escolheu = quer.minutos !== undefined && !t.includes("?") && (!semDia || noDia.length > 0)
           return escolheu
             ? fechar(achou, `Perfeito, meu bem! Fica ${falarHorario(achou, c.agora, c.foraDoBrasil)}. `)
-            : oferecer(seguinte, c, [achou])
+            : propor(seguinte, achou, falarPedido(quer, c.agora)
+              ? `Claro, meu bem! Tenho ${falar(achou, semDia ? undefined : "")}.`
+              : `Sem problema, meu bem! Tenho ${falar(achou)}.`)
         }
         // Não tem: o mais perto da hora pedida (no mesmo dia, se der), ou o próximo livre
-        const alvo = quer.minutos ?? quer.ate ?? quer.desde
+        const alvo = quer.minutos ?? quer.ate ?? quer.desde ?? (quer.periodo && { manha: 600, tarde: 900, noite: 1140 }[quer.periodo])
+        const pedido = diaPedido(quer, c.agora)
         const solto = { ...quer, minutos: undefined, ate: undefined, desde: undefined, dia: quer.dia ?? (semDia && base ? diaBsb(base) : undefined) }
         const perto = alvo === undefined ? [] : outros
-          .filter((d) => combina(d, solto))
+          .filter((d) => combina(d, { ...solto, periodo: undefined }))
           .sort((x, y) => Math.abs(minutosBsb(x) - alvo) - Math.abs(minutosBsb(y) - alvo))
-        return oferecer(seguinte, c, perto.length ? perto : outros, "Nesse eu não tenho, meu bem. ")
+        // Sem nada no dia pedido: o primeiro depois dele
+        const d = perto[0] ?? outros.find((x) => pedido && diaBsb(x) > pedido) ?? outros[0]
+        if (!d) return parar(de, "sem horário livre para oferecer", [JA_RESPONDO])
+        const mesmo = oferecido?.getTime() === d.getTime() ? "esse mesmo, " : ""
+        const oQuePediu = falarPedido(quer, c.agora)
+        return propor(seguinte, d, `${oQuePediu ? `${oQuePediu} eu não tenho${alvo === undefined ? " horário" : ""}, meu bem.` : "Nesse eu não tenho, meu bem."} O mais perto que eu tenho é ${mesmo}${falar(d, pedido ?? (oferecido ? diaBsb(oferecido) : undefined))}.`)
       }
 
       const novos = [...recusados, ...(de.horario ? [de.horario] : []), ...(de.opcoes ?? [])]
       let resto = c.livres.filter((d) => !novos.includes(d.toISOString()))
       if (/\bmais tarde\b/.test(t) && base) resto = resto.filter((d) => d > base)
-      return oferecerOpcoes({ ...seguinte, recusados: novos }, c, resto)
+      return oferecerOpcoes({ ...seguinte, recusados: novos }, c, resto, "Sem problema, meu bem! ")
     }
     if (DATA.test(t) || (audio && !t)) return { mensagens: [], estado: de } // ainda mandando os dados
     if (t.includes("?")) return naoSei(t, de, c)
@@ -875,11 +989,19 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
 
   // comprovante
   const de: Estado = { ...estado }
-  if (arquivo) {
+  const soImagem = arquivo && !entradas.some((e) => e.tipo === "documento")
+  const fotoDele: Saida = { mensagens: ["Recebi a foto, meu bem!", retomar({ ...de, foto: "tem" }, c)], estado: { ...de, foto: "tem" }, retoma: true }
+  if (soImagem && FALA_FOTO_DELE.test(t) && !FALA_COMPROVANTE.test(t)) return fotoDele
+  // Tinha ficado de mandar a foto dele e chegou uma imagem sem dizer o que é
+  if (soImagem && de.foto === "prometeu" && !FALA_COMPROVANTE.test(t)) {
+    return { mensagens: [`Recebi, meu bem! Essa é a foto ${deQuem(de)} ou o comprovante?`], estado: { ...de, foto: "duvida" } }
+  }
+  if (!arquivo && de.foto === "duvida" && FALA_FOTO_DELE.test(t) && !FALA_COMPROVANTE.test(t)) return fotoDele
+  if (arquivo || (de.foto === "duvida" && !t.includes("?") && /\b(comprovante|pagamento|pix|segund[oa]|sim)\b/.test(t))) {
     // Frase dela. É a última do bot: no passo "fim" ele não responde mais nada.
     // Confirma o agendamento, não o pagamento: o Pix quem confere é ela.
     return {
-      mensagens: ["Agendamento confirmado! Assim que eu iniciar o seu atendimento, eu te aviso, tá bom?"],
+      mensagens: [confirmado(de, c)],
       estado: { ...de, passo: "fim", motivo: de.conferirDados ? "comprovante para conferir, e conferir nome e nascimento dela" : "comprovante para conferir" },
     }
   }
