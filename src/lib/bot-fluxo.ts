@@ -39,6 +39,7 @@ export type Estado = {
   nomeBonito?: string // com acento e maiúsculas, para o cadastro
   nomeDele?: string
   foto?: "pediu" | "prometeu" | "tem" | "duvida" // foto dele, quando não sabe o nascimento. duvida = chegou foto depois da chave e pode ser o comprovante
+  enviado?: string // a última chave ou link que mandou: não repete se só o horário mudar
   mandouChave?: boolean // só depois da chave ou do link uma foto pode ser comprovante
   nascimentoDele?: string
   relato?: string // o que ela escreveu junto com os dados, sem mexer
@@ -193,8 +194,8 @@ export function lerPreferencia(t: string, agora: Date): Preferencia | null {
   }
   const hoje = diaBsb(agora)
   const amanha = diaBsb(new Date(agora.getTime() + 86400_000))
-  if (/\bhoje nao\b(?! (tem|teria|tinha|sobrou))|\bnao (posso|consigo|da|vai dar) hoje\b/.test(t)) p.semDia = hoje
-  else if (/\b(amanhas? nao(?! (tem|teria|tinha|sobrou))|nao (posso|consigo|da|vai dar) amanhas?)\b/.test(t)) p.semDia = amanha
+  if (/\bhoje nao\b(?! (tem|teria|tinha|sobrou))|\bnao (posso|consigo|da|vai dar|rola|quero|vou (poder|conseguir|estar)) (pra |para |ser )?hoje\b/.test(t)) p.semDia = hoje
+  else if (/\b(amanhas? nao(?! (tem|teria|tinha|sobrou))|nao (posso|consigo|da|vai dar|rola|quero|vou (poder|conseguir|estar)) (pra |para |ser )?amanhas?)\b/.test(t)) p.semDia = amanha
   else if (/\bhoje\b/.test(t)) p.dia = hoje
   else if (/\b(amanhas?|amanh|amnha|amanna)\b/.test(t)) p.dia = amanha
   const s = SEMANA_RE.findIndex((r) => r.test(t))
@@ -709,7 +710,8 @@ export function responder(anterior: Estado, recebidas: Entrada[], c: Contexto): 
   const entradas = recebidas.map((e) => ({ ...e, texto: arrumarData(e.texto) }))
   const r = decidir(anterior, entradas, doContexto(anterior, c))
   const links = [c.chavePix, c.link?.url, ...Object.values(c.leituras ?? {}).map((l) => l.link?.url)].filter(Boolean)
-  if (r.mensagens.some((m) => links.includes(m))) r.estado = { ...r.estado, mandouChave: true }
+  const enviado = r.mensagens.findLast((m) => links.includes(m))
+  if (enviado) r.estado = { ...r.estado, mandouChave: true, enviado }
   return r.mensagens.some((m) => m.includes("por causa do acréscimo do banco")) ? { ...r, estado: { ...r.estado, disseLink: true } } : r
 }
 
@@ -1032,8 +1034,10 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
           estado: { ...de, horario: d.toISOString(), opcoes: undefined, esperandoDados: true, foto: "pediu", tentativas: 0 },
         }
       }
+      // Só mudou o horário: a pessoa já tem a chave ou o link, não manda outra vez
+      const jaTem = de.enviado === (de.pagamento === "link" && c.link ? c.link.url : c.chavePix)
       return {
-        mensagens: cobranca(de, c, antesDaChave),
+        mensagens: jaTem ? [`Perfeito, meu bem! Então fica ${falarHorario(d, c.agora, c.foraDoBrasil)}.`, "Fico no aguardo do comprovante para confirmar o seu horário, tá bom?"] : cobranca(de, c, antesDaChave),
         estado: { ...de, passo: "comprovante", horario: d.toISOString(), opcoes: undefined, esperandoDados: false, conferirDados: Boolean(falta), tentativas: 0 },
       }
     }
@@ -1173,7 +1177,7 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
     // Frase dela. É a última do bot: no passo "fim" ele não responde mais nada.
     // Confirma o agendamento, não o pagamento: o Pix quem confere é ela.
     return {
-      mensagens: [confirmado(de, c)],
+      mensagens: [confirmado(de, c), "Assim que eu iniciar o seu atendimento, eu te aviso por aqui 😘"],
       estado: { ...de, passo: "fim", motivo: de.conferirDados ? "comprovante para conferir, e conferir nome e nascimento dela" : "comprovante para conferir" },
     }
   }
@@ -1200,7 +1204,8 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
     return { mensagens: [`Já está ${falarHorario(new Date(de.horario), c.agora, c.foraDoBrasil)}, meu bem.`, retomar(de, c)], estado: de }
   }
   // Quer trocar o horário depois de já ter combinado
-  const troca = !DATA.test(t) && t.length <= 80 && de.horario && (/\b(mudar|trocar|remarcar|outro horario|outro dia|antes|mais cedo|mais tarde)\b/.test(t) || (pede && querAgora(t)) || ((pede || marcou || t.includes("?")) && quando))
+  const naoPode = (/\bnao (posso|consigo|da|vai dar|vou poder|vou conseguir)( mais)?\b.{0,15}\b(horario|hora)\b/.test(t) || Boolean(quando?.semDia && de.horario && diaBsb(new Date(de.horario)) === quando.semDia)) && !/\b(pag\w+|pix|transf\w+|mandar|enviar|banco|dinheiro)\b/.test(t)
+  const troca = !DATA.test(t) && t.length <= 80 && de.horario && (naoPode || /\b(mudar|trocar|remarcar|outro horario|outro dia|antes|mais cedo|mais tarde)\b/.test(t) || (pede && querAgora(t)) || ((pede || marcou || t.includes("?")) && quando))
   if (troca) {
     if (!lerPreferencia(t, c.agora) && /\b(mudar|trocar|remarcar)\b/.test(t) && !/\b(antes|mais cedo|mais tarde)\b/.test(t)) {
       return oferecerOpcoes(de, c, c.livres.filter((d) => d.toISOString() !== de.horario))

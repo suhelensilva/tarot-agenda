@@ -97,7 +97,7 @@ ok("amanhã antes das 15h", conversa([...ate, "pix", "amanhã antes das 15h"]).u
   ok("print: oferece", u().includes("amanhã, segunda-feira, às 10h30"), u())
   ok("print: antes", u("Pode sim, não tem nada antes?").startsWith("Esse é o primeiro"), u("Pode sim, não tem nada antes?"))
   ok("print: escolhe o 10h30 da lista", /Fica terça-feira, dia 29\/12, às 10h30.*<CHAVE>/.test(u("não", "quero as 10h30")), u("não", "quero as 10h30"))
-  ok("print: amanhãs as 11h", /Fica amanhã, segunda-feira, às 11h\..*<CHAVE>/.test(u("não", "só terça", "amanhãs as 11h então")), u("não", "só terça", "amanhãs as 11h então"))
+  ok("print: amanhãs as 11h", /Fica amanhã, segunda-feira, às 11h\..*(<CHAVE>|aguardo do comprovante)/i.test(u("não", "só terça", "amanhãs as 11h então")), u("não", "só terça", "amanhãs as 11h então"))
   ok("não posso às 10h30", u("não posso às 10h30").includes("1. amanhã, segunda-feira, às 11h\n"), u("não posso às 10h30"))
   ok("não, quero 15h", u("não, quero às 15h").includes("Fica amanhã, segunda-feira, às 15h"), u("não, quero às 15h"))
   ok("terça e depois às 16h fica na terça", u("terça", "às 16h").includes("Fica terça-feira, dia 29/12, às 16h"), u("terça", "às 16h"))
@@ -149,7 +149,7 @@ for (const f of ["meu marido não pode saber", "já fiz com outra taróloga e n�
 ok("sigiloso nos dados", conversa([oi, "1", "é sigiloso?"]).ultimas.length === 2)
 ok("horário sumiu", conversa([...ate, "pix"]).estado.passo === "horario" && responder(conversa([...ate, "pix"]).estado, [{ texto: "sim", tipo: "texto" }], { ...c, livres: livres.slice(1) }).mensagens[0].includes("preenchido"))
 ok("comprovante", conversa([...ate, "pix", "sim", img]).estado.passo === "fim")
-ok("frase final", conversa([...ate, "pix", "sim", img]).ultimas.join() === "Tá bom, meu bem, ficou para hoje às 11h30.", conversa([...ate, "pix", "sim", img]).ultimas)
+ok("frase final", conversa([...ate, "pix", "sim", img]).ultimas.join() === "Tá bom, meu bem, ficou para hoje às 11h30.,Assim que eu iniciar o seu atendimento, eu te aviso por aqui 😘", conversa([...ate, "pix", "sim", img]).ultimas)
 for (const f of ["obrigada", "que horas vai ser?", "você é robô?", "pix", img]) ok("quieto depois do fim", conversa([...ate, "pix", "sim", img, f]).ultimas.length === 0)
 ok("nunca confirma pagamento", !conversa([...ate, "pix", "sim", img]).ultimas.join().includes("pagamento confirmado"))
 ok("paguei sem foto", conversa([...ate, "pix", "sim", "paguei"]).ultimas[0].includes("comprovante"))
@@ -193,7 +193,7 @@ const pago = [...ate, "pix", "sim"]
 ok("pede a chave de novo", conversa([...pago, "manda a chave de novo?"]).ultimas.join() === "<CHAVE>")
 ok("paga mais tarde", conversa([...pago, "vou pagar mais tarde"]).ultimas[0].startsWith("Tudo bem"), conversa([...pago, "vou pagar mais tarde"]).ultimas)
 ok("troca o horário", conversa([...pago, "posso trocar pra amanhã às 15h?"]).ultimas[0].includes("amanhã, terça-feira, às 15h"), conversa([...pago, "posso trocar pra amanhã às 15h?"]).ultimas)
-ok("quer remarcar", conversa([...pago, "preciso mudar o horário", "amanhã às 16h"]).ultimas.join().includes("<CHAVE>"), conversa([...pago, "preciso mudar o horário", "amanhã às 16h"]).ultimas)
+ok("quer remarcar", conversa([...pago, "preciso mudar o horário", "amanhã às 16h"]).ultimas[0] === "Perfeito, meu bem! Então fica amanhã, terça-feira, às 16h.", conversa([...pago, "preciso mudar o horário", "amanhã às 16h"]).ultimas)
 ok("paguei agora", conversa([...pago, "paguei agora"]).ultimas[0].includes("comprovante"))
 // qual leitura
 const love = "Com a leitura Intenções do Love, você explora os sentimentos. 3 perguntas por apenas R$ 39,90"
@@ -555,7 +555,7 @@ ok("não troca ao dizer quando paga", conversa([...ate, "pix", "sim", "pago aman
 
 for (const [h, f] of [["2026-12-28T17:00:00", "hoje às 17h"], ["2026-12-29T15:30:00", "amanhã às 15h30"], ["2026-12-30T14:00:00", "quarta às 14h"], ["2027-01-03T14:00:00", "domingo às 14h"], ["2027-01-05T14:00:00", "terça, dia 05/01, às 14h"]]) {
   const r = responder({ passo: "comprovante", horario: new Date(h + "-03:00").toISOString() }, [img], c)
-  ok("confirma: " + f, r.ultimas === undefined && r.mensagens.join() === `Tá bom, meu bem, ficou para ${f}.` && r.estado.passo === "fim", r.mensagens)
+  ok("confirma: " + f, r.ultimas === undefined && r.mensagens[1].endsWith("eu te aviso por aqui 😘") && r.mensagens[0] === `Tá bom, meu bem, ficou para ${f}.` && r.estado.passo === "fim", r.mensagens)
 }
 
 { // não deu para saber o anúncio
@@ -620,6 +620,27 @@ for (const [h, f] of [["2026-12-28T17:00:00", "hoje às 17h"], ["2026-12-29T15:3
   ok("já aceitou", k(...h, "vou estar no trabalho mas pode ser").ultimas[0] === EXPLICA && k(...h, "vou estar no trabalho mas pode ser").ultimas.includes("<CHAVE>"))
   for (const f of ["preciso estar online?", "tem que ficar online?", "posso ver depois?", "posso ouvir mais tarde?"]) { const r = k(...h, f); ok("pergunta: " + f, r.ultimas[0].startsWith("Não precisa, meu bem! Você não precisa") && !r.ultimas.includes(TROCA) && r.estado.horario === inicial, r.ultimas) }
   for (const f of ["ele vai estar no trabalho", "ele trabalha de manhã", "ele está viajando"]) ok("é dele: " + f, !k(oi, "1", f).ultimas.join().includes("online"))
+}
+
+{ // trocou só o horário: não manda a chave nem o link de novo
+  for (const f of ["não posso hoje", "não vou poder hoje", "não vou conseguir hoje", "hoje não posso", "hoje não dá", "não rola hoje"]) for (const p of [["pix"], ["pix", "sim"]]) {
+    const r = conversa([oi, "1", "Bruna Souza 10/05/1990\nnome dele: José Roberto 03/02/1988\nsomos casados", ...p, f], false, c, "foto"); ok("não pode hoje, oferece outro dia: " + f, r.ultimas.join().includes("Tenho amanhã"), r.ultimas)
+  }
+  for (const f of ["hoje não consigo pagar", "não consigo fazer o pix hoje"]) ok("é o pagamento, não o horário: " + f, !conversa([oi, "1", "Bruna Souza 10/05/1990\nnome dele: José Roberto 03/02/1988\nsomos casados", "pix", "sim", f], false, c, "foto").ultimas.join().includes("Tenho"))
+  const cl: Contexto = { ...c, link: { url: "<LINK>", valor: 102 } }
+  const dados = "Bruna Souza 10/05/1990\nnome dele: José Roberto 03/02/1988\nsomos casados"
+  const vezes = (r: { tudo: string[] }, x: string) => r.tudo.filter((m) => m === x).length
+  for (const [forma, x, outra, y] of [["pix", "<CHAVE>", "link", "<LINK>"], ["link", "<LINK>", "pix", "<CHAVE>"]]) {
+    const k = (...f: (string | Entrada)[]) => conversa([oi, "1", dados, forma, "sim", ...f], false, cl, "foto")
+    ok("manda uma vez: " + forma, vezes(k(), x) === 1, k().tudo)
+    for (const f of [["tem mais tarde?", "2"], ["não posso nesse horário", "2"], ["não vou poder hoje", "sim"], ["hoje não posso", "sim"], ["hoje não dá", "sim"], ["não consigo nessa hora", "2"], ["vou estar no trabalho", "sim", "2"], ["vou estar no trabalho, só posso depois das 16h", "sim", "sim"], ["pode ser às 17h?", "sim"], ["pode ser amanhã?", "sim"], ["vou estar no trabalho", "não"], ["tem mais tarde?", "2", "tem amanhã?", "sim"]]) {
+      const r = k(...f); ok("não repete " + forma + ": " + f.join(" / "), vezes(r, x) === 1 && r.estado.passo === "comprovante" && /aguardo do comprovante/.test(r.ultimas.at(-1)!), [r.ultimas, r.estado.passo, r.estado.motivo])
+      ok("depois da troca o comprovante fecha: " + f.join(" / "), k(...f, img).estado.passo === "fim" && k(...f, img).ultimas[0].startsWith("Tá bom, meu bem, ficou para"), k(...f, img).ultimas)
+    }
+    const t = k("tem mais tarde?", "2", outra === "pix" ? "prefiro pix" : "prefiro o link"); ok("trocou a forma: manda a nova, " + outra, vezes(t, y) === 1 && vezes(t, x) === 1, t.ultimas)
+    const u = k(outra === "pix" ? "prefiro pix" : "prefiro o link", "tem mais tarde?", "2"); ok("trocou a forma e depois o horário: " + outra, vezes(u, y) === 1 && vezes(u, x) === 1, u.ultimas)
+  }
+  ok("pediu a chave de novo: manda", conversa([oi, "1", dados, "pix", "sim", "tem mais tarde?", "2", "me manda a chave de novo"], false, cl, "foto").ultimas.includes("<CHAVE>"))
 }
 
 // Travas
