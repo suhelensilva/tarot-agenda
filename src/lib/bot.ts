@@ -187,6 +187,9 @@ function vendas(s: Config): Partial<Record<LeituraId, Venda>> {
 }
 
 const doServico = (serviceId: string) => ({ OR: [{ serviceId }, { extraServiceIds: { has: serviceId } }] })
+/** Quantas vagas do dia o atendimento usa: duas leituras seguidas para a mesma pessoa é um atendimento só, mas usa duas. */
+export const vagasDe = (a: { startTime: Date; endTime: Date; serviceId: string | null; extraServiceIds: string[] }, serviceId: string, duracao: number) =>
+  a.serviceId === serviceId && !a.extraServiceIds.length && a.endTime.getTime() - a.startTime.getTime() >= duracao * 2 * 60_000 ? 2 : 1
 const meiaNoite = (d: Date) => new Date(`${diaBsb(d)}T00:00:00-03:00`)
 
 /** Recomeçou o teste: tira da agenda só o agendamento que o próprio bot criou no teste anterior. */
@@ -209,7 +212,7 @@ export async function agendar(chat: { userId: string; phone: string }, e: Estado
   const servico = venda ? await prisma.service.findFirst({ where: { id: venda.serviceId, userId } }) : null
   if (!e.horario || !servico) throw new Error("sem horário ou serviço para agendar")
   const inicio = new Date(e.horario)
-  const fim = new Date(inicio.getTime() + (servico.duration + (e.extras ?? 0) * MINUTOS_EXTRA) * 60_000)
+  const fim = new Date(inicio.getTime() + (servico.duration * (e.dupla ? 2 : 1) + (e.extras ?? 0) * MINUTOS_EXTRA) * 60_000)
   const teste = ehTeste(s, phone)
   const nome = e.nomeBonito || phone
 
@@ -225,8 +228,9 @@ export async function agendar(chat: { userId: string; phone: string }, e: Estado
     if (ocupado || trancado) return null
     if (venda?.maxPorDia) {
       const dia = meiaNoite(inicio)
-      const doDia = await tx.appointment.count({ where: { userId, status: { not: "CANCELLED" }, startTime: { gte: dia, lt: new Date(dia.getTime() + 86400_000) }, ...doServico(servico.id) } })
-      if (doDia >= venda.maxPorDia) return null
+      const doDia = await tx.appointment.findMany({ where: { userId, status: { not: "CANCELLED" }, startTime: { gte: dia, lt: new Date(dia.getTime() + 86400_000) }, ...doServico(servico.id) }, select: { startTime: true, endTime: true, serviceId: true, extraServiceIds: true } })
+      const usadas = doDia.reduce((n, a) => n + vagasDe(a, servico.id, servico.duration), 0)
+      if (usadas + (e.dupla ? 2 : 1) > venda.maxPorDia) return null
     }
 
     // Procura pelo telefone (com ou sem 55 e nono dígito) antes de cadastrar, para não duplicar
@@ -252,6 +256,9 @@ export async function agendar(chat: { userId: string; phone: string }, e: Estado
       `Agendado pelo bot, pago ${e.pagamento === "link" ? "pelo link" : "no Pix"}. Mandou o comprovante no WhatsApp: dá uma conferida se o dinheiro caiu.`,
       `Ela: ${nome}, nascimento ${br(e.nascimento)}`,
       e.nomeDele || e.nascimentoDele ? `Ele: ${e.nomeDele ?? "sem nome"}, nascimento ${br(e.nascimentoDele)}` : null,
+      e.dupla ? `SÃO DUAS LEITURAS, de duas pessoas, num atendimento só: R$ ${totalDe(e, venda?.preco)}` : null,
+      e.dupla ? `Segunda pessoa: ${e.nomeOutro ?? "NÃO RECONHECI O NOME, confere na conversa"}` : null,
+      e.dupla && e.dadosDupla?.length ? `Dados como ela escreveu: ${e.dadosDupla.join(" / ")}` : null,
       e.conferirDados ? "Conferir nome e nascimento dela: o bot não reconheceu tudo." : null,
       e.corrigiuData ? "Ela corrigiu a data de nascimento dela no meio da conversa: confere." : null,
       !e.formato ? "FALTOU ESCOLHER: foto e áudio ou vídeo." : null,
@@ -280,7 +287,10 @@ export async function agendar(chat: { userId: string; phone: string }, e: Estado
         data: {
           userId, clientId: cliente.id, serviceId: servico.id, type: "INTERNAL",
           topicsAddressed: e.relato ? `[${dia}] ${e.relato}` : null,
-          involvedPeople: e.nomeDele ? [{ name: e.nomeDele, birthDate: e.nascimentoDele ?? "", relation: "" }] : [],
+          involvedPeople: [
+            ...(e.nomeDele ? [{ name: e.nomeDele, birthDate: e.nascimentoDele ?? "", relation: "" }] : []),
+            ...(e.dupla && e.nomeOutro ? [{ name: e.nomeOutro, birthDate: "", relation: "" }] : []),
+          ],
         },
       })
     }
@@ -323,12 +333,12 @@ export async function contexto(userId: string, phone: string, s: Config & { pixK
     prisma.waLeadSource.findMany({ where: { userId, phone: { endsWith: phone.slice(-8) } }, select: { phone: true, headline: true, body: true }, orderBy: { createdAt: "desc" } }),
     prisma.waBotChat.findMany({ where: { userId, phone: { not: phone }, updatedAt: { gt: duasHoras } }, select: { state: true } }),
     // Desde a meia-noite, para contar também o que já foi atendido hoje no limite do dia
-    prisma.appointment.findMany({ where: { userId, status: { not: "CANCELLED" }, startTime: { gte: meiaNoite(agora), lt: ate }, OR: ids.map(doServico) }, select: { startTime: true, serviceId: true, extraServiceIds: true } }),
+    prisma.appointment.findMany({ where: { userId, status: { not: "CANCELLED" }, startTime: { gte: meiaNoite(agora), lt: ate }, OR: ids.map(doServico) }, select: { startTime: true, endTime: true, serviceId: true, extraServiceIds: true } }),
   ])
   // Quem já recebeu a chave segura o horário por 2 horas: não oferece o mesmo para outra pessoa
   const duracao = (id: LeituraId) => servicos.find((x) => x.id === venda[id]?.serviceId)?.duration ?? 60
   const segurando = outras.map((o) => o.state as Estado).filter((e) => e.horario && (e.passo === "comprovante" || e.esperandoDados))
-  const seguros = segurando.map((e) => ({ startTime: new Date(e.horario!), endTime: new Date(new Date(e.horario!).getTime() + (duracao(e.leitura ?? "alem") + (e.extras ?? 0) * MINUTOS_EXTRA) * 60_000) }))
+  const seguros = segurando.map((e) => ({ startTime: new Date(e.horario!), endTime: new Date(new Date(e.horario!).getTime() + (duracao(e.leitura ?? "alem") * (e.dupla ? 2 : 1) + (e.extras ?? 0) * MINUTOS_EXTRA) * 60_000) }))
   const leituras: NonNullable<Contexto["leituras"]> = {}
   for (const [id, v] of Object.entries(venda) as [LeituraId, Venda][]) {
     if (!servicos.some((x) => x.id === v.serviceId)) continue
@@ -337,11 +347,14 @@ export async function contexto(userId: string, phone: string, s: Config & { pixK
       ...apts.map((a) => ({ startTime: new Date(a.startTime.getTime() - PAUSA_MS), endTime: a.endTime })),
       ...seguros.map((a) => ({ startTime: new Date(a.startTime.getTime() - PAUSA_MS), endTime: new Date(a.endTime.getTime() + PAUSA_MS) })),
     ]
-    const livresCom = (mais: number) => horariosLivres(expediente, [...atendimentos, ...blocos], duracao(id) + mais, agora, undefined, especiais).filter((d) => !cheios.has(diaBsb(d)))
-    const cheios = !v.maxPorDia ? new Set<string>() : diasCheios([
-      ...vendidos.filter((a) => a.serviceId === v.serviceId || a.extraServiceIds.includes(v.serviceId)).map((a) => a.startTime),
-      ...segurando.filter((e) => (e.leitura ?? "alem") === id).map((e) => new Date(e.horario!)),
-    ], v.maxPorDia)
+    const marcadas = [
+      ...vendidos.filter((a) => a.serviceId === v.serviceId || a.extraServiceIds.includes(v.serviceId)).flatMap((a) => Array<Date>(vagasDe(a, v.serviceId, duracao(id))).fill(a.startTime)),
+      ...segurando.filter((e) => (e.leitura ?? "alem") === id).flatMap((e) => Array<Date>(e.dupla ? 2 : 1).fill(new Date(e.horario!))),
+    ]
+    const livresCom = (mais: number, dupla = false) => {
+      const cheios = v.maxPorDia ? diasCheios(marcadas, v.maxPorDia, dupla ? 2 : 1) : new Set<string>()
+      return horariosLivres(expediente, [...atendimentos, ...blocos], duracao(id) * (dupla ? 2 : 1) + mais, agora, undefined, especiais).filter((d) => !cheios.has(diaBsb(d)))
+    }
     leituras[id] = {
       livres: livresCom(0),
       comMais: livresCom,

@@ -1,6 +1,6 @@
 // @ts-nocheck
 // Simula conversas do bot sem WhatsApp nem banco: node --experimental-strip-types scripts/simular-bot.mts
-import { aindaMandar, separar, esperaMs, arrumarData, normalizar, diaBsb, diasCheios, responder, lembrete, horariosLivres, type Estado, type Entrada, type Contexto } from "../src/lib/bot-fluxo.ts"
+import { aindaMandar, separar, esperaMs, arrumarData, normalizar, diaBsb, diasCheios, responder, lembrete, horariosLivres, totalDe, type Estado, type Entrada, type Contexto } from "../src/lib/bot-fluxo.ts"
 
 const exp = [0, 1, 2, 3, 4, 5, 6].map((d) => d === 0
   ? { dayOfWeek: 0, startTime: "14:00", endTime: "18:30", active: true, lunchStart: null, lunchEnd: null }
@@ -541,6 +541,41 @@ ok("não troca ao dizer quando paga", conversa([...ate, "pix", "sim", "pago aman
   ok("não tem a data nem deu o nome", chaveUma(k(oi, "1", "Bruna Souza 10/05/1990", "pix", "sim", "não tenho a data", "não")) && chaveUma(k(oi, "1", "Bruna Souza 10/05/1990", "pix", "sim", "não tenho a data", "José", "somos casados")))
   ok("comprovante cedo demais", k(oi, "1", sem, { texto: "paguei, segue o comprovante", tipo: "imagem" }).estado.passo === "humano")
   ok("trocando horário com chave já enviada", k(...p, "não tenho", "quero trocar o horário", img).estado.passo === "humano")
+}
+
+{ // duas Intenções do Love para a mesma pessoa: um atendimento, o dobro do valor e do tempo
+  const h = (d: string) => new Date(d + ":00-03:00")
+  const um = ["2026-12-29T10:30", "2026-12-29T14:00", "2026-12-30T10:30"].map(h), dois = ["2026-12-30T10:30", "2026-12-30T14:00"].map(h)
+  const cd = { ...c, agora: h("2026-12-28T19:50"), livres: um, leituras: { alem: { livres: um, link: { url: "<L97>", valor: 102 } }, love: { livres: um, link: { url: "<L39>", valor: 42 }, comMais: (_: number, d?: boolean) => (d ? dois : um) } } } as Contexto
+  const k = (...f: (string | Entrada)[]) => conversa(f, false, cd, "foto")
+  const love = "Oi, quero saber da Intenções do Love", dados = "Marina Souza Prado 14/12/1979\nele Leonardo Reis 11/10/1977\nsomos casados"
+  const OFERTA = "Dá sim, meu bem! Cada leitura fica R$ 39, e as duas ficam R$ 78. Pode ser?"
+  const onde = { formato: [love], dados: [love, "2"], completo: [love, "2", dados], horario: [love, "2", dados, "pix"], comprovante: [love, "2", dados, "pix", "sim"] }
+  for (const [nome, p] of Object.entries(onde)) for (const f of ["dá pra fazer de 2 pessoas ao mesmo tempo?", "quero 2 de 39", "queria duas leituras", "posso fazer para dois homens?", "quero mais uma leitura", "quero fazer duas intenções do love"]) {
+    const r = k(...p, f); ok(`duas em ${nome}: ${f}`, r.ultimas.join("|") === OFERTA, r.ultimas)
+  }
+  for (const [nome, p] of Object.entries(onde)) {
+    const r = k(...p, "quero duas leituras", "sim")
+    ok("aceitou as duas: " + nome, r.estado.dupla === true && totalDe(r.estado) === 78 && r.ultimas[0].includes("As duas ficam R$ 78") && !r.ultimas.includes("<L39>"), [r.ultimas, r.estado])
+    const n = k(...p, "quero duas leituras", "não, só uma")
+    ok("ficou com uma: " + nome, !n.estado.dupla && totalDe(n.estado) === 39 && n.ultimas[0] === "Tudo bem, meu bem! Então fica só uma.", n.ultimas)
+    const v = k(...p, "quero duas leituras", "sim", "melhor só uma")
+    ok("voltou para uma: " + nome, !v.estado.dupla && v.ultimas[0].includes("por R$ 39"), v.ultimas)
+  }
+  { const r = k(...onde.horario, "quero duas leituras", "sim"); ok("duas: muda para um dia com as duas vagas", r.estado.horario === dois[0].toISOString() && r.ultimas.join().includes("30/12") && !r.ultimas.join().includes("certeza") && r.ultimas.at(-1)!.includes("Pode ser?"), r.ultimas) }
+  { const r = k(love, "quero duas leituras", "sim", "2"); ok("duas no começo: pede os dados dos dois uma vez", r.ultimas[0].includes("dos dois também") && !r.tudo.join().includes("das duas pessoas"), r.tudo) }
+  { const r = k(...onde.completo, "quero duas leituras", "sim", "Pedro Alves 02/03/1980", "pix", "sim", { texto: "", tipo: "imagem" })
+    ok("duas até o comprovante", r.estado.passo === "fim" && r.estado.nomeBonito === "Marina Souza Prado" && r.estado.nomeDele === "Leonardo Reis" && r.estado.nomeOutro === "Pedro Alves" && r.estado.nascimento === "1979-12-14" && r.estado.nascimentoDele === "1977-10-11" && r.estado.dadosDupla?.join().includes("02/03/1980") === true && totalDe(r.estado) === 78, [r.tudo.slice(-8), r.estado]) }
+  { const r = k(love, "2", "quero duas leituras", "sim", "Leonardo Reis 11/10/1977 e Pedro Alves 02/03/1980", "Marina Souza Prado 14/12/1979")
+    ok("os dois antes dela", r.estado.nomeBonito === "Marina Souza Prado" && r.estado.nascimento === "1979-12-14" && r.estado.nomeDele === "Leonardo Reis" && r.estado.nomeOutro === "Pedro Alves", r.estado) }
+  { const r = k(love, "2", dados, "link", "quero duas leituras", "sim"); ok("duas no link: é com ela", r.estado.passo === "humano" && r.ultimas[0].includes("R$ 78, mais o acréscimo"), r.ultimas) }
+  { const r = k("oi, quero duas intenções do love"); ok("duas na primeira mensagem", r.estado.dupla === true && r.ultimas.join().includes("as duas ficam R$ 78"), r.ultimas) }
+  { const r = k(...onde.completo, "quero duas leituras", "sim", "quanto fica?"); ok("duas: valor", r.ultimas[0] === "As duas leituras ficam R$ 78, meu bem.", r.ultimas) }
+  for (const f of ["2", "quero o 2", "quero as duas perguntas", "qual a diferença das duas leituras?", "eu gosto de duas pessoas", "faz dois anos que terminamos"]) ok("não é pedido de duas: " + f, !k(love, f).estado.ofereceuDupla && !k(love, f).estado.dupla, k(love, f).ultimas)
+  // Limite do dia: 2 vagas. Quem leva duas precisa do dia vazio, e depois fecha o dia
+  const d28 = h("2026-12-28T10:00")
+  ok("limite 2: um marcado ainda cabe um", !diasCheios([d28], 2).has("2026-12-28") && diasCheios([d28, d28], 2).has("2026-12-28"))
+  ok("limite 2: um marcado não cabe duas", diasCheios([d28], 2, 2).has("2026-12-28") && diasCheios([], 2, 2).size === 0)
 }
 
 { // perguntas a mais: R$ 20 cada
