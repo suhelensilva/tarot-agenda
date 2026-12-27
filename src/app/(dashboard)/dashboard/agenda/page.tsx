@@ -51,6 +51,7 @@ type Block = {
   startTime: string
   endTime: string
   note: string | null
+  appointmentId?: string | null // pausa que o banco criou com o atendimento: anda e some com ele
 }
 
 type FormMode = "agendamento" | "intervalo" | "trancar"
@@ -518,7 +519,7 @@ export default function AgendaPage() {
     const d = ymdToDate(ymd)
     const out: string[] = []
     for (const x of blocksForDay(d)) {
-      if (x.id === ignoreId) continue
+      if (x.id === ignoreId || x.appointmentId === ignoreId) continue
       if (x.kind === "TRANCADO") out.push("de um dia trancado")
       else if (new Date(x.startTime) < e && new Date(x.endTime) > s) out.push(`do intervalo das ${hhmm(new Date(x.startTime))} às ${hhmm(new Date(x.endTime))}`)
     }
@@ -565,7 +566,7 @@ export default function AgendaPage() {
     const c = conflitos(ymd, p.s, p.e, b.id)
     if (c.length && !confirm(`Das ${hhmm(p.s)} às ${hhmm(p.e)} fica por cima ${c.join(", ")}. Mover mesmo assim?`)) return
     const antes = blocks
-    setBlocks((bs) => bs.map((x) => (x.id === b.id ? { ...x, startTime: p.s.toISOString(), endTime: p.e.toISOString() } : x)))
+    setBlocks((bs) => bs.map((x) => (x.id === b.id ? { ...x, startTime: p.s.toISOString(), endTime: p.e.toISOString(), appointmentId: null } : x)))
     try {
       const res = await fetch(`/api/bloqueios/${b.id}`, {
         method: "PUT",
@@ -604,6 +605,7 @@ export default function AgendaPage() {
       // Se ela está com esse agendamento aberto para editar, o formulário acompanha
       if (editingId === a.id) setForm((f) => ({ ...f, date: ymd, startHour: hhmm(p.s), endHour: hhmm(p.e) }))
       setAviso(`${a.client.name}: ${quando}.`)
+      await fetchAppointments() // a pausa dele andou junto
     } catch {
       aplicar(antes)
       setAviso("Não deu para salvar o novo horário. Tente de novo.")
@@ -616,16 +618,25 @@ export default function AgendaPage() {
    */
   function planejar(itemId: string, targetId: string, side: "before" | "after") {
     const item = blocks.find((x) => x.id === itemId) ?? appointments.find((x) => x.id === itemId)
+    // Soltou na pausa de um atendimento: entra depois dela, que não se separa dele
+    const dono = blocks.find((x) => x.id === targetId)?.appointmentId
+    if (dono) { targetId = dono; side = "after" }
     const t = blocks.find((x) => x.id === targetId) ?? appointments.find((x) => x.id === targetId)
     if (!item || !t) return null
+    // O atendimento conta com a pausa dele, que o banco move junto
+    const comPausa = (x: { id: string; startTime: string; endTime: string }) => {
+      const p = blocks.find((b) => b.appointmentId === x.id && b.id !== itemId)
+      return p && p.endTime > x.endTime ? durMin({ startTime: x.startTime, endTime: p.endTime }) : durMin(x)
+    }
     const ymd = toLocalDateStr(new Date(t.startTime))
+    if (dono === itemId) return { ymd, mudancas: [] }
     const dia = ymdToDate(ymd)
     const lista = [
-      ...blocksForDay(dia).filter((b) => b.kind === "INTERVALO"),
+      ...blocksForDay(dia).filter((b) => b.kind === "INTERVALO" && (!b.appointmentId || b.id === itemId)),
       ...aptsForDay(dia).filter((a) => a.status !== "CANCELLED" || a.id === targetId),
-    ].map((x) => ({ id: x.id, ini: minOfDay(new Date(x.startTime)), dur: durMin(x) }))
-    const r = encaixar(lista, { id: itemId, dur: durMin(item) }, targetId, side)
-    return r && { ymd, mudancas: r }
+    ].map((x) => ({ id: x.id, ini: minOfDay(new Date(x.startTime)), dur: comPausa(x), real: durMin(x) }))
+    const r = encaixar(lista, { id: itemId, dur: comPausa(item) }, targetId, side)
+    return r && { ymd, mudancas: r.map((m) => ({ ...m, dur: m.id === itemId ? durMin(item) : lista.find((x) => x.id === m.id)!.real })) }
   }
 
   async function reorganizar(itemId: string, targetId: string, side: "before" | "after") {
@@ -666,6 +677,7 @@ export default function AgendaPage() {
       if (ed) setForm((f) => ({ ...f, date: plano.ymd, startHour: hhmm(ed.p.s), endHour: hhmm(ed.p.e) }))
       const eu = mud.find((m) => m.id === itemId) ?? mud[0]
       setAviso(`${eu.nome}: ${brDay(plano.ymd)}, das ${hhmm(eu.p.s)} às ${hhmm(eu.p.e)}.${outros.length ? " Os outros horários foram ajustados." : ""}`)
+      await fetchAppointments() // as pausas andaram junto
     } catch {
       await fetchAppointments()
       setAviso("Não deu para salvar todos os horários. Confira a lista e tente de novo.")
@@ -1000,7 +1012,7 @@ export default function AgendaPage() {
     // Avisa se o horário cai num intervalo ou num dia trancado
     try {
       const r = await fetch(`/api/bloqueios?from=${encodeURIComponent(startTime.toISOString())}&to=${encodeURIComponent(endTime.toISOString())}`)
-      const hits: Block[] = r.ok ? await r.json() : []
+      const hits: Block[] = r.ok ? ((await r.json()) as Block[]).filter((b) => !editingId || b.appointmentId !== editingId) : []
       if (hits.length > 0) {
         const b = hits[0]
         const what = b.kind === "TRANCADO"
@@ -1669,6 +1681,7 @@ export default function AgendaPage() {
                   const id = selected.id
                   setSelected((prev) => (prev && prev.id === id ? { ...prev, endTime } : prev))
                   setAppointments((prev) => prev.map((a) => (a.id === id ? { ...a, endTime } : a)))
+                  fetchAppointments() // a pausa dele andou junto
                 }}
               />
             )}

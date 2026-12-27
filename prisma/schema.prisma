@@ -56,6 +56,7 @@ model User {
   whatsappConfig   WhatsappConfig?
   messageTemplates MessageTemplate[]
   availability     Availability[]
+  diasEspeciais    DiaEspecial[]
   fichas           Ficha[]
   subscription     Subscription?
   publicButtons    PublicButton[]
@@ -347,6 +348,22 @@ model Availability {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("availability")
+}
+
+// Dia com horário diferente do da semana (prisma/sql/2026-12-27-dias-especiais-e-pausa.sql)
+model DiaEspecial {
+  id         String  @id @default(cuid())
+  userId     String
+  date       String  // AAAA-MM-DD, no relógio de Brasília
+  startTime  String
+  endTime    String
+  lunchStart String?
+  lunchEnd   String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@map("dias_especiais")
 }
 
 enum Plan {
@@ -673,10 +690,12 @@ model AgendaBlock {
   endTime   DateTime
   note      String?
   createdAt DateTime @default(now())
+  appointmentId String? // pausa criada pelo banco junto com o atendimento: anda e some com ele
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, startTime])
+  @@index([appointmentId])
   @@map("agenda_blocks")
 }
 

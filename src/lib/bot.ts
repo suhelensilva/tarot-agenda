@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma"
 import { sendText, sendTyping } from "@/lib/evolution"
 import { intlPhone, localHour, randomBetween } from "@/lib/wa-queue"
+import { PAUSA_MS } from "@/lib/expediente"
 import { aindaMandar, diaBsb, diasCheios, doContexto, horariosLivres, lembrete, lerLeitura, normalizar, precoDe, responder, type Contexto, type Entrada, type Estado, type LeituraId, type Saida } from "@/lib/bot-fluxo"
 
 // Liga as regras da conversa (bot-fluxo) ao WhatsApp e à agenda.
@@ -199,8 +200,9 @@ export async function agendar(chat: { userId: string; phone: string }, e: Estado
     // Um agendamento do bot por vez, para dois clientes não pegarem o mesmo horário
     await tx.$executeRaw`select pg_advisory_xact_lock(hashtext(${"bot-agenda:" + userId}))`
     const onde = { userId, startTime: { lt: fim }, endTime: { gt: inicio } }
+    const comPausa = { ...onde, startTime: { lt: new Date(fim.getTime() + PAUSA_MS) } } // sobra a pausa antes do próximo
     const [ocupado, trancado] = [
-      await tx.appointment.findFirst({ where: { ...onde, status: { not: "CANCELLED" } }, select: { id: true } }),
+      await tx.appointment.findFirst({ where: { ...comPausa, status: { not: "CANCELLED" } }, select: { id: true } }),
       await tx.agendaBlock.findFirst({ where: onde, select: { id: true } }),
     ]
     if (ocupado || trancado) return null
@@ -282,8 +284,9 @@ export async function contexto(userId: string, phone: string, s: Config & { pixK
   const agora = new Date()
   const ate = new Date(agora.getTime() + 15 * 86400_000)
   const duasHoras = new Date(agora.getTime() - 2 * 3600_000)
-  const [expediente, apts, blocos, servicos, origens, outras, vendidos] = await Promise.all([
+  const [expediente, especiais, apts, blocos, servicos, origens, outras, vendidos] = await Promise.all([
     prisma.availability.findMany({ where: { userId } }),
+    prisma.diaEspecial.findMany({ where: { userId } }),
     prisma.appointment.findMany({ where: { userId, status: { not: "CANCELLED" }, endTime: { gt: agora }, startTime: { lt: ate } }, select: { startTime: true, endTime: true } }),
     prisma.agendaBlock.findMany({ where: { userId, endTime: { gt: agora }, startTime: { lt: ate } }, select: { startTime: true, endTime: true } }),
     prisma.service.findMany({ where: { id: { in: ids }, userId }, select: { id: true, duration: true } }),
@@ -300,7 +303,12 @@ export async function contexto(userId: string, phone: string, s: Config & { pixK
   const leituras: NonNullable<Contexto["leituras"]> = {}
   for (const [id, v] of Object.entries(venda) as [LeituraId, Venda][]) {
     if (!servicos.some((x) => x.id === v.serviceId)) continue
-    const livres = horariosLivres(expediente, [...apts, ...blocos, ...seguros], duracao(id), agora)
+    // Deixa a pausa antes do próximo atendimento (a de depois já está em blocos)
+    const atendimentos = [
+      ...apts.map((a) => ({ startTime: new Date(a.startTime.getTime() - PAUSA_MS), endTime: a.endTime })),
+      ...seguros.map((a) => ({ startTime: new Date(a.startTime.getTime() - PAUSA_MS), endTime: new Date(a.endTime.getTime() + PAUSA_MS) })),
+    ]
+    const livres = horariosLivres(expediente, [...atendimentos, ...blocos], duracao(id), agora, undefined, especiais)
     const cheios = !v.maxPorDia ? new Set<string>() : diasCheios([
       ...vendidos.filter((a) => a.serviceId === v.serviceId || a.extraServiceIds.includes(v.serviceId)).map((a) => a.startTime),
       ...segurando.filter((e) => (e.leitura ?? "alem") === id).map((e) => new Date(e.horario!)),

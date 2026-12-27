@@ -25,6 +25,8 @@ type PageData = {
   publicButtons: PButton[]
   services: Service[]
   availability: Availability[]
+  // dias com horário diferente do da semana
+  diasEspeciais?: (Pick<Availability, "startTime" | "endTime" | "lunchStart" | "lunchEnd"> & { date: string })[]
   metaPixelId: string | null
   // horários ocupados (atendimentos, intervalos e dias trancados)
   busy?: { start: string; end: string }[]
@@ -475,7 +477,6 @@ function BookingModal({ data, font, onClose }: { data: PageData; font: string; o
   const [saving, setSaving]             = useState(false)
   const [currentMonth, setCurrentMonth] = useState(new Date())
 
-  const availDays = data.availability.filter((a) => a.active).map((a) => a.dayOfWeek)
   const year = currentMonth.getFullYear()
   const month = currentMonth.getMonth()
   const firstDay = new Date(year, month, 1).getDay()
@@ -490,9 +491,9 @@ function BookingModal({ data, font, onClose }: { data: PageData; font: string; o
   // intervalo ou dia trancado. Os horários da agenda são de Brasília.
   const busy = (data.busy ?? []).map((b) => [new Date(b.start).getTime(), new Date(b.end).getTime()] as const)
   function freeSlots(d: Date): string[] {
-    const av = data.availability.find((a) => a.active && a.dayOfWeek === d.getDay())
-    if (!av || !selectedService) return []
     const ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+    const av = data.diasEspeciais?.find((x) => x.date === ymd) ?? data.availability.find((a) => a.active && a.dayOfWeek === d.getDay())
+    if (!av || !selectedService) return []
     const dur = selectedService.duration * 60000
     const now = new Date().getTime()
     // Com pausa de almoço, manhã e tarde são geradas separadas: nada invade a pausa
@@ -625,7 +626,7 @@ function BookingModal({ data, font, onClose }: { data: PageData; font: string; o
               <div className="grid grid-cols-7 gap-1 mb-5">
                 {calDays.map((d, i) => {
                   if (!d) return <div key={`e${i}`} />
-                  const isAvail = availDays.includes(d.getDay()) && d >= today && freeSlots(d).length > 0
+                  const isAvail = d >= today && freeSlots(d).length > 0
                   const isSel   = selectedDate?.toDateString() === d.toDateString()
                   return (
                     <button key={d.toISOString()} disabled={!isAvail} onClick={() => { setSelectedDate(d); setSelectedSlot(null) }}

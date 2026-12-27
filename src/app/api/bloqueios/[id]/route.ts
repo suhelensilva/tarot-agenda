@@ -23,10 +23,12 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     return NextResponse.json({ error: "O horário final precisa ser depois do inicial." }, { status: 400 })
   }
 
-  await prisma.agendaBlock.updateMany({
-    where: { id, userId: session.user.id },
-    data: { startTime, endTime, note: parsed.data.note?.trim() || null },
+  const data = { startTime, endTime, note: parsed.data.note?.trim() || null }
+  const mudou = await prisma.agendaBlock.updateMany({
+    where: { id, userId: session.user.id, startTime: { not: startTime } },
+    data: { ...data, appointmentId: null }, // pausa que ela pôs em outro lugar não anda mais com o atendimento
   })
+  if (!mudou.count) await prisma.agendaBlock.updateMany({ where: { id, userId: session.user.id }, data })
   return NextResponse.json({ ok: true })
 }
 

@@ -5,6 +5,9 @@ import { prisma } from "@/lib/prisma"
 // e bot. Quem decide é o banco (função fora_do_horario + gatilho em appointments). Só passa com
 // foraDoHorario = true, que a tela manda depois de a Suhelen confirmar.
 
+/** Pausa depois de cada atendimento: o banco cria junto (gatilho pausa_automatica). */
+export const PAUSA_MS = 15 * 60_000
+
 /** Expediente do dia ("14:00 às 18:30"), "fechado", ou null quando o horário cabe. */
 export async function foraDoExpediente(userId: string, inicio: Date, fim: Date): Promise<string | null> {
   const ts = (d: Date) => d.toISOString().slice(0, 23)
@@ -18,6 +21,6 @@ export async function recusarForaDoExpediente(userId: string, inicio: Date, fim:
   if (consentiu) return null
   const fora = await foraDoExpediente(userId, inicio, fim)
   if (!fora) return null
-  const error = fora === "fechado" ? "Você não atende nesse dia." : `Esse horário passa do seu expediente, que é das ${fora}.`
+  const error = fora === "fechado" ? "Você não atende nesse dia." : `Esse horário não cabe no seu expediente, que é das ${fora}.`
   return NextResponse.json({ code: "FORA_DO_HORARIO", error }, { status: 409 })
 }

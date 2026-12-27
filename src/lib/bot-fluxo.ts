@@ -963,6 +963,7 @@ export function horariosLivres(
   duracaoMin: number,
   agora: Date,
   dias = 14,
+  especiais: { date: string; startTime: string; endTime: string; lunchStart: string | null; lunchEnd: string | null }[] = [],
 ): Date[] {
   const min = (s: string) => { const [h, m] = s.split(":").map(Number); return h * 60 + m }
   const cedo = agora.getTime() + 60 * 60_000 // pelo menos 1 hora de antecedência
@@ -970,7 +971,7 @@ export function horariosLivres(
   for (let i = 0; i < dias; i++) {
     const ymd = diaBsb(new Date(agora.getTime() + i * 86400_000))
     const semana = new Date(`${ymd}T12:00:00Z`).getUTCDay()
-    const e = expediente.find((x) => x.active && x.dayOfWeek === semana)
+    const e = especiais.find((x) => x.date === ymd) ?? expediente.find((x) => x.active && x.dayOfWeek === semana)
     if (!e) continue
     const turnos = e.lunchStart && e.lunchEnd
       ? [[min(e.startTime), min(e.lunchStart)], [min(e.lunchEnd), min(e.endTime)]]

@@ -5,6 +5,7 @@ import { Save, User, Crown, Lock, ImageIcon, Calendar, Gift, ExternalLink } from
 import { FONT_OPTIONS } from "@/lib/fonts"
 import { useSession } from "next-auth/react"
 import { getPlanLimits } from "@/lib/plan"
+import { DiasEspeciais } from "@/components/dias-especiais"
 import Link from "next/link"
 
 const DAYS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"]
@@ -342,6 +343,8 @@ export default function PerfilPage() {
           <Save size={15} />
           {savingAvail ? "Salvando..." : savedAvail ? "Salvo!" : "Salvar disponibilidade"}
         </button>
+
+        <DiasEspeciais />
       </div>
 
       {/* Cartão Fidelidade */}
