@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
+import { foraDoExpediente } from "@/lib/expediente"
 import { z } from "zod"
 import { addMinutes } from "date-fns"
 import { intlPhone } from "@/lib/wa-queue"
@@ -157,7 +158,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
         select: { id: true },
       }),
     ])
-    if (aptClash || blockClash) {
+    if (aptClash || blockClash || (await foraDoExpediente(slug, start, end))) {
       return NextResponse.json({ error: "Esse horário não está mais disponível. Escolha outro." }, { status: 409 })
     }
 

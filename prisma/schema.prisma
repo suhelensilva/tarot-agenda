@@ -191,6 +191,7 @@ model Appointment {
   paidAt             DateTime?         // quando foi marcado como Pago (é o dia que entra no financeiro)
   capiSentAt         DateTime?         // quando a conversão Purchase (CAPI CTWA) foi aceita pela Meta; idempotência
   deliveryFormat    String?           // formato de entrega: "Foto e áudio" | "Vídeo gravado" | outro
+  foraDoHorario      Boolean           @default(false) // ela confirmou que passa do expediente; sem isso o banco recusa
   remindersSent      Json              @default("[]")
   // Sinais de correspondência da Meta capturados no agendamento público (navegador da cliente)
   fbp                String?
@@ -724,6 +725,7 @@ model WaBotSettings {
   pixKey     String?  // sem chave, manda um aviso no lugar
   payLink      String? // link de pagamento da tiragem; sem link, a Suhelen assume
   payLinkPrice Float?  // valor que aparece no link, já com o acréscimo do banco
+  leituras     Json     @default("{}") // outras leituras do bot: { love: { serviceId, preco, payLink, payLinkPrice, maxPorDia } }
   createdAt  DateTime @default(now())
   updatedAt  DateTime @default(now()) @updatedAt
 

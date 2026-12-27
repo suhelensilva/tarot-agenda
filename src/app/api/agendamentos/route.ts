@@ -5,6 +5,7 @@ import { z } from "zod"
 import { fbcIsFresh, fireCtwaPurchase } from "@/lib/meta-capi"
 import { TAG_MEMBERSHIP_INCLUDE, withTag } from "@/lib/client-tag"
 import { fitsOnePage } from "@/lib/ficha-fit"
+import { recusarForaDoExpediente } from "@/lib/expediente"
 
 const schema = z.object({
   clientId: z.string().min(1),
@@ -22,6 +23,7 @@ const schema = z.object({
   amountPaid: z.number().optional().nullable(),
   paymentStatus: z.string().optional().nullable(),
   deliveryFormat: z.string().optional().nullable(),
+  foraDoHorario: z.boolean().optional(), // ela confirmou que passa do expediente
 })
 
 export async function GET(req: NextRequest) {
@@ -66,6 +68,9 @@ export async function POST(req: NextRequest) {
     }
     const data = parsed.data
 
+    const recusa = await recusarForaDoExpediente(session.user.id, new Date(data.startTime), new Date(data.endTime), data.foraDoHorario)
+    if (recusa) return recusa
+
     // Recompra herda o clique do anúncio (fbc) da última compra da cliente,
     // enquanto ainda estiver dentro da janela de 28 dias da Meta.
     const lastWithFbc = await prisma.appointment.findFirst({
@@ -92,6 +97,7 @@ export async function POST(req: NextRequest) {
           paymentStatus: data.paymentStatus ?? null,
           paidAt: data.paymentStatus === "Pago" ? new Date() : null,
           deliveryFormat: data.deliveryFormat || null,
+          foraDoHorario: data.foraDoHorario ?? false,
           fbc: fbcHerdado,
         },
         include: { client: true, service: true },

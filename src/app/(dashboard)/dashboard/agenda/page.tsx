@@ -1,6 +1,7 @@
 "use client"
 
 import { encaixar } from "@/lib/agenda-encaixe"
+import { salvarHorario } from "@/lib/salvar-horario"
 import { activeServicesAZ } from "@/lib/service-order"
 import { useState, useEffect, useCallback, useRef } from "react"
 import { ChevronLeft, ChevronRight, Plus, X, Clock, Package, Link, Pencil, CheckCircle, FileText, Lock, Coffee, Trash2, Copy, GripVertical } from "lucide-react"
@@ -597,11 +598,8 @@ export default function AgendaPage() {
     const novo = { startTime: p.s.toISOString(), endTime: p.e.toISOString() }
     aplicar(novo)
     try {
-      const res = await fetch(`/api/agendamentos/${a.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(novo),
-      })
+      const res = await salvarHorario(`/api/agendamentos/${a.id}`, "PATCH", novo)
+      if (!res) return aplicar(antes)
       if (!res.ok) throw new Error()
       // Se ela está com esse agendamento aberto para editar, o formulário acompanha
       if (editingId === a.id) setForm((f) => ({ ...f, date: ymd, startHour: hhmm(p.s), endHour: hhmm(p.e) }))
@@ -655,11 +653,13 @@ export default function AgendaPage() {
     try {
       // Um por vez: dois atendimentos da mesma cliente mexem na mesma ficha
       for (const m of mud) {
-        const res = await fetch(m.bloco ? `/api/bloqueios/${m.id}` : `/api/agendamentos/${m.id}`, {
-          method: m.bloco ? "PUT" : "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(m.bloco ? { ...novo.get(m.id)!, note: m.bloco.note } : novo.get(m.id)!),
-        })
+        const res = m.bloco
+          ? await salvarHorario(`/api/bloqueios/${m.id}`, "PUT", { ...novo.get(m.id)!, note: m.bloco.note })
+          : await salvarHorario(`/api/agendamentos/${m.id}`, "PATCH", novo.get(m.id)!)
+        if (!res) {
+          await fetchAppointments()
+          return setAviso(`${m.nome} ficou no horário de antes, porque passaria do seu expediente. Confira a lista.`)
+        }
         if (!res.ok) throw new Error()
       }
       const ed = mud.find((m) => m.apt && m.id === editingId)
@@ -1037,16 +1037,9 @@ export default function AgendaPage() {
 
     try {
       const res = editingId
-        ? await fetch(`/api/agendamentos/${editingId}`, {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload),
-          })
-        : await fetch("/api/agendamentos", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload),
-          })
+        ? await salvarHorario(`/api/agendamentos/${editingId}`, "PUT", payload)
+        : await salvarHorario("/api/agendamentos", "POST", payload)
+      if (!res) { setSaving(false); return } // passava do expediente e ela preferiu trocar o horário
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}))

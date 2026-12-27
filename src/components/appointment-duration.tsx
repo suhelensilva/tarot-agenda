@@ -7,6 +7,7 @@
 import { useEffect, useState } from "react"
 import { Timer, Check, X, Loader2, Flag } from "lucide-react"
 import { durationMinutes, durationLabel, endTimeFor, clampDuration, minutesUntilNow, MAX_DURATION_MIN } from "@/lib/appointment-duration"
+import { salvarHorario } from "@/lib/salvar-horario"
 
 const STEPS = [5, 10, 15, 30]
 /** "Terminou agora" aparece do início até 3h depois do fim marcado (depois disso, digite os minutos). */
@@ -41,11 +42,8 @@ export function AppointmentDuration({ id, startTime, endTime, onSaved }: {
     setSaving(true)
     setError("")
     try {
-      const res = await fetch(`/api/agendamentos/${id}/duracao`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ endTime: endTimeFor(startTime, m) }),
-      })
+      const res = await salvarHorario(`/api/agendamentos/${id}/duracao`, "PATCH", { endTime: endTimeFor(startTime, m) })
+      if (!res) return
       const d = await res.json().catch(() => ({}))
       if (!res.ok) { setError(d.error ?? "Não foi possível salvar a duração."); return }
       onSaved(typeof d.endTime === "string" ? d.endTime : endTimeFor(startTime, m))

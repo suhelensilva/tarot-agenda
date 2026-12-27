@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma"
 import { z } from "zod"
 import { dateLabelBR, splitEntries, findEntry, entryText } from "@/lib/ficha-questions"
 import { fireCtwaPurchase } from "@/lib/meta-capi"
+import { recusarForaDoExpediente } from "@/lib/expediente"
 
 const statusSchema = z.object({
   status: z.enum(["SCHEDULED", "CONFIRMED", "COMPLETED", "NO_SHOW", "CANCELLED"]).optional(),
@@ -14,6 +15,7 @@ const statusSchema = z.object({
   // Arrastar na agenda: só muda o horário, sem tocar no resto
   startTime: z.string().datetime().optional(),
   endTime: z.string().datetime().optional(),
+  foraDoHorario: z.boolean().optional(),
 }).refine((d) => (d.startTime === undefined) === (d.endTime === undefined) && (!d.startTime || new Date(d.endTime!) > new Date(d.startTime)), {
   message: "Horário inválido",
 })
@@ -31,6 +33,7 @@ const editSchema = z.object({
   amountPaid: z.number().optional().nullable(),
   deliveryFormat: z.string().optional().nullable(),
   perguntas: z.string().optional().nullable(),
+  foraDoHorario: z.boolean().optional(),
 })
 
 // Perguntas (clientQuestions) e motivo (topicsAddressed) ficam na ficha interna da
@@ -189,6 +192,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     })
     if (parsed.data.startTime) {
       if (!before) return NextResponse.json({ error: "Agendamento não encontrado" }, { status: 404 })
+      const recusa = await recusarForaDoExpediente(session.user.id, new Date(parsed.data.startTime), new Date(parsed.data.endTime!), parsed.data.foraDoHorario)
+      if (recusa) return recusa
+      parsed.data.foraDoHorario ??= false // o aceite vale para aquele horário, não para o próximo
       await moveFichaDay(session.user.id, before, new Date(parsed.data.startTime))
     }
 
@@ -243,9 +249,17 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 
     const before = await prisma.appointment.findFirst({
       where: { id, userId: session.user.id },
-      select: { startTime: true, clientId: true, motivo: true },
+      select: { startTime: true, endTime: true, clientId: true, motivo: true },
     })
     if (!before) return NextResponse.json({ error: "Agendamento não encontrado" }, { status: 404 })
+
+    // Só confere quando o horário muda: editar o resto de um atendimento antigo não pergunta nada
+    const inicio = new Date(data.startTime), fim = new Date(data.endTime)
+    const mudouHorario = inicio.getTime() !== before.startTime.getTime() || fim.getTime() !== before.endTime.getTime()
+    if (mudouHorario) {
+      const recusa = await recusarForaDoExpediente(session.user.id, inicio, fim, data.foraDoHorario)
+      if (recusa) return recusa
+    }
 
     const oldLabel = dateLabelBR(before.startTime)
     const newLabel = dateLabelBR(new Date(data.startTime))
@@ -283,8 +297,9 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         serviceId: data.serviceId ?? null,
         ...(data.extraServiceIds !== undefined ? { extraServiceIds: data.extraServiceIds } : {}),
         title: data.title,
-        startTime: new Date(data.startTime),
-        endTime: new Date(data.endTime),
+        startTime: inicio,
+        endTime: fim,
+        ...(mudouHorario ? { foraDoHorario: data.foraDoHorario ?? false } : {}),
         notes: data.notes ?? null,
         motivo: data.motivo ?? null,
         meetingLink: data.meetingLink ?? null,
