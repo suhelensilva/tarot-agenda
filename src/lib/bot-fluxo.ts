@@ -13,6 +13,7 @@ export type Estado = {
   temData?: boolean // já mandou a data de nascimento DELA (a dele é opcional)
   dono?: "ela" | "ele" // de quem são os dados que ela está escrevendo
   passouValor?: boolean // já falou o preço: não repete sozinho
+  ofereceuPix?: "esperando" | "sim" // achou o link caro e o bot ofereceu o Pix
   pagamento?: "pix" | "link" // escolheu antes de chegar na hora
   enviouLink?: boolean // mandou o link das leituras e espera ela dizer qual quer
   esperandoDados?: boolean // aceitou o horário, falta nome ou data dela para mandar a chave
@@ -73,6 +74,8 @@ const RISCO = /\b(suicid\w*|me matar|tirar minha vida|tirar a minha vida|nao que
 const DELICADO = /\b(faleceu|falecid[oa]|morreu|luto|enterro|estupr\w*|me bate|me bateu|me agrediu|medida protetiva|aborto)\b/
 const ROBO = /\b(robo|bot|chatbot|inteligencia artificial|chatgpt|gpt|resposta automatica|mensagem automatica|falando com uma pessoa|pessoa de verdade|pessoa real)\b|\b(voce|vc|atendimento|atendente) (e )?humano\b|\b(uma|e|por|com) ia\s*([?!.]|$)/
 const RECLAMA = /\b(reembolso|estorno|dinheiro de volta|golpe|procon|reclamacao|(nao|nunca) recebi (a |minha |meu |o )?(leitura|video|audio|foto|resposta|atendimento))\b/
+const FOGE_DO_LINK = /\b(caro|carissimo|salgado|puxado|mais barato)\b|\b(muito|valor|ta|mais|bem) alto\b|\bacrescimo\b|\b(nao quero|nao vou querer|desisti|deixa|esquece|cancela|sem)\b.{0,15}\blink\b|\blink (nao|nem)\b|\boutr[ao]s? (formas?|jeitos?|opc(ao|oes)|meios?) de pag/
+const PRECO_NO_PIX = /\b(quanto|valor|preco|97|mais barato|desconto|sem acrescimo|tem acrescimo)\b/
 const DESISTE = /\bnao quero( mais)?( nao)?( obrigad[ao])?[.!]*$|\b(nao tenho interesse|vou pensar|muito caro|(ta|achei|e|eh) caro|sem dinheiro|sem condicoes|quem sabe depois|deixa (pra|para) (la|proxima|depois|outro dia|outra hora)|fica (pra|para) (a )?proxima|deixa quieto|desisti(?! (dele|dela|de (nos|tudo|ele)))|nao vou querer)\b|\b(deixa|nao),? ?(entao,? ?)?(muito )?(obrigad[ao]|obg|brigad[ao])\b|^(entao )?(deixa|deixa entao|entao deixa)[.!]*$/
 const PRECO_FORTE = /\b(preco|precos|quanto (que )?(custa|e|eh|fica|sai|ta|esta|cobra|voce cobra|vc cobra|seria|vou pagar)|qual (e |eh |o |seria )*valor|valores|me (passa|fala|diz) o valor|valor (da|de cada|dessa) (leitura|tiragem|consulta)|qnto|custa|desconto|mais barat[ao]|faz por menos)\b/
 /** Pediu o preço. Numa frase longa só vale se for claro: no relato aparece "ele não me dá valor". */
@@ -527,6 +530,26 @@ export function responder(anterior: Estado, entradas: Entrada[], c: Contexto): S
   }
 
   if (estado.passo === "inicio") return { mensagens: [], estado }
+
+  // Achou o link caro ou desistiu dele: oferece o Pix, que é sem acréscimo, antes de dar tchau
+  if (c.link && estado.pagamento === "link" && !antes && !arquivo) {
+    const noPix = (): Saida => {
+      const de: Estado = { ...estado, pagamento: "pix", ofereceuPix: "sim" }
+      return estado.passo === "comprovante"
+        ? { mensagens: cobranca(de, c, "Perfeito, meu bem! "), estado: de }
+        : { mensagens: ["Perfeito, meu bem! Então fica no Pix.", retomar(de, c)], estado: de, retoma: true }
+    }
+    const foge = t.length <= 90 && !/\bele\b/.test(t) && (PIX.test(t) ? PRECO_NO_PIX.test(t) : FOGE_DO_LINK.test(t))
+    if (foge && !(estado.ofereceuPix && DESISTE.test(t))) {
+      return { mensagens: ["No Pix ela sai por R$ 97, meu bem, sem acréscimo. Pode ser no Pix?"], estado: { ...estado, ofereceuPix: "esperando" } }
+    }
+    if (estado.ofereceuPix === "esperando" && t && !soCumprimento(t.replace(/\b(sim|ok|ta|bom|certo)\b/g, "quero")) && !ESPERA.test(t)) {
+      const de: Estado = { ...estado, ofereceuPix: "sim" }
+      if (!NAO.test(t) && !LINK.test(t) && !t.includes("?") && !lerPreferencia(t, c.agora) && (SIM.test(t) || /\b(manda|mande|envia|quero|prefiro|aceito|melhor)\b/.test(t))) return noPix()
+      if (/^(nao|n|nn)[.! ]*$/.test(t)) return { mensagens: [`Tudo bem, meu bem! ${acrescimo(c)}`, retomar(de, c)], estado: de, retoma: true }
+      return responder(de, entradas, c)
+    }
+  }
 
   // Encerrou. No meio dos dados só vale frase curta: "não quero mais sofrer" é relato.
   // "Não, eu quero antes" e "não quero link, quero pix" não são desistência.

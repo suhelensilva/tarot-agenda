@@ -306,6 +306,23 @@ ok("não troca ao dizer quando paga", conversa([...ate, "pix", "sim", "pago aman
     ok("parcelar", conversa([...p.ate, "pode parcelar?"], false, cl).ultimas[0].includes("R$ 102"), conversa([...p.ate, "pode parcelar?"], false, cl).ultimas)
     ok("link das leituras não é pagamento", conversa([...p.ate, "me manda o link das leituras"], false, cl).ultimas[1].includes("/leituras"))
   }
+  for (const a of [["link"], ["link", "sim"]]) {
+    const fim = a.length === 2
+    for (const f of ["muito caro", "ficou caro no link", "nossa, 102? tá caro", "não quero o link, tá caro", "deixa o link, muito alto", "no pix fica quanto?", "e no pix é 97?", "não quero pagar acréscimo", "tem outra forma de pagamento?", "sem acréscimo não tem?", "desisti do link", "não quero mais o link", "deixa, tá caro"]) {
+      const r = k(...ate, ...a, f)
+      ok("oferece o Pix: " + f, r.ultimas.length === 1 && r.ultimas[0].includes("R$ 97") && r.ultimas[0].endsWith("Pode ser no Pix?") && !r.estado.motivo, r.ultimas)
+      for (const x of ["sim", "pode ser", "quero", "manda", "ok", "tá bom", "prefiro o pix"]) { const z = k(...ate, ...a, f, x); ok("aceitou o Pix: " + f + " / " + x, z.estado.pagamento === "pix" && (fim ? z.ultimas[1] === "<CHAVE>" : z.ultimas[0].includes("fica no Pix") && z.ultimas[1].endsWith("?")), z.ultimas) }
+    }
+    ok("achou caro de novo encerra", k(...ate, ...a, "tá caro", "ainda tá caro").estado.motivo === "não quis agora", k(...ate, ...a, "tá caro", "ainda tá caro").ultimas)
+    ok("desistiu depois do Pix encerra", k(...ate, ...a, "tá caro", "não, obrigada").estado.motivo === "não quis agora")
+    ok("desistiu de vez encerra", k(...ate, ...a, "não vou querer, obrigada").estado.motivo === "não quis agora")
+    ok("não no Pix continua no link", k(...ate, ...a, "tá caro", "não").estado.pagamento === "link" && !k(...ate, ...a, "tá caro", "não").estado.motivo, k(...ate, ...a, "tá caro", "não").ultimas)
+    ok("quer o link mesmo assim", k(...ate, ...a, "tá caro", "não, manda o link mesmo").ultimas.some((x) => x.includes("R$ 102")), k(...ate, ...a, "tá caro", "não, manda o link mesmo").ultimas)
+    ok("não tem pix volta ao link", k(...ate, ...a, "tá caro", "não tenho pix").ultimas[0].includes("R$ 102"), k(...ate, ...a, "tá caro", "não tenho pix").ultimas)
+    ok("comprovante depois de achar caro", !fim || k(...ate, ...a, "tá caro", img).estado.passo === "fim")
+  }
+  ok("caro no link até o fim", k(...ate, "link", "tá caro", "pode ser", "pode ser", img).estado.passo === "fim", k(...ate, "link", "tá caro", "pode ser", "pode ser").ultimas)
+  ok("caro sem link encerra", k(...ate, "pix", "tá caro").estado.motivo === "não quis agora")
   ok("aceita cartão no começo com link", k(oi, "aceita cartão?").ultimas[0].includes("R$ 102"))
 }
 
