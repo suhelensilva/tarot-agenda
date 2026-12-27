@@ -97,7 +97,7 @@ export function normalizar(t: string) {
   // Vídeo, foto e áudio digitados errado: vidio, vidiu, vedo, vdeo, "v deu", "ve deu", fotu, aldio
   return (s.length <= 40 ? s.replace(/\bv[ie]? ?d[ie]?[ou]\b/g, "video") : s)
     .replace(/\b(v[ie]*d[ie]*[ou]+e?|v[ie]*d[ie]*[ou]+e?s|[bf]ideos?|vidro gravado|vid|vids|vi[fsr]eos?|vieos?|vodeos?)\b/g, (x) => (x.endsWith("s") ? "videos" : "video"))
-    .replace(/\b(fot[ou]+|ph?otos?|fto|ftos|foot|fots|fotis?|ftoo|fotinhas?|fotso)\b/g, "foto")
+    .replace(/\b(fot[ou]+|ph?otos?|fto|ftos|foot|fots|fotis?|ftoo|fotinh?[aou]s?|ftinhas?|fotso|foto?gra\w*|ftografias?|fotus|fts?)\b/g, "foto")
     .replace(/\b(a[ul]d[ie]*[ou]+s?|adios?|auidos?|aidios?|uadios?|audi)\b/g, "audio")
 }
 
