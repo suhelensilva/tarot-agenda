@@ -3,6 +3,7 @@ import { sendText, sendTyping } from "@/lib/evolution"
 import { intlPhone, localHour, randomBetween } from "@/lib/wa-queue"
 import { PAUSA_MS } from "@/lib/expediente"
 import { aindaMandar, separar, esperaMs, pareceDados, concluir, diaBsb, diasCheios, doContexto, horariosLivres, lembrete, lerLeitura, MINUTOS_EXTRA, normalizar, responder, totalDe, type Contexto, type Entrada, type Estado, type LeituraId, type Saida } from "@/lib/bot-fluxo"
+import { fireCtwaPurchase } from "@/lib/meta-capi"
 
 // Liga as regras da conversa (bot-fluxo) ao WhatsApp e à agenda.
 // testPhones: começa com "testar bot". Os outros números só são atendidos com "aoVivo" ligado, e
@@ -248,7 +249,7 @@ export async function agendar(chat: { userId: string; phone: string }, e: Estado
 
     const br = (ymd?: string) => (ymd ? ymd.split("-").reverse().join("/") : "não informado")
     const notas = [
-      `Agendado pelo bot. CONFERIR O ${e.pagamento === "link" ? "PAGAMENTO PELO LINK" : "PIX"}: o comprovante ainda não foi conferido.`,
+      `Agendado pelo bot, pago ${e.pagamento === "link" ? "pelo link" : "no Pix"}. Mandou o comprovante no WhatsApp: dá uma conferida se o dinheiro caiu.`,
       `Ela: ${nome}, nascimento ${br(e.nascimento)}`,
       e.nomeDele || e.nascimentoDele ? `Ele: ${e.nomeDele ?? "sem nome"}, nascimento ${br(e.nascimentoDele)}` : null,
       e.conferirDados ? "Conferir nome e nascimento dela: o bot não reconheceu tudo." : null,
@@ -266,7 +267,9 @@ export async function agendar(chat: { userId: string; phone: string }, e: Estado
         title: `${teste ? TITULO_TESTE : ""}${servico.name} — ${nome}`,
         startTime: inicio, endTime: fim,
         notes: notas, motivo: e.relato ?? null,
-        amountPaid: totalDe(e, venda?.preco), paymentStatus: "Pendente",
+        amountPaid: totalDe(e, venda?.preco),
+        // Só chega aqui com o comprovante: entra como pago. O teste não pode ir para o financeiro.
+        paymentStatus: teste ? "Pendente" : "Pago", paidAt: teste ? null : new Date(),
         deliveryFormat: e.formato ?? null,
       },
       select: { id: true },
@@ -292,7 +295,10 @@ async function confirmar(chat: { userId: string; phone: string }, r: Saida, s: C
     estado: { ...r.estado, passo: "humano", motivo },
   })
   try {
-    if (r.estado.agendado) return r // a Suhelen já colocou na agenda: só confirma
+    if (r.estado.agendado) { // a Suhelen já colocou na agenda: marca como pago e só confirma
+      await prisma.appointment.updateMany({ where: { id: r.estado.agendado, userId: chat.userId, OR: [{ paymentStatus: null }, { paymentStatus: { not: "Pago" } }] }, data: { paymentStatus: "Pago", paidAt: new Date() } })
+      return r
+    }
     const id = await agendar(chat, r.estado, s)
     return id ? { ...r, estado: { ...r.estado, agendado: id } } : recebi("mandou o comprovante, mas o horário foi ocupado")
   } catch (e) {
@@ -462,12 +468,26 @@ async function lembrarOuConfirmar(chat: { id: string; userId: string; phone: str
   await enviar(chat, await confirmar(chat, concluir(e, ctx), s))
 }
 
+/** Venda do bot que acabou de ser paga: avisa a Meta, como o botão Pago da agenda faz. Tenta por 15 minutos. */
+async function avisarMeta(userIds: string[], agora: Date) {
+  const pagos = await prisma.appointment.findMany({
+    where: { userId: { in: userIds }, paymentStatus: "Pago", capiSentAt: null, paidAt: { gt: new Date(agora.getTime() - 15 * 60_000) }, NOT: { title: { startsWith: TITULO_TESTE } } },
+    select: { id: true, userId: true }, take: 5,
+  })
+  for (const a of pagos) {
+    const doBot = await prisma.waBotChat.findFirst({ where: { userId: a.userId, state: { path: ["agendado"], equals: a.id } }, select: { id: true } })
+    if (doBot) await fireCtwaPurchase(a.id)
+  }
+}
+
 /** Chamado pelo cron da VPS a cada minuto. */
 export async function botPendencias() {
   const agora = new Date()
   const ativos = await prisma.waBotSettings.findMany({ where: { enabled: true }, select: { userId: true } })
   if (!ativos.length) return
   const userId = { in: ativos.map((a) => a.userId) }
+
+  await avisarMeta(userId.in, agora).catch((e) => console.error("[bot] meta", String(e).slice(0, 200)))
 
   const lembrar = await prisma.waBotChat.findMany({ where: { userId, remindAt: { lte: agora } }, take: 3 })
   for (const chat of lembrar) {
