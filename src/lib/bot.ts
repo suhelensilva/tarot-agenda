@@ -134,7 +134,7 @@ export async function receber(ev: EvoEvento): Promise<{ chatId: string; em: Date
     const anuncio = lerAnuncio(ev.data)
     const e = chat?.state as Estado | undefined
     // Não quis da outra vez, sem ela ter entrado na conversa, e agora clicou em outro anúncio
-    const voltou = Boolean(chat && anuncio && e?.passo === "humano" && e.motivo !== ELA_ASSUMIU && Date.now() - chat.updatedAt.getTime() > 86400_000)
+    const voltou = Boolean(chat && anuncio && e && (e.passo === "humano" || e.pausou) && e.motivo !== ELA_ASSUMIU && Date.now() - chat.updatedAt.getTime() > 86400_000)
     if (!chat || voltou) {
       if (!(await podeAtender(cfg.userId, phone, entrada.texto, anuncio))) return null
       const state = { passo: "inicio", ...(anuncio ? { anuncio } : {}) }

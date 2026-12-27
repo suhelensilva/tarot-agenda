@@ -9,7 +9,16 @@ export type LeituraId = "alem" | "love"
 
 export type Estado = {
   passo: Passo
+  pausou?: boolean // disse que não queria agora; se voltar, continua de onde parou
+  ofereceuMenor?: "esperando" | "sim" // achou caro e ofereceu a de 3 perguntas
+  avisouAudio?: boolean
+  jaDisse?: string[] // respostas avulsas que já deu, para não repetir igual
+  mandouCatalogo?: boolean
+  reenviou?: boolean
+  paraOutra?: boolean // a leitura é para a filha, a amiga: "dela" são os dados da consulente
   explicouOnline?: boolean // já disse que não precisa estar online
+  perguntouQual?: boolean // respondeu "sim" para uma lista de horários
+  recusouAntes?: boolean // disse que não podia no primeiro: um "não" agora pede confirmação
   horarioAntes?: string // o que estava combinado antes de pedir para trocar
   manterHorario?: boolean // perguntou se deixa o horário já combinado
   confirmaTroca?: string // perguntou se quer mesmo trocar o horário; guarda o que a pessoa tinha pedido
@@ -99,6 +108,13 @@ const FORMA = "Qual forma de pagamento você prefere?\nPix ou link de pagamento?
 
 export function normalizar(t: string) {
   const s = t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim()
+    // Abreviado ou escrito como fala
+    .replace(/\b(pi[ck]s|pixs|pikis|piquis|piks|px|pxi|picks)\b/g, "pix").replace(/\b(linki|linque|lik|lynk)\b/g, "link")
+    .replace(/\bpod[ei] ?ser?\b(?=[ .!,?]*$)|\b(podeser|podiser|pd ser|pod ser|pde ser)\b/g, "pode ser")
+    .replace(/\bhj\b/g, "hoje").replace(/\b(amnh|amn|amanh)\b/g, "amanha").replace(/\batd\b/g, "atende").replace(/\b(orario|horaro|horari)\b/g, "horario")
+    .replace(/\b(qro|kero|qero|queru)\b/g, "quero").replace(/\b(tenhu|tnho|teno)\b/g, "tenho").replace(/\b(naum|naun)\b/g, "nao").replace(/\bnum (?=(tenho|sei|quero|posso|consigo)\b)/g, "nao ")
+    .replace(/\bfikando\b/g, "ficando").replace(/\bnamo\b/g, "namorado").replace(/\bagente (?=(ta|tamo|esta|e|nao|se|foi|namora|terminou|separou|ficou|casou|mora)\b)/g, "a gente ").replace(/\bdt\b/g, "data")
+    .replace(/^(s|ss|sm|sin|simm+)[.! ]*$/, "sim")
   // Vídeo, foto e áudio digitados errado: vidio, vidiu, vedo, vdeo, "v deu", "ve deu", fotu, aldio
   return (s.length <= 40 ? s.replace(/\bv[ie]? ?d[ie]?[ou]\b/g, "video") : s)
     .replace(/\b(v[ie]*d[ie]*[ou]+e?|v[ie]*d[ie]*[ou]+e?s|[bf]ideos?|vidro gravado|vid|vids|vi[fsr]eos?|vieos?|vodeos?)\b/g, (x) => (x.endsWith("s") ? "videos" : "video"))
@@ -134,9 +150,10 @@ const DATA = /\b\d{1,2}\s*[/.\-]\s*\d{1,2}\s*[/.\-]\s*\d{2,4}\b|\b(0[1-9]|[12]\d
 
 /** "Foto e áudio" ou "Vídeo gravado"; "duvida" quando fala dos dois; null quando não dá para saber. */
 export function lerFormato(t: string): Estado["formato"] | "duvida" | "tanto-faz" | null {
-  if (/\b(tanto faz|qualquer um|qualquer uma|qual voce (recomenda|indica|prefere)|voce que sabe|qual e melhor|qual o melhor)\b/.test(t)) return "tanto-faz"
+  if (/\b(tanto faz|qualquer um|qualquer uma|qual (voce|vc|tu) (recomenda|indica|prefere|acha( que e)?( o)?( melhor)?)|voce que sabe|qual e melhor|qual o melhor)\b/.test(t)) return "tanto-faz"
   // "não quero vídeo" conta como não ter falado de vídeo
   const s = t.replace(/\bnao (quero|gosto de|precisa de|precisa ser)( o| a| em| por)? ?(videos?|fotos?|audios?)\b/g, " ")
+  if (/\b(chamada|ligacao|ligar|ao vivo)\b/.test(s)) return null
   const foto = /\b(fotos?|fts?|audios?|audeos?)\b/.test(s)
   const video = /\b(videos?|vidios?|vdeos?|gravad[oa]s?)\b/.test(s)
   if (/\bdiferenca\b/.test(s) || (foto && video)) return "duvida"
@@ -185,7 +202,7 @@ export function falarHorario(d: Date, agora: Date, foraDoBrasil = false) {
 type Periodo = "manha" | "tarde" | "noite"
 // "não posso de manhã", "de tarde não consigo", "trabalho de manhã": é o período que NÃO serve
 const SEM_PERIODO = /\b(?:nao (?:posso|consigo|da|vai dar|quero)|trabalho|estudo)(?: (?:hoje|amanha))?(?: (?:so|nem))? (?:de|pela|na|no|a) (manha|tarde|noite)\b(?!\?)|\b(?:de|pela|na|a) (manha|tarde|noite) (?:eu )?(?:nao (?:posso|consigo|da|vai dar|quero)|trabalho|estudo)\b/
-type Preferencia = { dia?: string; semana?: number; periodo?: Periodo; semPeriodo?: Periodo; minutos?: number; ate?: number; desde?: number; semDia?: string }
+type Preferencia = { dia?: string; aPartir?: string; semana?: number; periodo?: Periodo; semPeriodo?: Periodo; minutos?: number; ate?: number; desde?: number; semDia?: string }
 
 export function lerPreferencia(t: string, agora: Date): Preferencia | null {
   const p: Preferencia = {}
@@ -200,7 +217,21 @@ export function lerPreferencia(t: string, agora: Date): Preferencia | null {
   else if (/\b(amanhas? nao(?! (tem|teria|tinha|sobrou))|nao (posso|consigo|da|vai dar|rola|quero|vou (poder|conseguir|estar)) (pra |para |ser )?amanhas?)\b/.test(t)) p.semDia = amanha
   else if (/\bhoje\b/.test(t)) p.dia = hoje
   else if (/\b(amanhas?|amanh|amnha|amanna)\b/.test(t)) p.dia = amanha
-  const s = SEMANA_RE.findIndex((r) => r.test(t))
+  // "tem dia 30?", "dia 02/01", "depois do dia 5", "semana que vem", "mês que vem"
+  const nd = t.match(/\b(depois d[oe] |a partir d[oe] )?dia (\d{1,2})\b(?:\s?\/\s?(\d{1,2})\b)?(?!\s?(?:h|hs|horas)\b)/)
+  if (nd && Number(nd[2]) >= 1 && Number(nd[2]) <= 31 && !p.dia && !p.semDia) {
+    const [a, m] = hoje.split("-").map(Number)
+    const alvo = nd[3] ? new Date(Date.UTC(Number(nd[3]) < m ? a + 1 : a, Number(nd[3]) - 1, Number(nd[2]))) : new Date(Date.UTC(a, m - 1 + (Number(nd[2]) < Number(hoje.slice(8)) ? 1 : 0), Number(nd[2])))
+    if (nd[1]) p.aPartir = new Date(alvo.getTime() + (nd[1].startsWith("depois") ? 86400_000 : 0)).toISOString().slice(0, 10)
+    else p.dia = alvo.toISOString().slice(0, 10)
+  } else if (/\b(semana que vem|proxima semana|outra semana)\b/.test(t)) {
+    const semana = new Date(hoje + "T00:00:00Z").getUTCDay()
+    p.aPartir = new Date(Date.parse(hoje) + ((8 - semana) % 7 || 7) * 86400_000).toISOString().slice(0, 10)
+  } else if (/\b(mes que vem|proximo mes)\b/.test(t)) {
+    const [a, m] = hoje.split("-").map(Number)
+    p.aPartir = new Date(Date.UTC(a, m, 1)).toISOString().slice(0, 10)
+  }
+  const s = SEMANA_RE.findIndex((r) => r.test(t.replace(/\bsegunda (a|opcao)\b/g, " ")))
   if (s >= 0) p.semana = s
   if (/\b(de|pela|na|a) manha\b/.test(t)) p.periodo = "manha"
   else if (/\btarde\b/.test(t) && !/\b(boa tarde|mais tarde)\b/.test(t)) p.periodo = "tarde"
@@ -234,7 +265,7 @@ function diaPedido(p: Preferencia, agora: Date): string | undefined {
 /** "Hoje à tarde", "Amanhã às 20h", "Na quarta-feira": o que ela pediu, para dizer que não tem. */
 function falarPedido(p: Preferencia, agora: Date) {
   const dia = !p.dia && p.semana !== undefined ? `${p.semana % 6 ? "na" : "no"} ${SEMANA[p.semana]}`
-    : !p.dia ? "" : p.dia === diaBsb(agora) ? "hoje" : "amanhã"
+    : !p.dia ? "" : p.dia === diaBsb(agora) ? "hoje" : p.dia === diaBsb(new Date(agora.getTime() + 86400_000)) ? "amanhã" : `dia ${Number(p.dia.slice(8))}`
   const hora = p.minutos !== undefined ? `às ${falarMinutos(p.minutos)}`
     : p.ate !== undefined ? `antes das ${falarMinutos(p.ate)}`
     : p.desde !== undefined ? `depois das ${falarMinutos(p.desde)}`
@@ -247,6 +278,7 @@ function combina(d: Date, p: Preferencia) {
   const m = minutosBsb(d)
   if (p.semDia && diaBsb(d) === p.semDia) return false
   if (p.dia && diaBsb(d) !== p.dia) return false
+  if (p.aPartir && diaBsb(d) < p.aPartir) return false
   if (p.semana !== undefined && bsb(d).getUTCDay() !== p.semana) return false
   if (p.semPeriodo && periodoDe(m) === p.semPeriodo) return false
   if (p.periodo === "manha" && m >= 720) return false
@@ -303,7 +335,9 @@ const DELE = /\b((e|o|a|do|da|meu|minha|nome|completo|data|de|nascimento|so sei)
 const MEU = /\b(meu nome|me chamo|eu sou|sou a|minha data|eu nasci|o meu|a minha|meus dados)\b(?! (dele|ex|namorad|marido|noiv|crush|boy))/g
 const ROTULO = /\b(meu nome( completo)?|nome( completo)?|me chamo|eu sou|sou a|minha data|data|nascimento|nasc|nascida?|eu nasci|nasci|dn|o meu|a minha|meus dados|pix|por favor|pfv|oi|ola|bom dia|boa tarde|boa noite|sim|ok|em|no dia|dia|completo|e sobrenome|sobrenome)\b/g
 // Palavra que não aparece em nome: a frase é relato ou resposta, não o nome
-const NAO_E_NOME = /(.)\1\1|\b(a+h+|o+h+|e+h+|u+h+|ata|uau|otim[oa]s?|excelente|maravilh\w*|adorei|amei|interessante|incrivel|valeu|vlw|beleza|blz|joia|demais|mudei|ideia|bom|boa|oi+e*|ola|opa|hey|eai|haha\w*|hum+|aham|uhum|legal|entendi|sobre|nossa|deus|amiga|querida|flor|linda|gratidao|show|top|massa|somos|namorados?|namoramos|namorando|casad[oa]s?|crush|amig[oa]s?|ficantes?|ficamos|ficando|juntos|separad[oa]s?|terminamos|terminou|quero|queria|quer|nao|link|foto|audio|video|voce|vc|que|quem|como|quando|onde|qual|quanto|estou|to|ta|esta|tenho|tem|muito|muita|mais|menos|sei|acho|gosto|amo|amor|triste|nervosa|ansiosa|feliz|obrigad[ao]|obg|hoje|amanha|agora|antes|horario|hora|horas|manha|tarde|noite|pode|ser|por|para|pra|com|sem|mas|porque|pq|foi|era|faz|anos?|meses|mes|dias|gente|nos|me|se|um|uma|os|as|kk+|rs+|isso|esse|essa|aqui|la|ja|so|tudo|bem|certo|perfeito|segunda|terca|quarta|quinta|sexta|sabado|domingo|relacionamento|saber|sobre|volta|voltar|distancia|comprovante|paguei|perai|pera|espera|vou|mandar|enviar|depois|minutinho|momento|oie|alo|entao|beleza|claro|vamos|serve|confirmo|fechado|alem|sentimentos?|leitura|tiragem|informac\w*|interesse|perguntas?|tarot|baralho|valor|preco|anuncio|prefiro|gostei|meu|minha|seu|sua)\b/
+const NAO_E_NOME = /(.)\1\1|\b(erro|pago|paga|nenhum|nenhuma|melhor|curiosidade|manda|mandar|mande|envia|recebi|pronto|vamos|fazer|copiar|chave|oxe|sou|peixes|aries|touro|gemeos|virgem|libra|escorpiao|sagitario|capricornio|aquario|signo|desculpa|demora|urgente|voltei|decidi|certeza|namoram|namorava\w*|ficam|casaram|terminaram|separaram|sigilos\w*|parcela\w*|pergunta|a+h+|o+h+|e+h+|u+h+|ata|uau|otim[oa]s?|excelente|maravilh\w*|adorei|amei|interessante|incrivel|valeu|vlw|beleza|blz|joia|demais|mudei|ideia|bom|boa|oi+e*|ola|opa|hey|eai|haha\w*|hum+|aham|uhum|legal|entendi|sobre|nossa|deus|amiga|querida|flor|linda|gratidao|show|top|massa|somos|namorados?|namoramos|namorando|casad[oa]s?|crush|amig[oa]s?|ficantes?|ficamos|ficando|juntos|separad[oa]s?|terminamos|terminou|quero|queria|quer|nao|link|foto|audio|video|voce|vc|que|quem|como|quando|onde|qual|quanto|estou|to|ta|esta|tenho|tem|muito|muita|mais|menos|sei|acho|gosto|amo|amor|triste|nervosa|ansiosa|feliz|obrigad[ao]|obg|hoje|amanha|agora|antes|horario|hora|horas|manha|tarde|noite|pode|ser|por|para|pra|com|sem|mas|porque|pq|foi|era|faz|anos?|meses|mes|dias|gente|nos|me|se|um|uma|os|as|kk+|rs+|isso|esse|essa|aqui|la|ja|so|tudo|bem|certo|perfeito|segunda|terca|quarta|quinta|sexta|sabado|domingo|relacionamento|saber|sobre|volta|voltar|distancia|comprovante|paguei|perai|pera|espera|vou|mandar|enviar|depois|minutinho|momento|oie|alo|entao|beleza|claro|vamos|serve|confirmo|fechado|alem|sentimentos?|leitura|tiragem|informac\w*|interesse|perguntas?|tarot|baralho|valor|preco|anuncio|prefiro|gostei|meu|minha|seu|sua)\b/
+// "Carla Dias" é sobrenome; "faz uns dias" não
+const SOBRENOME_DIAS = /(?<=[a-z]{3} )(?<!\b(uns|os|poucos|alguns|varios|dois|tres|quatro|cinco|seis|sete|oito|nove|dez|quinze|vinte|trinta|esses|nesses|ultimos|todos|bons|mais|faz) )dias\b/g
 const CONECTOR = /^(de|da|do|das|dos|e)$/
 // Dois destes seguidos ("Maria Eduarda") ainda é só o primeiro nome
 const COMPOSTO = /^(maria|ana|eduarda|clara|luiza|luisa|julia|beatriz|vitoria|fernanda|paula|carolina|cristina|aparecida|helena|isabel|laura|alice|sofia|gabriela|lucia|regina|cecilia|carla|claudia|rita|rosa|madalena|fatima|antonia|flavia|leticia|amanda|livia|heloisa|valentina|jose|joao)$/
@@ -359,29 +393,52 @@ const comMaiuscula = (palavras: string, original: string) => {
 }
 
 /** Anota o que ela mandou dela mesma. É por palavras: relato misturado com nome ainda pode confundir. */
+/** "erica rosa e paulo reis" vira os dois nomes; "ana souza e silva" é um só. */
+function palavrasDe(x: string): [string, string] | null {
+  const m = x.match(/^(\S+ .*?\S) e (\S+ \S.*)$/)
+  return m ? [m[1], m[2]] : null
+}
+
 function anotar(estado: Estado, entradas: Entrada[]): Estado {
   const e: Estado = { ...estado }
   for (const entrada of entradas) {
     // Mensagem nova volta a ser sobre ela ("ele me traiu" e depois o nome dela), a não ser que
     // tenha acabado de dizer o nome dele e falte a data dele
     if (!e.nomeCompleto || !(e.nomeDele && !e.nascimentoDele)) e.dono = "ela"
-    const texto = normalizar(entrada.texto.replace(/[\n,;:()]+|\.\s/g, " | ").replace(/\p{Extended_Pictographic}/gu, " "))
+    // Pergunta não é nome ("é sigiloso?")
+    const semPergunta = entrada.texto.replace(/[^\n.,;!?]*\?/g, (m) => (/\d{2}|\b(nome|chama|chamo)\b/i.test(m) ? m : " | "))
+    const texto = normalizar(semPergunta.replace(/[\n,;:()]+|\.\s/g, " | ").replace(/\p{Extended_Pictographic}/gu, " "))
       .replace(/\b(o|meu|e|eo)nome(?=dele\b|dela\b|completo\b|\b)/g, (_, x) => `${x === "eo" ? "e o" : x} nome`).replace(/\bnome(dele|dela|completo)\b/g, "nome $1").replace(/\bmeu (no|nom|nme|noem|mome|nomr|nim)( e| eh)?\b/g, "meu nome").replace(/\b(dele|dela)(e|eh)\b/g, "$1 e") // digitou grudado
       .replace(DELE, " | @ele $& | ").replace(MEU, " | @ela $& ").replace(NASC, "$& | ")
+    let logoDepois = false, explicito = false
+    // "Erica Rosa e Paulo Reis 20/05/1990 e 13/11/1988": as duas pessoas juntas
+    const duplas = (texto.match(NASC) ?? []).length > 1
     for (const parte of texto.split("|")) {
-      if (parte.includes("@ele")) { e.dono = "ele"; continue }
+      if (parte.includes("@ele")) { e.dono = "ele"; logoDepois = true; explicito = /\bnome\b/.test(parte); continue }
+      const coladoNoEle = logoDepois // "ele Rafa"
+      if (parte.trim()) logoDepois = false
       if (parte.includes("@ela")) e.dono = "ela"
       const p = parte.replace("@ela", " ")
       const data = p.match(NASC)?.map((x) => lerNascimento(x)).find(Boolean)
       if (data && e.dono === "ele") e.nascimentoDele ??= data
       else if (data && !e.temData) { e.temData = true; e.nascimento = data }
       else if (data && data !== e.nascimento) e.nascimentoDele ??= data
-      const palavras = p.replace(NASC, " ").replace(/\b\d{1,2}\s*[/.-]\s*\d{1,2}\b/g, " ").replace(ROTULO, " ").replace(/^\s*((se chama|chamado|chama|e|eh|o|a|so)\s+)+/, " ").replace(/[.!?*_-]/g, " ").replace(/\s+/g, " ").trim()
-      if (!palavras || !/^[a-z' ]+$/.test(palavras) || NAO_E_NOME.test(palavras)) continue
+      const inteiras = p.replace(NASC, " ").replace(/\b\d{1,2}\s*[/.-]\s*\d{1,2}\b/g, " ").replace(ROTULO, " ").replace(/^\s*((se chama|chamado|chama|e|eh|o|a|so)\s+)+/, " ").replace(/[.!?*_-]/g, " ").replace(/\s+/g, " ").trim()
+      // "me chamo Kelly Barros tenho 34 anos": o nome vai até a primeira palavra que não é nome
+      const casal = duplas && !e.nome && palavrasDe(inteiras)
+      if (casal && !NAO_E_NOME.test(inteiras)) {
+        const [ela, dele] = casal
+        Object.assign(e, { nome: ela, nomeBonito: embelezar(ela, entrada.texto), nomeCompleto: true, nomeDele: e.nomeDele ?? embelezar(dele, entrada.texto) })
+        continue
+      }
+      const corte = coladoNoEle && NAO_E_NOME.test(inteiras.split(" ").slice(2).join(" ")) && !NAO_E_NOME.test(inteiras.split(" ").slice(0, 2).join(" ")) ? inteiras.split(" ").findIndex((x) => NAO_E_NOME.test(x)) : /\b(meu nome|me chamo|sou a)\b/.test(p) ? inteiras.split(" ").findIndex((x) => NAO_E_NOME.test(x) || /\d/.test(x)) : -1
+      const palavras = corte > 0 ? inteiras.split(" ").slice(0, corte).join(" ") : inteiras
+      if (/^moro\b/.test(palavras)) continue
+      if (!palavras || !/^[a-z' ]+$/.test(palavras) || NAO_E_NOME.test(palavras.replace(SOBRENOME_DIAS, "silva"))) continue
       const nomes = palavras.split(" ").filter((x) => !CONECTOR.test(x))
       if (!nomes.length || nomes.length > 7 || nomes.some((x) => x.length < 2)) continue
       // Fora da hora dos dados, uma palavra solta não é nome
-      if (nomes.length === 1 && e.passo === "formato" && !data && !/\b(nome|chamo)\b/.test(texto)) continue
+      if (nomes.length === 1 && e.passo === "formato" && !data && !/\b(nome|chamo)\b/.test(texto) && !(coladoNoEle && e.temData && comMaiuscula(palavras, entrada.texto))) continue
       if (nomes.length > 1 && e.passo === "formato" && !data && !/\b(nome|chamo)\b/.test(texto) && !comMaiuscula(palavras, entrada.texto)) continue
       // "meu nome é Claudia Tavares" vale mais do que o que ele tinha entendido antes
       if (e.dono === "ela" && nomes.length > 1 && /\b(meu nome|me chamo)\b/.test(p)) {
@@ -393,17 +450,19 @@ function anotar(estado: Estado, entradas: Entrada[]): Estado {
       if (e.dono === "ele" || e.nomeCompleto) {
         // Nome dele: só com cara de nome ("ele sumiu" não é), e nunca o dela repetido
         const dela = e.nome?.split(" ")[0]
-        const certeza = nomes.length > 1 || Boolean(data) || /\b(nome|chama|sobre)\b|\bdele\s*\|\s*e\b/.test(texto)
+        const certeza = nomes.length > 1 || (coladoNoEle && /[a-z]/.test(entrada.texto) && !/(amos|emos|ando|endo|indo|ado|ido|ei|ou|iu)$/.test(palavras)) || Boolean(data) || /\b(nome|chama|sobre)\b|\bdele\s*\|\s*e\b/.test(texto)
         // Acabou de perguntar o nome dele: vale "josé", sozinho e minúsculo
         const respondeu = Boolean(e.pediuDele && e.esperandoDados) && nomes.length === 1 && !/(amos|emos|ando|endo|indo|ado|ido|ei|ou|iu)$|^(precisa|precisava|obrigatorio|necessario|manda|envia|certeza|claro|beleza|blz|ele|dele|desculpa|jura|serio)$/.test(palavras)
-        if (!e.nomeDele && nomes[0] !== dela && !(e.pediuDele && RELACAO.test(palavras)) && (respondeu || ((certeza || (e.pediuDele && nomes.length === 1)) && comMaiuscula(palavras, entrada.texto)))) e.nomeDele = embelezar(palavras, entrada.texto)
+        if (!e.nomeDele && nomes[0] !== dela && !(e.pediuDele && RELACAO.test(palavras)) && (respondeu || (explicito && coladoNoEle && nomes.length <= 4 && !/(ando|endo|indo|ado|ido|ou|iu)$/.test(palavras)) || ((certeza || (e.pediuDele && nomes.length === 1)) && (comMaiuscula(palavras, entrada.texto) || (Boolean(data) && nomes.length > 1))))) e.nomeDele = embelezar(palavras, entrada.texto)
         continue
       }
       // "Bruna" antes e "Souza" agora: junta. Só emenda se o bot pediu, senão pode ser o nome dele.
-      const emenda = Boolean(e.nome && e.pediuDados && !nomes.includes(e.nome.split(" ")[0]))
+      // Ou se ela está escrevendo picado: "Patricia", depois "Gomes de Lima"
+      const picado = Boolean(e.nome && !e.nomeCompleto && !e.temData && e.passo === "dados" && texto.replace(/[|\s]+/g, " ").trim() === palavras)
+      const emenda = Boolean(e.nome && (e.pediuDados || picado) && !nomes.includes(e.nome.split(" ")[0]))
       const junto = emenda ? [...e.nome!.split(" "), ...nomes] : nomes
       if (e.nome && junto.length === 1) continue
-      if (e.nome && !e.pediuDados && nomes[0] !== e.nome.split(" ")[0]) continue
+      if (e.nome && !e.pediuDados && !picado && nomes[0] !== e.nome.split(" ")[0]) continue
       const bonito = embelezar(palavras, entrada.texto)
       e.nomeBonito = emenda ? `${e.nomeBonito} ${bonito}` : bonito
       e.nome = junto.join(" ")
@@ -412,6 +471,7 @@ function anotar(estado: Estado, entradas: Entrada[]): Estado {
     // Guarda as palavras dela para a ficha, menos a escolha do pagamento e perguntas soltas
     const t = normalizar(entrada.texto)
     const contou = RELACAO.test(t)
+    if (e.passo === "dados" && !e.foto && /\bnao tenho (nenhuma |a )?(foto|imagem)\b/.test(t)) e.foto = "pediu"
     if (contou) e.relacao = true
     if ((e.passo === "dados" || e.esperandoDados || (e.passo === "formato" && contou)) && (t.length > 3 || contou) && !(e.foto === "pediu" && t.length <= 25 && /^(nao|sim|tenho|tem|claro)\b/.test(t)) && !lerPagamentoCurto(entrada.texto) && !soCumprimento(t) && !((PIX.test(t) || LINK.test(t)) && t.length < 35) && !(t.includes("?") && t.length < 60)) {
       e.relato = `${e.relato ? e.relato + "\n" : ""}${entrada.texto.trim()}`.slice(0, 1500)
@@ -421,7 +481,7 @@ function anotar(estado: Estado, entradas: Entrada[]): Estado {
 }
 
 /** O que ainda falta dela, já em frase; null se está completo. */
-const RELACAO = /\b(namor(o|a|ada|ado|adas|ados|amos|ando|ava|avamos|ei)|casad[oa]s?|casamento|marido|espos[oa]s?|noiv[oa]s?|noivado|ficantes?|ficamos|ficando|fiquei|ex|crush|amig[oa]s?|amizade|separad[oa]s?|separamos|divorciad[oa]s?|terminamos|terminou|terminei|juntos|juntad[oa]s|rolo|enrolad[oa]s?|peguetes?|contatinho|amantes?|conhecid[oa]s?|conhecemos|conhecendo|paquera|colegas?|solteir[oa]s?|ninguem|relacionamento|largou|largamos|afastad[oa]s|nada ainda|nada serio)\b/
+const RELACAO = /\b(casaram|namoravam|namor(o|a|am|ada|ado|adas|ados|amos|ando|ava|avamos|ei)|casad[oa]s?|casamento|marido|espos[oa]s?|noiv[oa]s?|noivado|ficantes?|ficamos|ficando|fiquei|ex|crush|amig[oa]s?|amizade|separad[oa]s?|separamos|divorciad[oa]s?|terminamos|terminou|terminei|juntos|juntad[oa]s|rolo|enrolad[oa]s?|peguetes?|contatinho|amantes?|conhecid[oa]s?|conhecemos|conhecendo|paquera|colegas?|solteir[oa]s?|ninguem|relacionamento|largou|largamos|afastad[oa]s|nada ainda|nada serio)\b/
 /** Não contou o que eles são. Se respondeu só o nome dele, pergunta mais uma vez. */
 const faltaRelacao = (e: Estado) => !e.relacao && (!e.pediuRelacao || (e.pediuRelacao === "junto" && Boolean(e.nomeDele)))
 const TIPOS = "Namorados, casados, ex, crush?"
@@ -452,6 +512,20 @@ const parar = (estado: Estado, motivo: string, mensagens: string[] = []): Saida 
   mensagens,
   estado: { ...estado, passo: "humano", motivo },
 })
+
+const CARO = /\b(muito caro|caro|sem dinheiro|sem condicoes)\b/
+const pausar = (e: Estado): Saida => ({ mensagens: ["Tudo bem, meu bem! Quando quiser, é só me chamar 💜"], estado: { ...e, pausou: true, motivo: "não quis agora" } })
+
+/** Voltou depois de ter dito que não queria: continua de onde parou. */
+function voltou(t: string, e: Estado, entradas: Entrada[], c: Contexto): Saida {
+  const limpo = t.replace(/[^a-z ]/g, " ").trim()
+  if (!t || !limpo || DESISTE.test(t) || /^(ok|ta( bom| bem| certo)?|certo|beleza|blz|sim|obrigad[ao]|obg|valeu|vlw|igualmente|amem|combinado|pode deixar|tchau|ate( mais| logo)?|bjs?|beijos?|boa noite|bom dia|boa tarde|eu( te)? (chamo|aviso)|(te )?(chamo|aviso))( (ok|obrigad[ao]|obg|meu bem|amor|querida|viu|ta|bom|boa noite|voce|por|enquanto|sim|te|aviso|chamo|sim))*$/.test(limpo)) return { mensagens: [], estado: e }
+  const de: Estado = { ...e, pausou: undefined, motivo: undefined }
+  const volta: Saida = { mensagens: ["Que bom que você voltou, meu bem!", retomar(de, c)], estado: de, retoma: true }
+  if (/^(oi+|ola|voltei|oi voltei|pensei|decidi|mudei de ideia)\b/.test(limpo) && t.length <= 60 && !lerLeitura(t) && !lerFormato(t) && !PIX.test(t) && !LINK.test(t)) return volta
+  const r = decidir(de, entradas, c)
+  return r.mensagens.length || r.lembrarEmMin ? r : volta
+}
 
 function abertura(e: Estado, c: Contexto): string[] {
   return [
@@ -492,8 +566,8 @@ const SITE: [RegExp, string][] = [
 export function lerLeitura(texto: string): LeituraId | "outra" | null {
   const t = normalizar(texto)
   const achou = [
-    /\balem d[oe]s? sentimentos?\b|\b(6|seis) perguntas\b|\b(a|leitura|tiragem) de (r\$ ?)?97\b/.test(t) && "alem",
-    /\bintenc(oes|ao) d[oea] (love|amor)\b|\b(3|tres) perguntas\b|\b(a|leitura|tiragem) de (r\$ ?)?(39|29)([,.]90)?\b/.test(t) && "love",
+    /\balem d[oe]s? sentimentos?\b|\b(a|leitura|tiragem) d(os|as|e) sentimentos?\b|\b(6|seis) perguntas\b|\b(a|leitura|tiragem) de (r\$ ?)?97\b/.test(t) && "alem",
+    /\bintenc(oes|ao) d[oea] (love|amor)\b|\blove\b|\b(3|tres) perguntas\b|\b(a|leitura|tiragem) de (r\$ ?)?(39|29)([,.]90)?\b/.test(t) && "love",
     /\bsintonia d[oe] amor\b|\bmapa (do amor|astral)\b/.test(t) && "outra",
   ].filter(Boolean) as (LeituraId | "outra")[]
   return achou.length === 1 ? achou[0] : null
@@ -537,7 +611,7 @@ function interrupcao(t: string, estado: Estado, entradas: Entrada[], c: Contexto
     }
   }
   // Mudou de ideia sobre o formato depois de já ter escolhido
-  if (passo !== "formato" && t.length <= 60 && /\b(prefiro|na verdade|mudei|mudar|troca|trocar|melhor|quero)\b/.test(t) && !t.includes("?")) {
+  if (passo !== "formato" && t.length <= 60 && ((/\b(prefiro|na verdade|mudei|mudar|troca|trocar|melhor|quero)\b/.test(t) && !t.includes("?")) || /^(nao|n|ops|errei|alias|desculpa|ah|pode ser|da (pra|para) ser|posso trocar)( nao)?[,. ]+(e |eh |o |a |em |por |de |pra |para |pode ser )*(video|videos|foto|foto e audio)( gravados?)?( mesmo| meu bem| por favor)?[?!. ]*$/.test(t))) {
     const f = lerFormato(t.replace(/\d+/g, " "))
     if (f === "Foto e áudio" || f === "Vídeo gravado") {
       return { mensagens: [`Prontinho, meu bem! Fica em ${f === "Foto e áudio" ? "foto e áudio" : "vídeos"}.`, retomar(de, c)], estado: { ...de, formato: f } }
@@ -558,7 +632,7 @@ function interrupcao(t: string, estado: Estado, entradas: Entrada[], c: Contexto
     return volta("É tudo por aqui pelo WhatsApp, meu bem. Você recebe a leitura em foto e áudio ou em vídeos gravados.")
   }
   // Perguntou de horário antes da hora de escolher
-  if ((passo === "formato" || passo === "dados") && !DATA.test(t) && (PEDE_HOJE.test(t) || (t.length <= 60 && (PERGUNTA_AGENDA.test(t) || /^(e |nao |sim |oi )*(agora|hoje|amanha|antes)\s*\?*$/.test(t))))) {
+  if ((passo === "formato" || passo === "dados") && !DATA.test(t) && (PEDE_HOJE.test(t) || (t.length <= 60 && (PERGUNTA_AGENDA.test(t) || (/\btem\b.*\?/.test(t) && !/\b(ele|ela|foto|pix)\b/.test(t) && (/\b(mais (tarde|cedo)|outro (horario|dia))\b/.test(t) || lerPreferencia(t, c.agora))) || /^(e |nao |sim |oi )*(agora|hoje|amanha|antes)\s*\?*$/.test(t))))) {
     const pref = lerPreferencia(t, c.agora)
     const hoje = querAgora(t) || pref?.dia === diaBsb(c.agora)
     const certo = pref && c.livres.find((d) => combina(d, pref))
@@ -651,6 +725,71 @@ export function doContexto(e: Estado, c: Contexto): Contexto {
 // "dá pra aumentar o número de perguntas?", "quero mais 2 perguntas", "pergunta extra"
 const EXTRA = /\b(acrescent|adicion|aument|inclui|coloca|botar|bota)\w*[^.!?]{0,30}per+guntas?\b|\bmais (\w{1,7} )?per+guntas?\b|per+guntas? (a mais|extras?|adiciona\w+)\b/
 const NAO_E_EXTRA = /\b(so|tenho|deixa|ultima|te fazer|tirar)\b[^?]{0,20}\bmais (uma|algumas|umas) per+gunta|\bnao quero\b|\b(leitura|tiragem) com mais\b/
+const dizerEVoltar = (msg: string, e: Estado, c: Contexto): Saida => 
+  e.jaDisse?.includes(msg) ? { mensagens: [retomar(e, c)], estado: e, retoma: true }
+    : { mensagens: [msg, retomar(e, c)], estado: { ...e, jaDisse: [...(e.jaDisse ?? []), msg].slice(-8) }, retoma: true }
+const QUANDO_PAGA = "(amanha|depois|mais tarde|outro dia|dia \\d{1,2}|segunda|terca|quarta|quinta|sexta|sabado|domingo|semana que vem|mes que vem|quando (eu )?receber|a noite|no fim do dia)"
+const PAGA_DEPOIS = new RegExp(`\\b(pago|pagar|pagaria|pagamento|faco o pix|fazer o pix|mando o pix)\\b.{0,20}\\b${QUANDO_PAGA}\\b|\\b(so )?(recebo|vou receber|entra dinheiro|cai (o )?(meu )?(salario|pagamento))\\b.{0,15}\\b${QUANDO_PAGA}\\b|\\bquando (eu )?receber\\b.{0,20}\\b(pago|faco|chamo|volto)\\b|\\b(amanha|depois|mais tarde|a noite) (eu )?(pago|faco o pix|te pago)\\b`)
+
+const cap = (x: string) => x[0].toUpperCase() + x.slice(1)
+
+/** Perguntas que aparecem em qualquer ponto e não mudam o roteiro. */
+function perguntaSolta(t: string, e: Estado, c: Contexto): Saida | null {
+  if (t.length > 160) return null
+  // "é pra minha filha, posso?"
+  if (/\b(pra|para) (a )?minha (filha|irma|mae|amiga|prima|sobrinha|nora|tia|avo|cunhada|sogra|neta|colega)\b/.test(t) && (!e.paraOutra || t.includes("?")) && e.passo !== "comprovante" && !DATA.test(t)) {
+    const de: Estado = { ...e, paraOutra: true }
+    return dizerEVoltar("Pode sim, meu bem! É só me mandar os dados dela.", de, c)
+  }
+  if (/\b(pagar|pago|pagamento)\b.{0,25}\bdepois (da|de|que|d[ao]) .{0,12}(leitura|tiragem|receber|fizer|atendimento|pronta)\b|\bpaga (antes|depois)\b.*\?/.test(t)) return dizerEVoltar("O pagamento é antes, meu bem, porque é com o comprovante que eu confirmo o seu horário.", e, c)
+  if (PAGA_DEPOIS.test(t) && !/\b(ele|dele)\b/.test(t)) {
+    if (e.passo === "comprovante" && !/\?|\b(posso|da pra|pode)\b/.test(t)) return null
+    if (e.passo === "comprovante") return { mensagens: ["Pode sim, meu bem! Só que eu confirmo o seu horário quando você me mandar o comprovante, tá bom?"], estado: { ...e, avisouEspera: true } }
+    return { mensagens: ["Sem problema, meu bem! Eu confirmo o horário com o comprovante. Quando for fazer, é só me chamar por aqui 💜"], estado: { ...e, pausou: true, motivo: "vai pagar depois" } }
+  }
+  // Outros trabalhos e serviços
+  if (/\b(amarrac\w+|feitic\w*|macumba|simpatia|ritual|rituais|adocamento|banho de|trabalho espiritual|desfazer trabalho|trazer (ele )?de volta)\b/.test(t) && (t.includes("?") || /\b(quero|queria|preciso|faz)\b/.test(t)) && !/\b(ele|ela|outra|sera|fizeram|fez)\b/.test(t)) {
+    return dizerEVoltar("Eu trabalho só com leituras, meu bem.", e, c)
+  }
+  if (t.length <= 70 && !e.enviouLink && e.passo !== "comprovante" && /\b(mapa astral|mapa do amor|numerologia|consultas?|outros servicos|mais servicos|perguntas? avulsas?|leitura anual|mandala)\b/.test(t) && (t.includes("?") || /\b(voce|vc|tem|faz|queria|quero)\b/.test(t)) && !/\b(ele|ela|fiz|fui)\b/.test(t)) {
+    return { mensagens: ["Vou te enviar o link com todas as leituras, meu bem.", LINK_LEITURAS, `Me conta: você quer seguir com a ${L(e).nome} ou gostou mais de outra?`], estado: { ...e, enviouLink: true } }
+  }
+  // Insegura: acolhe e volta
+  if (t.length <= 90 && !/\b(ele|ela|dele|dela)\b/.test(t) && /\bnao sei se (eu )?(faco|quero|vou|devo|compro)\b|\b(to|tou|estou|sou) (muito |meio )?(indecisa|insegura|em duvida|com medo|com receio)\b|\b(tenho|to com|da) (medo|receio)\b|\bnunca fiz\b/.test(t)) {
+    return dizerEVoltar("Fica tranquila, meu bem. Eu te explico tudo de forma clara, e você tem até 7 dias para tirar dúvidas da sua leitura.", e, c)
+  }
+  if (t.length <= 90 && /\b(pra|para|por) ?que (voce |vc )?(precisa|serve|quer|e)\b.{0,20}\b(data|nome|dados|nascimento|foto)\b|\bnao quero (passar|dar|informar|mandar) (os |o )?(meus? )?(dados|nome|data)\b/.test(t)) {
+    return dizerEVoltar("É só para a sua leitura, meu bem. Pode ficar tranquila que fica entre nós.", e, c)
+  }
+  if ((e.passo === "horario" || e.passo === "comprovante") && e.horario && !e.esperandoDados && /\bainda (tem|ta|esta)\b.{0,15}\b(horario|vaga|livre|disponivel)\b/.test(t) && !lerPreferencia(t, c.agora)) return { mensagens: [`Tenho sim, meu bem! ${retomar(e, c)}`], estado: e }
+  // Diz que já pagou sem ter recebido a chave: isso é com ela
+  if (!e.mandouChave && e.passo !== "formato" && /\b(ja )?(paguei|fiz o pix|ja fiz o pagamento|transferi)\b/.test(t) && !t.includes("?")) return parar(e, "diz que já pagou, mas não recebeu a chave")
+  if (/\b(moro|estou|to|tou|vivo) (em|no|na|nos|fora)\b.*\b(pagar|pago|pagamento|pix)\b|\bcartao internacional\b/.test(t) && c.link) return dizerEVoltar("No link de pagamento você paga com cartão, meu bem.", e, c)
+  if (e.passo === "dados" && !e.pagamento && c.link && t.length <= 40 && /\bqual\b.*\b(melhor|recomenda|indica)\b/.test(t)) return dizerEVoltar("No Pix fica sem acréscimo, meu bem.", e, c)
+  if (/\b(de graca|gratis|gratuit[ao])\b/.test(t)) return dizerEVoltar(`Não, meu bem, a leitura é paga. Hoje ela está saindo por ${reais(totalDe(e))}, as ${L(e).qtd} perguntas.`, { ...e, passouValor: true }, c)
+  // Chamou de novo, ou quer saber a hora que ficou
+  if (e.passo !== "formato" && /^(oi+e?|ola|moca|alo|cade( voce| vc)?|(oi )?tem alguem ai)\s*\?+$/.test(t)) return { mensagens: [retomar(e, c)], estado: e }
+  if (e.horario && !e.esperandoDados && (e.passo === "horario" || e.passo === "comprovante") && /\bque horas? (vai ser|vai|sera|comeca|fica|ficou|e|eh|voce|vc|tu)\b/.test(t) && !/\b(atende|tem|pode)\b/.test(t)) {
+    return { mensagens: e.passo === "horario" ? [retomar(e, c)] : [`${cap(falarHorario(new Date(e.horario), c.agora, c.foraDoBrasil))}, meu bem.`, retomar(e, c)], estado: e }
+  }
+  if (/\bquantas cartas\b/.test(t)) return dizerEVoltar("São no mínimo 5 cartas por pergunta, meu bem.", e, c)
+  // "tem mais barata?", "tem uma menor?"
+  if (/\b(mais barat[oa]|mais em conta|menor valor|desconto maior|faz (um )?desconto|menos perguntas)\b/.test(t) && !e.enviouLink && e.leitura === "alem" && c.leituras?.love && e.passo !== "comprovante" && !(e.pagamento === "link" && !e.ofereceuPix)) {
+    return { mensagens: [`Tenho a Intenções do Love, meu bem, com 3 perguntas, que está saindo por ${reais(LEITURAS.love.preco)}. Quer fazer essa?`], estado: { ...e, ofereceuMenor: "esperando", passouValor: true } }
+  }
+  // "quero só 4 perguntas": a leitura já vem com as dela
+  const menos = lerNumero(t.match(/\b(?:so|somente|apenas) (?:quero |queria |com )?(?:as )?(\w+) per+guntas?\b/)?.[1])
+  if (menos && menos < L(e).qtd && e.passo !== "comprovante") {
+    if (e.leitura === "alem" && c.leituras?.love) return { mensagens: [`Com menos perguntas eu tenho a Intenções do Love, meu bem. São 3, por ${reais(LEITURAS.love.preco)}. Quer fazer essa?`], estado: { ...e, ofereceuMenor: "esperando", passouValor: true } }
+    return dizerEVoltar(`O valor é pela leitura com as ${L(e).qtd} perguntas, meu bem.`, e, c)
+  }
+  // Fora da hora do relato, pergunta sobre ele é assunto da leitura
+  if (e.passo !== "dados" && !e.esperandoDados && !e.esperaPerguntas && t.includes("?") && /\b(sera que )?(ele|ela)\b/.test(t) && /\b(sera|volta\w*|gosta|ama|traiu|traindo|outra|outro|pensa|sente|quer|vai|esta|ta|saudade|procura\w*)\b/.test(t) && !/\b(leitura|tiragem|pergunta|foto|nome|data|pix|link|valor|horario|precisa|saber|online)\b/.test(t)) {
+    return dizerEVoltar("Isso a gente vai ver certinho na sua leitura, meu bem.", e, c)
+  }
+  return null
+}
+
 // "posso trocar uma pergunta?", "dá pra mudar as perguntas?", "posso fazer as minhas perguntas?"
 const TROCA_PERGUNTA = /\b(troc|mud|alter|substitu)\w*[^.!?]{0,25}per+guntas?\b|\btirar (uma|duas|a|as|essa|alguma)( \w+)? ?per+guntas?\b|\b(posso|da pra|da para|quero|queria|tem como) (eu )?(fazer|escolher|mandar|colocar) (as |a |uma )?(minhas?|outras?|proprias?) ?(proprias? )?per+guntas?\b|\beu (que )?escolho as per+guntas\b|\b(tirar|fazer) (as )?minhas per+guntas\b|\bper+guntas? minhas?\b/
 
@@ -666,9 +805,12 @@ function perguntasDela(t: string, e: Estado, entradas: Entrada[], c: Contexto): 
     if (/\b(por|pela|pelo|no lugar|colocar|saber)\b.*\b(ele|ela|dele|dela|nos|eu|vou|meu|minha)\b/.test(t)) return anotada("Pode sim, meu bem! Já anotei a sua pergunta.")
     return { mensagens: ["Pode sim, meu bem! Me manda qual você quer tirar e qual pergunta quer colocar no lugar?"], estado: { ...e, esperaPerguntas: true } }
   }
+  if (e.esperaPerguntas && t.length <= 40 && /^(quero )?(tira|tirar|troca|trocar|muda|mudar|substitui|a|numero|o)? ?(a |o |as )?(pergunta |numero )?([1-6]|primeira|segunda|terceira|quarta|quinta|sexta|ultima)[.! ]*$/.test(t) && (e.passo === "dados" || /\b(tira|troca|muda|substitui)\w*\b/.test(t))) {
+    return { mensagens: ["E qual pergunta você quer colocar no lugar, meu bem?"], estado: { ...e, perguntasDela: [...(e.perguntasDela ?? []), texto].slice(-12) } }
+  }
   if (!e.esperaPerguntas || t.length > 400 || pedePreco(t) || PIX.test(t) || LINK.test(t) || DATA.test(t)) return null
   const dela = /\b(ele|ela|dele|dela|nos|gente|sera|vou|vamos|amor|relacao|relacionamento)\b/.test(t) && !/\b(nome (dele|dela)|horario|hoje|amanha|foto)\b/.test(t)
-  return dela && (t.includes("?") || /\b(sera que|quero saber|queria saber|saber se|no lugar|tirar|trocar?)\b|^(se|quando|o que|por ?que|quem|como|qual) /.test(t)) ? anotada("Anotado, meu bem!") : null
+  return dela && (t.includes("?") || /\b(sera que|quero saber|queria saber|saber se|no lugar|tirar?|trocar?|coloca|poe)\b|^(se|quando|o que|por ?que|quem|como|qual) /.test(t)) ? anotada("Anotado, meu bem!") : null
 }
 
 const NUMEROS: Record<string, number> = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6 }
@@ -689,8 +831,10 @@ function perguntasAMais(t: string, e: Estado, c: Contexto): Saida | null {
     }
     return { mensagens: [`${frase}${e.passo === "comprovante" ? ", na mesma chave Pix" : ""}. ${manda}`, retomar(novo, cn)], estado: novo, retoma: true }
   }
-  if (EXTRA.test(t) && !NAO_E_EXTRA.test(t)) {
-    const para = lerNumero(t.match(/\bpara (\w+) per+guntas?\b/)?.[1]) - L(e).qtd
+  const total = lerNumero(t.match(/\b(?:quero|queria|tenho|fazer|faz|pode ser|gostaria de) (?:umas |de |as )?(\w+) per+guntas?\b/)?.[1])
+  const maior = total > L(e).qtd && !(total === 6 && e.leitura === "love")
+  if (maior || (EXTRA.test(t) && !NAO_E_EXTRA.test(t))) {
+    const para = maior ? total - L(e).qtd : lerNumero(t.match(/\bpara (\w+) per+guntas?\b/)?.[1]) - L(e).qtd
     const n = para > 0 ? para : lerNumero(t.match(/\b(?<!\b(?:as|das|de|para) )(\w+) per+guntas?\b/)?.[1])
     return n
       ? { mensagens: [`Dá sim, meu bem! Cada pergunta a mais fica ${reais(PRECO_EXTRA)}. Com ${maisPerguntas(n)}, fica ${reais(totalDe({ ...e, extras: n }))}. Pode ser?`], estado: { ...e, extraPergunta: n } }
@@ -718,7 +862,7 @@ function avisarOnline(antes: Estado, r: Saida, entradas: Entrada[], c: Contexto)
   const t = normalizar(entradas.map((x) => x.texto).join(" \n "))
   // Quer mais cedo ou para hoje: aí é pressa, não é por causa de estar online
   if (querAgora(t) || /\b(antes|mais cedo|adiantar|para hoje|pra hoje|tem hoje)\b/.test(t)) return r
-  const estado: Estado = { ...e, explicouOnline: true, horarioAntes: antes.horario }
+  const estado: Estado = { ...e, explicouOnline: true, horarioAntes: antes.horario, recusouAntes: /\bnao (posso|consigo|vou|da|vai)\b/.test(t) }
   if (e.opcoes?.length) {
     return { ...r, mensagens: [`Sem problema, meu bem! ${SO_INICIAR}`, ...r.mensagens.map((m) => m.replace(/^Sem problema, meu bem! /, ""))], estado }
   }
@@ -736,8 +880,13 @@ function avisarOnline(antes: Estado, r: Saida, entradas: Entrada[], c: Contexto)
 }
 
 export function responder(anterior: Estado, recebidas: Entrada[], c: Contexto): Saida {
-  const entradas = recebidas.map((e) => ({ ...e, texto: arrumarData(e.texto) }))
+  const ruim = (x: string) => x.replace(/\b((que|esse|nesse|é|e) )*hor[aá]rio ((é|e|ta|tá) )?((muito|meio) )?(ruim|p[eé]ssimo|horr[ií]vel)(?![a-zà-ú])/gi, "não posso nesse horário")
+  const dela = (y: string, x = ruim(y)) => !anterior.paraOutra && !(!anterior.nomeCompleto && /\bnome dela\b/i.test(x) && /\b(ele|dele)\b/i.test(x)) ? x : x.replace(/\b(o )?nome dela\b/gi, "meu nome").replace(/\bela (é|e|nasceu|se chama)\b/gi, "meu nome").replace(/\bdela\b/gi, "meu nome").replace(/\bminha (filha|irmã|irma|mãe|mae|amiga|prima|sobrinha|nora|tia|avó|avo|cunhada|sogra|neta|colega)\b/gi, "")
+  const entradas = recebidas.map((e) => ({ ...e, texto: arrumarData(dela(/^[\s👍👌✅🆗🤝🏻🏼🏽🏾🏿]+$/u.test(e.texto) && /[👍👌✅🆗🤝]/u.test(e.texto) ? "ok" : e.texto.replace(/([a-zà-ú])(?=\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})/gi, "$1 "))) }))
   const r = avisarOnline(anterior, decidir(anterior, entradas, doContexto(anterior, c)), entradas, c)
+  if (!r.mensagens.length && anterior.formato && r.estado.formato !== anterior.formato && r.estado.passo !== "humano" && !entradas.some((x) => x.antes)) {
+    r.mensagens = [`Perfeito, meu bem! Então fica em ${r.estado.formato === "Vídeo gravado" ? "vídeos" : "foto e áudio"}.`]
+  }
   const links = [c.chavePix, c.link?.url, ...Object.values(c.leituras ?? {}).map((l) => l.link?.url)].filter(Boolean)
   const enviado = r.mensagens.findLast((m) => links.includes(m))
   if (enviado) r.estado = { ...r.estado, mandouChave: true, enviado }
@@ -776,7 +925,11 @@ function naoPrecisaOnline(t: string, e: Estado, entradas: Entrada[], c: Contexto
     const de: Estado = { ...e, horario: e.horarioAntes, horarioAntes: undefined, opcoes: undefined }
     const pref = lerPreferencia(t, c.agora)
     if (!e.opcoes?.length && /\bcerteza\b/.test(t) && !/\bnao\b/.test(t) && !pref) return segue(e, "sim")
-    if (/\b((o |a )?(de antes|anterior|inicial|que (voce )?(falou|disse) (antes|primeiro))|como (estava|tava)|aquele( mesmo| horario)?|(nao precisa|nao quero) (trocar|mudar)|mante[mr]|o outro mesmo)\b/.test(t) || (!e.opcoes?.length && (/^(nao|n|nn)( nao| precisa| obrigad[ao])?[.!, ]*$|\bprimeiro\b|^nao,? (pode )?deixa/.test(t) || (pref && /\b(deixa|melhor|prefiro|fico|entao|mesmo)\b/.test(t) && !/\bnao\b/.test(t) && combina(new Date(e.horarioAntes), pref) && !(e.horario && combina(new Date(e.horario), pref)))))) return manter(de)
+    const confirmar = Boolean(e.recusouAntes) && !e.opcoes?.length && /^(nao|n|nn)[.!, ]*$/.test(t)
+    if (!confirmar && (/\b((o |a )?(de antes|anterior|inicial|que (voce )?(falou|disse) (antes|primeiro))|como (estava|tava)|aquele( mesmo| horario)?|(nao precisa|nao quero) (trocar|mudar)|mante[mr]|o outro mesmo)\b/.test(t) || (!e.opcoes?.length && (/^(nao|n|nn)( nao| precisa| obrigad[ao])?[.!, ]*$|\bprimeiro\b|^nao,? (pode )?deixa/.test(t) || (pref && /\b(deixa|melhor|prefiro|fico|entao|mesmo)\b/.test(t) && !/\bnao\b/.test(t) && combina(new Date(e.horarioAntes), pref) && !(e.horario && combina(new Date(e.horario), pref))))))) return manter(de)
+    if (confirmar) {
+      return { mensagens: [`Então deixo ${falarHorario(new Date(e.horarioAntes), c.agora, c.foraDoBrasil)} mesmo, meu bem?`], estado: { ...de, recusouAntes: undefined, manterHorario: true } }
+    }
     // "ah então deixa", "ah entendi": confirma antes, em vez de dar tchau
     if (/^(ah+,? |a,? )?(entendi|ata|ah ta|a ta|que bom|nao sabia|entao (deixa|pode)|deixa( entao| assim| quieto| (pra|para) la)?)\b/.test(t) && !/\b(esse|nesse|obrigad[ao]|brigad[ao])\b/.test(t) && !pref) {
       return { mensagens: [`Então deixo ${falarHorario(new Date(e.horarioAntes), c.agora, c.foraDoBrasil)} mesmo, meu bem?`], estado: { ...de, manterHorario: true } }
@@ -804,6 +957,8 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
   const audio = entradas.some((e) => e.tipo === "audio")
   const arquivo = entradas.some((e) => e.tipo === "imagem" || e.tipo === "documento")
   const tentativas = estado.tentativas ?? 0
+  // Mandou dados ou o formato fora de hora: não conta como "não entendi"
+  const informou = estado.nome !== anterior.nome || estado.temData !== anterior.temData || estado.nomeDele !== anterior.nomeDele || estado.relacao !== anterior.relacao || (estado.passo !== "formato" && (Boolean(lerFormato(t)) || PIX.test(t)))
   const antes = entradas.length > 0 && entradas.every((e) => e.antes)
 
   if (estado.passo === "humano" || estado.passo === "fim") return { mensagens: [], estado }
@@ -818,8 +973,15 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
   if (DELICADO.test(t)) return parar(estado, "assunto delicado")
   if (RECLAMA.test(t)) return parar(estado, "reclamação")
 
+  if (estado.pausou && !arquivo && !audio) return voltou(t, anterior, entradas, c)
+  if (audio && !t && estado.passo !== "inicio") {
+    // Áudio com o relato, e os dados já vieram: segue. Senão pede para escrever, uma vez.
+    if (estado.passo === "dados" && !faltaDados(estado)) return { mensagens: [], estado, lembrarEmMin: estado.lembrou ? undefined : 1 }
+    if (estado.avisouAudio) return parar(estado, "mandou áudio")
+    return { mensagens: ["Meu bem, agora eu não consigo ouvir áudio. Consegue me escrever por aqui?"], estado: { ...estado, avisouAudio: true } }
+  }
   if (estado.passo !== "inicio" && !antes && !arquivo) {
-    const r = perguntasAMais(t, estado, c) ?? perguntasDela(t, estado, entradas, c) ?? naoPrecisaOnline(t, estado, entradas, c)
+    const r = perguntaSolta(t, estado, c) ?? perguntasAMais(t, estado, c) ?? perguntasDela(t, estado, entradas, c) ?? naoPrecisaOnline(t, estado, entradas, c)
     if (r) return r
   }
 
@@ -838,6 +1000,12 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
     }
     if (leitura === "outra" || (leitura === "love" && !c.leituras?.love)) return parar(estado, "quer outra leitura", [`Oie meu bem, ${saudacao(c.horaLocal)}! 🌷\nJá te explico tudo por aqui.`])
     if (!leitura) {
+      if (estado.perguntouLeitura === 2) {
+        return {
+          mensagens: ["As duas são de amor, meu bem. A Intenções do Love, com 3 perguntas, está por R$ 39, e a Além dos Sentimentos, com 6, está por R$ 97.", QUAL_DAS_DUAS],
+          estado: { ...estado, perguntouLeitura: 3 },
+        }
+      }
       if (estado.perguntouLeitura) return parar(estado, "não disse qual leitura")
       return {
         mensagens: [
@@ -882,7 +1050,21 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
   // Encerrou. No meio dos dados só vale frase curta: "não quero mais sofrer" é relato.
   // "Não, eu quero antes" e "não quero link, quero pix" não são desistência.
   if (DESISTE.test(t) && !PIX.test(t) && !/\b(quero|queria|tem|pode ser) (pra |para |um )?(antes|mais cedo|agora|hoje|outro)\b/.test(t) && !(estado.passo === "dados" && (t.length > 45 || /\bele\b/.test(t)))) {
-    return parar(estado, "não quis agora", ["Tudo bem, meu bem! Quando quiser, é só me chamar 💜"])
+    // Achou caro: antes de dar tchau, oferece a menor
+    if (CARO.test(t) && !/\bobrigad[ao]\b/.test(t) && estado.leitura === "alem" && c.leituras?.love && !estado.ofereceuMenor && estado.passo !== "comprovante") {
+      return {
+        mensagens: [`Entendo, meu bem! Tenho também a Intenções do Love, com 3 perguntas, que está saindo por ${reais(LEITURAS.love.preco)}. Quer fazer essa?`],
+        estado: { ...estado, ofereceuMenor: "esperando", passouValor: true },
+      }
+    }
+    return pausar(estado)
+  }
+  if (estado.ofereceuMenor === "esperando" && !antes && t) {
+    const de: Estado = { ...estado, ofereceuMenor: "sim" }
+    if (t.length <= 60 && /\b(97|6|seis|alem|sentimentos|a outra|a primeira|a maior|completa)\b/.test(t) && !t.includes("?")) return { mensagens: [`Perfeito, meu bem! ${retomar(de, c)}`], estado: de }
+    if (/^(nao|n|nn)[.! ]*$/.test(t)) return pausar(de)
+    if (!NAO.test(t) && !t.includes("?") && (SIM.test(t) || lerLeitura(t) === "love" || /\b(39|essa|quero|love|3)\b/.test(t))) return trocarLeitura(de, "love", c)
+    return responder(de, entradas, c)
   }
 
   // Perguntou da outra leitura ou quer trocar
@@ -946,8 +1128,8 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
     }
     // Respondeu o "tudo bem?" ou escreveu antes de ver a pergunta: não repete, só espera
     if (!f && (antes || soCumprimento(t))) return { mensagens: [], estado }
-    if (tentativas >= 2) return parar(estado, "não escolheu o formato")
-    const de = { ...estado, tentativas: tentativas + 1 }
+    if (tentativas >= 2 && !informou) return parar(estado, "não escolheu o formato")
+    const de = { ...estado, tentativas: tentativas + (informou ? 0 : 1) }
     if (f === "duvida" || f === "tanto-faz") {
       return {
         mensagens: [
@@ -1030,7 +1212,7 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
       if (mudou && de.pediuDados && !faltaDados(de)) return { mensagens: ["Perfeito, meu bem!", FORMA], estado: de }
     }
     // "quero sim", "vamos fazer": quer seguir, então pergunta o que falta
-    if (!antes && t.length <= 30 && /^(eu )?(quero|vamos|bora|gostei|tenho interesse|como (eu )?faco|vou querer|quero sim|fechado|perfeito)\b/.test(t) && !/\b(saber|entender|ele)\b/.test(t)) return { mensagens: [retomar(de, c)], estado: de }
+    if (!antes && t.length <= 30 && /^((ta|ok|entao|ah|bom|sim|tudo bem),? )*(eu )?(vou (fazer|querer)|decidi|quero|vamos|bora|gostei|tenho interesse|como (eu )?faco|vou querer|quero sim|fechado|perfeito)\b/.test(t) && !/\b(saber|entender|ele)\b/.test(t)) return { mensagens: [retomar(de, c)], estado: de }
     // Nome, datas e relato: só espera ela terminar. Se não falar do pagamento, pergunta uma vez.
     return { mensagens: [], estado: de, lembrarEmMin: estado.lembrou ? undefined : faltaDados(de) ? 3 : 1 }
   }
@@ -1101,9 +1283,15 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
       if (/\b(antes|mais cedo)\b/.test(t) && pref?.ate === undefined && c.livres[0]) {
         return { mensagens: [`O mais cedo que eu tenho é ${falarHorario(c.livres[0], c.agora, c.foraDoBrasil)}, meu bem. Pode ser?`], estado: { ...de, horario: c.livres[0].toISOString(), opcoes: undefined } }
       }
-      if (servem.length > 1 || (!pref && !NAO.test(t) && SIM.test(t))) return { mensagens: ["Qual desses horários fica melhor para você, meu bem?"], estado: de }
+      if (servem.length > 1 || (!pref && !NAO.test(t) && SIM.test(t))) return de.perguntouQual
+        ? { mensagens: [`Então deixo ${falarHorario((servem[0] ?? opcoes[0]), c.agora, c.foraDoBrasil)} para você, meu bem. Pode ser?`], estado: { ...de, horario: (servem[0] ?? opcoes[0]).toISOString(), opcoes: undefined, perguntouQual: undefined } }
+        : { mensagens: ["Qual desses horários fica melhor para você, meu bem?"], estado: { ...de, perguntouQual: true } }
     }
     // "tem outros horários?", "quais horários você tem?": mostra opções, sem perder o que já ofereceu
+    if (!pref && opcoes.length && /^(nenhum(a)?( desses| deles| dos tres| serve| da)*|nao (gostei|serve|da) (de )?nenhum)[.! ]*$/.test(t)) {
+      const resto = c.livres.filter((d) => d > opcoes[opcoes.length - 1])
+      return resto.length ? oferecerOpcoes({ ...de, tentativas: 0 }, c, resto) : parar(de, "nenhum horário serviu")
+    }
     if (!pref && /\b(quais|que|outros|mais) (os |sao os )?(outros )?(horarios|dias)\b|\b(outras|mais) opcoes\b/.test(t)) {
       return oferecerOpcoes({ ...de, tentativas: 0 }, c, c.livres.filter((d) => !base || d > base))
     }
@@ -1196,7 +1384,7 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
     }
     if (DATA.test(t) || (audio && !t)) return { mensagens: [], estado: de } // ainda mandando os dados
     if (t.includes("?")) return naoSei(t, de)
-    if (tentativas >= 1) return parar(de, "não entendi a resposta do horário")
+    if (tentativas >= 1 && !informou) return parar(de, "não entendi a resposta do horário")
     return {
       mensagens: oferecido ? [`Posso deixar ${falarHorario(oferecido, c.agora, c.foraDoBrasil)} para você, meu bem?`] : [retomar(de, c)],
       estado: { ...de, tentativas: tentativas + 1 },
@@ -1221,9 +1409,13 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
       estado: { ...de, passo: "fim", motivo: de.conferirDados ? "comprovante para conferir, e conferir nome e nascimento dela" : "comprovante para conferir" },
     }
   }
-  if (/\b(paguei|pago|ja fiz( o pix)?$|ja fiz o|transferi|enviei o pix|fiz o pix)\b/.test(t) && !de.pediuComprovante) {
+  if (/\b(paguei|pago|ja fiz( o pix)?$|ja fiz o|transferi|enviei o pix|fiz o pix|consegui (pagar|fazer)|fiz (o |a )?(pagamento|transferencia)|(ja )?(ta|esta) pago|pix feito|acabei de (pagar|fazer))\b/.test(t) && !PAGA_DEPOIS.test(t) && !de.pediuComprovante) {
     return { mensagens: ["Me manda o comprovante por aqui, por favor, meu bem?"], estado: { ...de, pediuComprovante: true } }
   }
+  const reenviar = /\b(manda|mande|envia|envie|reenvia)\b.{0,15}\b(de novo|novamente|outra vez)\b|\bnao (to |estou |ta |consigo |consegui )?(conseguindo )?(copiar|copiando|abrindo|abrir|abriu|abre)\b|^(ai |oi |moca )*(deu|ta dando|da) (erro|invalid[ao])\b/.test(t)
+  if (reenviar && de.reenviou) return parar(de, "não está conseguindo pagar")
+  if (reenviar && !(PIX.test(t) || LINK.test(t) || /\b(chave|cnpj)\b/.test(t))) return { mensagens: ["Vou te mandar de novo, meu bem.", de.pagamento === "link" && c.link ? c.link.url : c.chavePix], estado: { ...de, reenviou: true } }
+  if (de.pagamento === "link" && /\bchave\b/.test(t) && /\b(manda|envia|qual|cade|passa)\b/.test(t)) return { mensagens: cobranca({ ...de, pagamento: "pix" }, c, "Claro, meu bem! "), estado: { ...de, pagamento: "pix" } }
   if (/\b(chave|cnpj)\b/.test(t) && /\b(manda|envia|qual|cade|passa|copiar|de novo|novamente|nao (recebi|chegou|achei))\b/.test(t)) return { mensagens: [c.chavePix], estado: de }
   if (de.pagamento === "link" && PIX.test(t) && !/\b(paguei|fiz|pago)\b/.test(t)) return { mensagens: cobranca({ ...de, pagamento: "pix" }, c, "Claro, meu bem! "), estado: { ...de, pagamento: "pix" } }
   if (LINK.test(t)) {
@@ -1231,7 +1423,7 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
     if (c.link) return { mensagens: cobranca({ ...de, pagamento: "link" }, c, "Claro, meu bem! "), estado: { ...de, pagamento: "link" } }
     return parar(de, "quer link de pagamento", [LINK_COM_ELA])
   }
-  if (/\b(vou (pagar|fazer|passar|mandar)|ja (te )?(mando|envio|faco|pago)|pago (depois|mais tarde|amanha|hoje)|mais tarde (eu )?(pago|faco|mando)|(so )?(um )?(minutinho|momento|instante))\b/.test(t) && !t.includes("?")) {
+  if ((/\b(vou (pagar|fazer|passar|mandar)|ja (te )?(mando|envio|faco|pago)|pago (depois|mais tarde|amanha|hoje)|mais tarde (eu )?(pago|faco|mando)|(so )?(um )?(minutinho|momento|instante))\b/.test(t) || PAGA_DEPOIS.test(t)) && !t.includes("?")) {
     return de.avisouEspera ? { mensagens: [], estado: de } : {
       mensagens: ["Tudo bem, meu bem! Assim que fizer, me manda o comprovante por aqui para eu confirmar o seu horário, tá bom?"],
       estado: { ...de, avisouEspera: true },
@@ -1244,7 +1436,7 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
     return { mensagens: [`Já está ${falarHorario(new Date(de.horario), c.agora, c.foraDoBrasil)}, meu bem.`, retomar(de, c)], estado: de }
   }
   // Quer trocar o horário depois de já ter combinado
-  const naoPode = (/^nao (posso|consigo|vou poder|vou conseguir)[.! ]*$|\b(outros|mais|quais|que) (os )?(outros )?horarios\b/.test(t) || /\bnao (posso|consigo|da|vai dar|vou poder|vou conseguir)( mais)?\b.{0,15}\b(horario|hora)\b/.test(t) || Boolean(quando?.semDia && de.horario && diaBsb(new Date(de.horario)) === quando.semDia)) && !/\b(pag\w+|pix|transf\w+|mandar|enviar|banco|dinheiro)\b/.test(t)
+  const naoPode = (/^(nao )?tem (algum )?outro[?!. ]*$|^nao (posso|consigo|vou poder|vou conseguir)[.! ]*$|\b(outros|mais|quais|que) (os )?(outros )?horarios\b/.test(t) || /\bnao (posso|consigo|da|vai dar|vou poder|vou conseguir)( mais)?\b.{0,15}\b(horario|hora)\b/.test(t) || Boolean(quando?.semDia && de.horario && diaBsb(new Date(de.horario)) === quando.semDia)) && !/\b(pag\w+|pix|transf\w+|mandar|enviar|banco|dinheiro)\b/.test(t)
   const troca = !DATA.test(t) && t.length <= 80 && de.horario && (naoPode || /\b(mudar|trocar|remarcar|outro horario|outro dia|antes|mais cedo|mais tarde)\b/.test(t) || (pede && querAgora(t)) || ((pede || marcou || t.includes("?")) && quando))
   if (troca) {
     if (!lerPreferencia(t, c.agora) && /\b(mudar|trocar|remarcar)\b/.test(t) && !/\b(antes|mais cedo|mais tarde)\b/.test(t)) {
@@ -1281,7 +1473,7 @@ export function aindaMandar(r: Saida, i: number, chegou: Entrada[], c: Contexto)
 
 /** Ela mandou os dados e não disse como quer pagar: pergunta uma única vez. */
 export function lembrete(estado: Estado): Saida {
-  if (estado.passo !== "dados" || estado.lembrou) return { mensagens: [], estado }
+  if (estado.passo !== "dados" || estado.lembrou || estado.pausou) return { mensagens: [], estado }
   // Mandou uma parte (só o nome, por exemplo): pede o que falta antes de falar de pagamento
   if (!estado.pagamento && (estado.nome || estado.temData) && faltaDados(estado) && !estado.pediuDados) {
     return { mensagens: [`Me manda ${faltaDados(estado)}, meu bem?`], estado: { ...estado, pediuDados: 1 } }

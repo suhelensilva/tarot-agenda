@@ -677,8 +677,71 @@ ok("risco", conversa([oi, "não quero mais viver"]).ultimas[0].includes("188"))
 ok("luto", conversa([oi, "1", "ele faleceu"]).estado.passo === "humano")
 ok("desiste", conversa([oi, "vou pensar"]).estado.motivo === "não quis agora")
 ok("ela não quer mais ele", conversa([oi, "1", "ele disse que não quer mais"]).estado.passo === "dados")
-ok("depois de parar fica quieto", conversa([oi, "vou pensar", "oi"]).ultimas.length === 0)
+ok("depois de parar fica quieto", conversa([oi, "vou pensar", "obrigada"]).ultimas.length === 0 && conversa([oi, "vou pensar", "ok", "boa noite"]).ultimas.length === 0)
+ok("voltou: continua de onde parou", conversa([oi, "vou pensar", "oi, voltei, quero fazer"]).ultimas.join("|") === "Que bom que você voltou, meu bem!|Você prefere foto e áudio ou vídeos?")
 ok("nunca oferece fora do expediente", livres.every((d) => { const b = new Date(d.getTime() - 3 * 3600_000); const m = b.getUTCHours() * 60 + b.getUTCMinutes(); return b.getUTCDay() === 0 ? m >= 840 && m + 60 <= 1110 : (m >= 630 && m + 60 <= 750) || (m >= 840 && m + 60 <= 1170) }))
+
+// ---- Clientes de mentira de 27/12: o que cada um achou de errado ----
+{
+  const d = (x: string, ...hs: string[]) => hs.map((h) => new Date(`2026-12-${x}T${h}:00-03:00`))
+  const lv = [...d("27", "17:00", "17:30"), ...d("28", "10:30", "14:00", "18:30"), ...d("30", "10:30", "14:00")]
+  const cx = { agora: new Date("2026-12-27T15:10:00-03:00"), horaLocal: 15, foraDoBrasil: false, livres: lv, chavePix: "<CHAVE>", link: { url: "<L97>", valor: 102 }, leituras: { alem: { livres: lv, link: { url: "<L97>", valor: 102 } }, love: { livres: lv, link: { url: "<L39>", valor: 42 } } } } as Contexto
+  const fala = (...fs: string[]) => {
+    let e: Estado = { passo: "inicio" }, u: string[] = []
+    for (const f of ["Quero saber da Além dos Sentimentos", ...fs]) {
+      const r = responder(e, [f === "[foto]" ? { texto: "", tipo: "imagem" } : f === "[audio]" ? { texto: "", tipo: "audio" } : { texto: f, tipo: "texto" }], cx)
+      e = r.estado; u = r.mensagens
+    }
+    return { e, u: u.join("|") }
+  }
+  const D = "Erica Rosa 20/05/1990 ele Paulo Reis 13/11/1988 casados"
+  const tem = (nome: string, parte: string, ...fs: string[]) => { const r = fala(...fs); ok("cliente: " + nome, parte ? r.u.includes(parte) : r.u === "", r.u) }
+  const campo = (nome: string, k: keyof Estado, v: unknown, ...fs: string[]) => { const r = fala(...fs); ok("cliente: " + nome, r.e[k] === v, r.e[k]) }
+  campo("chamada de vídeo não escolhe vídeo", "formato", undefined, "vc faz por chamada de video?")
+  campo("pergunta não é nome", "nome", undefined, "2", "é sigiloso?")
+  campo("sobrenome Dias", "nomeBonito", "Carla Dias", "2", "Carla Dias 100590")
+  campo("sobrenome depois", "nomeBonito", "Patricia Gomes de Lima", "1", "Patricia", "Gomes de Lima", "21/08/85")
+  campo("signo não é nome", "nomeBonito", "Marta Rocha", "1", "sou de peixes", "Marta Rocha")
+  campo("nome e idade", "nomeBonito", "Kelly Cristina Barros", "2", "me chamo Kelly Cristina Barros tenho 34 anos")
+  campo("nome dele minúsculo", "nomeDele", "Wellington Silva", "1", "josiane de oliveira 22081988", "wellington silva 100385")
+  campo("ele Rafa", "nomeDele", "Rafa", "quero em video, Paula Neves 1/2/93, ele Rafa, somos ex, pago no pix")
+  campo("os dois juntos", "nomeDele", "Paulo Reis", "1", "Erica Rosa e Paulo Reis 20/05/1990 e 13/11/1988 casados")
+  campo("tudo grudado", "nascimento", "1997-06-15", "1", "meunome é Jessica Nunes nasci15/06/1997")
+  for (const f of ["podeser", "deu erro", "manda de novo", "pago", "nenhum", "oi, voltei"]) campo("não é nome: " + f, "nome", undefined, "1", f)
+  campo("leitura para a filha", "nomeBonito", "Julia Martins", "é pra minha filha, posso?", "2", "o nome dela é Julia Martins 03/04/2001 e ele Kevin Souza 05/06/2000")
+  campo("leitura para a filha: ele", "nomeDele", "Kevin Souza", "é pra minha filha, posso?", "2", "o nome dela é Julia Martins 03/04/2001 e ele Kevin Souza 05/06/2000")
+  tem("caro oferece a de 39", "R$ 39", "tá caro")
+  campo("caro aceita a de 39", "leitura", "love", "tá caro", "quero")
+  tem("caro recusa a de 39", "Quando quiser", "tá caro", "não")
+  tem("voltou", "Que bom que você voltou", "vou pensar", "oi, voltei, quero fazer")
+  tem("não é de graça", "Não, meu bem", "é de graça?")
+  tem("tira pergunta", "Intenções do Love", "2", "quero só 3 perguntas")
+  tem("8 perguntas", "R$ 137", "2", "quero 8 perguntas")
+  tem("amarração", "só com leituras", "faz trabalho de amarração?")
+  tem("mapa astral", "suelensilva.com.br/leituras", "vc faz mapa astral?")
+  tem("áudio pede para escrever", "não consigo ouvir áudio", "[audio]")
+  campo("dois áudios: passa para ela", "passo", "humano", "[audio]", "[audio]")
+  tem("insegura", "7 dias", "2", "ai nao sei se faço")
+  tem("não repete a mesma resposta", "Qual forma de pagamento", "2", "ai nao sei se faço", "tenho medo")
+  tem("dia 30", "dia 30", "1", D, "pix", "tem dia 30?")
+  tem("semana que vem", "segunda", "1", D, "pix", "só semana que vem")
+  ok("cliente: não posso hoje e não: não manda a chave", !fala("1", D, "pix", "nao posso hoje", "nao").u.includes("<CHAVE>"), fala("1", D, "pix", "nao posso hoje", "nao").u)
+  tem("outro depois da chave", "Qual fica melhor", "1", D, "pix", "sim", "tem outro?")
+  tem("sim para a lista, duas vezes", "Então deixo", "1", D, "pix", "tem outro horario?", "sim", "sim")
+  tem("nenhum mostra os próximos", "Qual fica melhor", "1", D, "pix", "tem outro horario?", "nenhum")
+  tem("joinha aceita", "<CHAVE>", "1", D, "pix", "👍")
+  tem("fiz o pagamento", "comprovante", "1", D, "pix", "sim", "fiz o pagamento")
+  tem("paga amanhã", "Pode sim", "1", D, "pix", "sim", "posso pagar amanhã?")
+  tem("paga depois da leitura", "pagamento é antes", "1", D, "pix", "sim", "posso pagar depois da leitura?")
+  tem("não copia: manda de novo", "<CHAVE>", "1", D, "pix", "sim", "nao to conseguindo copiar")
+  campo("não consegue pagar: passa para ela", "passo", "humano", "1", D, "pix", "sim", "deu erro", "deu erro")
+  campo("já paguei sem chave: passa para ela", "passo", "humano", "1", D, "ja fiz o pix")
+  tem("que horas", "Hoje às 17h", "1", D, "pix", "sim", "que horas vai ser?")
+  campo("não, vídeo", "formato", "Vídeo gravado", "foto", "nao, video")
+  campo("pode ser foto?", "formato", "Foto e áudio", "2", D, "pix", "sim", "pode ser foto?")
+  campo("no link, pediu a chave: vira Pix", "pagamento", "pix", "1", D, "link", "sim", "manda a chave")
+  tem("px, s", "<CHAVE>", "ft e aud", D, "px", "s")
+}
 
 console.log(falhas ? `\n${falhas} falha(s)` : "\nTudo certo")
 console.log("SITUACOES: " + total)
