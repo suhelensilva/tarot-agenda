@@ -13,6 +13,7 @@ export type Estado = {
   temData?: boolean // já mandou a data de nascimento DELA (a dele é opcional)
   dono?: "ela" | "ele" // de quem são os dados que ela está escrevendo
   passouValor?: boolean // já falou o preço: não repete sozinho
+  pediuDele?: boolean // já perguntou o nome dele antes da chave: não insiste
   disseLink?: boolean // já falou quanto fica no link: não repete
   ofereceuPix?: "esperando" | "sim" // achou o link caro e o bot ofereceu o Pix
   pagamento?: "pix" | "link" // escolheu antes de chegar na hora
@@ -267,7 +268,7 @@ function anotar(estado: Estado, entradas: Entrada[]): Estado {
       if (data && e.dono === "ele") e.nascimentoDele ??= data
       else if (data && !e.temData) { e.temData = true; e.nascimento = data }
       else if (data && data !== e.nascimento) e.nascimentoDele ??= data
-      const palavras = p.replace(NASC, " ").replace(/\b\d{1,2}\s*[/.-]\s*\d{1,2}\b/g, " ").replace(ROTULO, " ").replace(/^\s*((se chama|chamado|chama|e|eh|o|a)\s+)+/, " ").replace(/[.!?*_-]/g, " ").replace(/\s+/g, " ").trim()
+      const palavras = p.replace(NASC, " ").replace(/\b\d{1,2}\s*[/.-]\s*\d{1,2}\b/g, " ").replace(ROTULO, " ").replace(/^\s*((se chama|chamado|chama|e|eh|o|a|so)\s+)+/, " ").replace(/[.!?*_-]/g, " ").replace(/\s+/g, " ").trim()
       if (!palavras || !/^[a-z' ]+$/.test(palavras) || NAO_E_NOME.test(palavras)) continue
       const nomes = palavras.split(" ").filter((x) => !CONECTOR.test(x))
       if (!nomes.length || nomes.length > 7 || nomes.some((x) => x.length < 2)) continue
@@ -276,8 +277,10 @@ function anotar(estado: Estado, entradas: Entrada[]): Estado {
       if (e.dono === "ele" || e.nomeCompleto) {
         // Nome dele: só com cara de nome ("ele sumiu" não é), e nunca o dela repetido
         const dela = e.nome?.split(" ")[0]
-        const certeza = nomes.length > 1 || Boolean(data) || /\b(nome|chama|sobre)\b/.test(texto)
-        if (!e.nomeDele && nomes[0] !== dela && certeza && comMaiuscula(palavras, entrada.texto)) e.nomeDele = embelezar(palavras, entrada.texto)
+        const certeza = nomes.length > 1 || Boolean(data) || /\b(nome|chama|sobre)\b|\bdele\s*\|\s*e\b/.test(texto)
+        // Acabou de perguntar o nome dele: vale "josé", sozinho e minúsculo
+        const respondeu = Boolean(e.pediuDele && e.esperandoDados) && nomes.length === 1 && !/(amos|emos|ando|endo|indo|ado|ido|ei|ou|iu)$|^(precisa|precisava|obrigatorio|necessario|manda|envia|certeza|claro|beleza|blz|ele|dele|desculpa|jura|serio)$/.test(palavras)
+        if (!e.nomeDele && nomes[0] !== dela && (respondeu || ((certeza || (e.pediuDele && nomes.length === 1)) && comMaiuscula(palavras, entrada.texto)))) e.nomeDele = embelezar(palavras, entrada.texto)
         continue
       }
       // "Bruna" antes e "Souza" agora: junta. Só emenda se o bot pediu, senão pode ser o nome dele.
@@ -300,6 +303,10 @@ function anotar(estado: Estado, entradas: Entrada[]): Estado {
 }
 
 /** O que ainda falta dela, já em frase; null se está completo. */
+const SEM_ELE = /\bnao (sei|lembro|tenho|tem|quero (falar|dizer))\b|\bninguem\b|\bsolteir[ao]\b|\b(prefiro|melhor) nao\b/
+/** Não veio nada da outra pessoa e ainda não perguntou. */
+const faltaEle = (e: Estado) => !e.nomeDele && !e.nascimentoDele && !e.pediuDele && !SEM_ELE.test(normalizar(e.relato ?? ""))
+const deQuem = (e: Estado) => /\b(namorada|esposa|minha ex|minha mulher|nome dela)\b/.test(normalizar(e.relato ?? "")) ? "dela" : "dele"
 export function faltaDados(e: Estado): string | null {
   if (!e.nomeCompleto && !e.temData) return e.nome ? "o seu sobrenome e a sua data de nascimento" : "o seu nome completo e a sua data de nascimento"
   if (!e.nomeCompleto) return e.nome ? "o seu sobrenome" : "o seu nome completo"
@@ -367,7 +374,7 @@ export function lerLeitura(texto: string): "alem" | "outra" | null {
 function retomar(e: Estado, c: Contexto): string {
   if (e.passo === "formato") return "Você prefere foto e áudio ou vídeos?"
   if (e.passo === "dados") return e.pagamento && faltaDados(e) ? `Me manda ${faltaDados(e)}, por favor?` : FORMA
-  if (e.passo === "horario" && e.esperandoDados) return `Me manda ${faltaDados(e) ?? "os seus dados"}, por favor?`
+  if (e.passo === "horario" && e.esperandoDados) return `Me manda ${faltaDados(e) ?? `o nome ${deQuem(e)}`}, por favor?`
   if (e.passo === "horario" && e.horario) return `Posso deixar ${falarHorario(new Date(e.horario), c.agora, c.foraDoBrasil)} para você?`
   if (e.passo === "horario" && e.opcoes) return "Qual desses horários fica melhor para você?"
   return "Fico no aguardo do comprovante para confirmar o seu horário, tá bom?"
@@ -440,12 +447,14 @@ function naoSei(t: string, estado: Estado, c: Contexto): Saida {
 function pedirDados(e: Estado): string[] {
   const falta = faltaDados(e)
   const msgs: string[] = []
-  if (!falta) msgs.push("Perfeito, meu bem! Já anotei os seus dados.")
+  const relato = "Se quiser, me envia também um breve relato. Exemplo: namoramos, somos casados, somos crush. (Isso ajuda no detalhamento)"
+  if (!falta && faltaEle(e)) msgs.push(`Perfeito, meu bem! Já anotei os seus dados. Me manda também o nome ${deQuem(e)}? Se souber a data de nascimento, melhor ainda.`, relato)
+  else if (!falta) msgs.push("Perfeito, meu bem! Já anotei os seus dados.")
   else {
     msgs.push(e.nome || e.temData
       ? `Perfeito meu bem, vou precisar também d${falta.replace(" e a sua", " e da sua")}. Se tiver, me manda os dados dele também.`
       : "Perfeito meu bem, vou precisar do seu nome completo, data de nascimento e, se tiver, dele também.")
-    msgs.push("Se quiser, me envia também um breve relato. Exemplo: namoramos, somos casados, somos crush. (Isso ajuda no detalhamento)")
+    msgs.push(relato)
   }
   if (e.pagamento) return msgs
   msgs.push(["Vou precisar também do comprovante de pagamento para estar confirmando seu agendamento.", ...(e.passouValor ? [] : [PRECO]), FORMA].join("\n"))
@@ -669,10 +678,18 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
       }
       const falta = faltaDados(de)
       const pedidos = de.pediuDados ?? 0
+      const semEle = faltaEle(de)
+      const oQue = de.pagamento === "link" ? "o link" : "a chave"
       if (falta && pedidos < 2) {
         return {
-          mensagens: [pedidos ? `Só falta ${falta}, meu bem, para eu te enviar ${de.pagamento === "link" ? "o link" : "a chave"}.` : `${antesDaChave}Antes de te enviar ${de.pagamento === "link" ? "o link" : "a chave"}, me manda ${falta}?`],
-          estado: { ...de, horario: d.toISOString(), opcoes: undefined, esperandoDados: true, pediuDados: pedidos + 1, tentativas: 0 },
+          mensagens: [pedidos ? `Só falta ${falta}, meu bem, para eu te enviar ${oQue}.` : `${antesDaChave}Antes de te enviar ${oQue}, me manda ${falta}${semEle ? `, e também o nome ${deQuem(de)}` : ""}?`],
+          estado: { ...de, horario: d.toISOString(), opcoes: undefined, esperandoDados: true, pediuDados: pedidos + 1, tentativas: 0, pediuDele: de.pediuDele || (semEle && !pedidos) },
+        }
+      }
+      if (semEle) {
+        return {
+          mensagens: [`${antesDaChave}Antes de te enviar ${oQue}, me manda também o nome ${deQuem(de)}, e a data de nascimento se souber?`],
+          estado: { ...de, horario: d.toISOString(), opcoes: undefined, esperandoDados: true, pediuDele: true, tentativas: 0 },
         }
       }
       return {
@@ -703,7 +720,9 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
     // Já aceitou e está mandando os dados que faltam. Se falar de horário, volta a negociar.
     const falaDeHorario = pref || querAgora(t) || /\b(antes|mais cedo|mais tarde|outro (dia|horario)|mudar|trocar)\b/.test(t)
     if (oferecido && de.esperandoDados && !falaDeHorario) {
-      if (soCumprimento(t) && !audio && !arquivo) return { mensagens: [], estado: de }
+      const soEle = de.pediuDele && !faltaDados(de)
+      if (soCumprimento(t) && !audio && !arquivo && !soEle) return { mensagens: [], estado: de }
+      if (soEle && (SEM_ELE.test(t) || /^(nao|n|nn)[.! ]*$|\b(precisa|obrigatorio|necessario|sem (o nome|isso|ele|os dados))\b/.test(t))) return fechar(oferecido, "Não tem problema, meu bem! ")
       if (t.includes("?")) return naoSei(t, de, c)
       return fechar(oferecido, "Perfeito, meu bem! ")
     }
