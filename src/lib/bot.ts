@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma"
 import { sendText, sendTyping } from "@/lib/evolution"
 import { intlPhone, localHour, randomBetween } from "@/lib/wa-queue"
 import { PAUSA_MS } from "@/lib/expediente"
-import { aindaMandar, diaBsb, diasCheios, doContexto, horariosLivres, lembrete, lerLeitura, normalizar, precoDe, responder, type Contexto, type Entrada, type Estado, type LeituraId, type Saida } from "@/lib/bot-fluxo"
+import { aindaMandar, diaBsb, diasCheios, doContexto, horariosLivres, lembrete, lerLeitura, MINUTOS_EXTRA, normalizar, responder, totalDe, type Contexto, type Entrada, type Estado, type LeituraId, type Saida } from "@/lib/bot-fluxo"
 
 // Liga as regras da conversa (bot-fluxo) ao WhatsApp e à agenda.
 // testPhones: começa com "testar bot". Os outros números só são atendidos com "aoVivo" ligado, e
@@ -192,7 +192,7 @@ export async function agendar(chat: { userId: string; phone: string }, e: Estado
   const servico = venda ? await prisma.service.findFirst({ where: { id: venda.serviceId, userId } }) : null
   if (!e.horario || !servico) throw new Error("sem horário ou serviço para agendar")
   const inicio = new Date(e.horario)
-  const fim = new Date(inicio.getTime() + servico.duration * 60_000)
+  const fim = new Date(inicio.getTime() + (servico.duration + (e.extras ?? 0) * MINUTOS_EXTRA) * 60_000)
   const teste = ehTeste(s, phone)
   const nome = e.nomeBonito || phone
 
@@ -237,6 +237,7 @@ export async function agendar(chat: { userId: string; phone: string }, e: Estado
       e.nomeDele || e.nascimentoDele ? `Ele: ${e.nomeDele ?? "sem nome"}, nascimento ${br(e.nascimentoDele)}` : null,
       e.conferirDados ? "Conferir nome e nascimento dela: o bot não reconheceu tudo." : null,
       e.foto === "tem" ? "Mandou foto dele no WhatsApp (não sabe a data de nascimento)" : null,
+      e.extras ? `Acrescentou ${e.extras} pergunta(s), R$ 20 cada` : null,
       e.duvidas?.length ? `Perguntas para responder: ${e.duvidas.join(" / ")}` : null,
     ].filter(Boolean).join("\n")
     const apt = await tx.appointment.create({
@@ -245,7 +246,7 @@ export async function agendar(chat: { userId: string; phone: string }, e: Estado
         title: `${teste ? TITULO_TESTE : ""}${servico.name} — ${nome}`,
         startTime: inicio, endTime: fim,
         notes: notas, motivo: e.relato ?? null,
-        amountPaid: venda?.preco ?? precoDe(leitura), paymentStatus: "Pendente",
+        amountPaid: totalDe(e, venda?.preco), paymentStatus: "Pendente",
         deliveryFormat: e.formato ?? null,
       },
       select: { id: true },
@@ -300,7 +301,7 @@ export async function contexto(userId: string, phone: string, s: Config & { pixK
   // Quem já recebeu a chave segura o horário por 2 horas: não oferece o mesmo para outra pessoa
   const duracao = (id: LeituraId) => servicos.find((x) => x.id === venda[id]?.serviceId)?.duration ?? 60
   const segurando = outras.map((o) => o.state as Estado).filter((e) => e.horario && (e.passo === "comprovante" || e.esperandoDados))
-  const seguros = segurando.map((e) => ({ startTime: new Date(e.horario!), endTime: new Date(new Date(e.horario!).getTime() + duracao(e.leitura ?? "alem") * 60_000) }))
+  const seguros = segurando.map((e) => ({ startTime: new Date(e.horario!), endTime: new Date(new Date(e.horario!).getTime() + (duracao(e.leitura ?? "alem") + (e.extras ?? 0) * MINUTOS_EXTRA) * 60_000) }))
   const leituras: NonNullable<Contexto["leituras"]> = {}
   for (const [id, v] of Object.entries(venda) as [LeituraId, Venda][]) {
     if (!servicos.some((x) => x.id === v.serviceId)) continue
@@ -309,13 +310,14 @@ export async function contexto(userId: string, phone: string, s: Config & { pixK
       ...apts.map((a) => ({ startTime: new Date(a.startTime.getTime() - PAUSA_MS), endTime: a.endTime })),
       ...seguros.map((a) => ({ startTime: new Date(a.startTime.getTime() - PAUSA_MS), endTime: new Date(a.endTime.getTime() + PAUSA_MS) })),
     ]
-    const livres = horariosLivres(expediente, [...atendimentos, ...blocos], duracao(id), agora, undefined, especiais)
+    const livresCom = (mais: number) => horariosLivres(expediente, [...atendimentos, ...blocos], duracao(id) + mais, agora, undefined, especiais).filter((d) => !cheios.has(diaBsb(d)))
     const cheios = !v.maxPorDia ? new Set<string>() : diasCheios([
       ...vendidos.filter((a) => a.serviceId === v.serviceId || a.extraServiceIds.includes(v.serviceId)).map((a) => a.startTime),
       ...segurando.filter((e) => (e.leitura ?? "alem") === id).map((e) => new Date(e.horario!)),
     ], v.maxPorDia)
     leituras[id] = {
-      livres: livres.filter((d) => !cheios.has(diaBsb(d))),
+      livres: livresCom(0),
+      comMais: livresCom,
       link: v.payLink && v.payLinkPrice ? { url: v.payLink, valor: v.payLinkPrice } : null,
     }
   }
