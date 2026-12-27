@@ -713,3 +713,36 @@ model DailyImage {
   @@index([queueId], map: "daily_images_queue")
   @@map("daily_images")
 }
+
+// Bot do início do atendimento (prisma/sql/2026-12-27-bot-atendimento.sql)
+model WaBotSettings {
+  id         String   @id @default(cuid())
+  userId     String   @unique
+  enabled    Boolean  @default(false) // liga o teste. Só responde quem está em testPhones
+  testPhones String[] @default([])
+  serviceId  String?  // tiragem do fluxo (duração para achar horário livre)
+  pixKey     String?  // sem chave, manda um aviso no lugar
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @default(now()) @updatedAt
+
+  @@map("wa_bot_settings")
+}
+
+// Uma conversa do bot. Não guarda o histórico: só onde parou e o que ainda falta ler.
+model WaBotChat {
+  id            String    @id @default(cuid())
+  userId        String
+  phone         String
+  state         Json      @default("{}")
+  inbox         Json      @default("[]") // recebidas e ainda não lidas; esvazia ao responder
+  seenIds       String[]  @default([])   // últimas mensagens, para não processar em dobro
+  outbox        String[]  @default([])   // últimos textos do bot, para reconhecer quando é ela escrevendo
+  lastInboundAt DateTime?
+  lockedUntil   DateTime?
+  remindAt      DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @default(now()) @updatedAt
+
+  @@unique([userId, phone], map: "wa_bot_chats_user_phone")
+  @@map("wa_bot_chats")
+}

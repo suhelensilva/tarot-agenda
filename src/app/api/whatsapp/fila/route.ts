@@ -1,10 +1,11 @@
-import { NextRequest, NextResponse } from "next/server"
+import { NextRequest, NextResponse, after } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { sendImage, sendText } from "@/lib/evolution"
 import { insideSendWindow, randomBetween } from "@/lib/wa-queue"
+import { botPendencias } from "@/lib/bot"
 import { agendarImagensDoDia, marcarResultado, QUEUE_KIND } from "@/lib/imagem-do-dia"
 
-export const maxDuration = 60
+export const maxDuration = 300
 
 // Cartão fidelidade e link de presente são reação ao atendimento que a cliente acabou de ter.
 // A imagem do dia (grupo) também sai na hora, sem janela e sem intervalo: o horário dela é fixo.
@@ -60,6 +61,8 @@ export async function POST(req: NextRequest) {
   // Imagem do dia: na hora marcada (9h30), põe a de hoje na fila; sai logo abaixo.
   let imagemDoDia: Record<string, string> = {}
   try { imagemDoDia = await agendarImagensDoDia(now) } catch (e) { imagemDoDia = { erro: String(e).slice(0, 200) } }
+  // Bot do atendimento: lembretes e conversas que ficaram no meio. Depois da resposta, para não segurar a fila.
+  after(() => botPendencias().catch((e) => console.error("[bot] pendencias", String(e).slice(0, 200))))
   const configs = await prisma.whatsappConfig.findMany({ where: { connected: true } })
   const results: Record<string, string> = {}
 

@@ -1,0 +1,327 @@
+// Bot do início do atendimento: só as regras da conversa, sem banco e sem envio.
+// Recebe onde a conversa está + o que a pessoa escreveu e devolve o que mandar.
+// As mensagens são as da Suhelen, uma por vez. O bot nunca diz que é uma pessoa: se
+// perguntarem se é robô, ele para sem responder e ela assume.
+
+export type Passo = "inicio" | "formato" | "dados" | "horario" | "comprovante" | "fim" | "humano"
+
+export type Estado = {
+  passo: Passo
+  formato?: "Foto e áudio" | "Vídeo gravado"
+  temData?: boolean // já mandou alguma data de nascimento
+  horario?: string // ISO do horário oferecido/aceito
+  recusados?: string[] // horários oferecidos que ela não quis
+  tentativas?: number // vezes seguidas sem entender, no passo atual
+  lembrou?: boolean // já perguntou de novo Pix ou link
+  pediuComprovante?: boolean
+  motivo?: string // por que parou e passou para a Suhelen
+}
+
+export type Entrada = { texto: string; tipo: "texto" | "audio" | "imagem" | "documento" | "outro" }
+
+export type Contexto = {
+  agora: Date
+  horaLocal: number // hora no fuso da cliente, para o cumprimento
+  foraDoBrasil: boolean
+  livres: Date[] // inícios livres na agenda, em ordem
+  chavePix: string
+}
+
+export type Saida = { mensagens: string[]; estado: Estado; lembrarEmMin?: number }
+
+export const PRECO = "Hoje ela está saindo com desconto, de R$ 120 por R$ 97, as 6 perguntas."
+
+export function normalizar(t: string) {
+  return t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim()
+}
+
+export function saudacao(hora: number) {
+  if (hora >= 5 && hora < 12) return "bom dia"
+  if (hora >= 12 && hora < 18) return "boa tarde"
+  return "boa noite"
+}
+
+const RISCO = /\b(suicid\w*|me matar|tirar minha vida|tirar a minha vida|nao quero mais viver|acabar com a minha vida|me cortar)\b/
+const DELICADO = /\b(faleceu|falecid[oa]|morreu|luto|enterro|estupr\w*|me bate|me bateu|me agrediu|medida protetiva|aborto)\b/
+const ROBO = /\b(robo|bot|chatbot|inteligencia artificial|chatgpt|gpt|resposta automatica|mensagem automatica|falando com uma pessoa|pessoa de verdade|pessoa real|humano)\b|\b(uma|e|por|com) ia\s*([?!.]|$)/
+const RECLAMA = /\b(reembolso|estorno|dinheiro de volta|golpe|procon|reclamacao|enganad[oa]|nao recebi)\b/
+const DESISTE = /\b(nao quero( mais)?$|nao tenho interesse|vou pensar|muito caro|ta caro|sem dinheiro|sem condicoes|quem sabe depois|deixa pra la|desisti)\b/
+const PRECO_RE = /\b(quanto|qnt|qto|quantos reais|valor|valores|preco|precos|custa|custo)\b/
+const PIX = /\b(pix|pics|piks)\b/
+const LINK = /\b(link|cartao|credito|debito|parcela\w*|parcelar|boleto)\b/
+const DATA = /\b\d{1,2}\s*[/.\-]\s*\d{1,2}\s*[/.\-]\s*\d{2,4}\b|\b(0[1-9]|[12]\d|3[01])(0[1-9]|1[0-2])(19|20)\d{2}\b|\b\d{1,2} (de )?(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b/
+
+/** "Foto e áudio" ou "Vídeo gravado"; "duvida" quando fala dos dois; null quando não dá para saber. */
+export function lerFormato(t: string): Estado["formato"] | "duvida" | "tanto-faz" | null {
+  if (/\b(tanto faz|qualquer um|qualquer uma|qual voce (recomenda|indica|prefere)|voce que sabe|qual e melhor|qual o melhor)\b/.test(t)) return "tanto-faz"
+  // "não quero vídeo" conta como não ter falado de vídeo
+  const s = t.replace(/\bnao (quero|gosto de|precisa de|precisa ser)( o| a| em| por)? ?(videos?|fotos?|audios?)\b/g, " ")
+  const foto = /\b(fotos?|fts?|audios?|audeos?)\b/.test(s)
+  const video = /\b(videos?|vidios?|vdeos?|gravad[oa]s?)\b/.test(s)
+  if (/\bdiferenca\b/.test(s) || (foto && video)) return "duvida"
+  if (video) return "Vídeo gravado"
+  if (foto) return "Foto e áudio"
+  if (s !== t) return /videos?/.test(t) ? "Foto e áudio" : "Vídeo gravado"
+  const um = /\b(1|primeir[oa])\b/.test(s) || /^(o |a |opcao |pode ser o |quero o )?(numero )?(um|uma)$/.test(s)
+  const dois = /\b(2|dois|segund[oa])\b/.test(s)
+  if (um && dois) return "duvida"
+  if (um) return "Foto e áudio"
+  if (dois) return "Vídeo gravado"
+  return null
+}
+
+// ---- Horários (sempre de Brasília, que é UTC-3 o ano todo) ----
+
+const bsb = (d: Date) => new Date(d.getTime() - 3 * 3600_000)
+const diaBsb = (d: Date) => bsb(d).toISOString().slice(0, 10)
+const minutosBsb = (d: Date) => bsb(d).getUTCHours() * 60 + bsb(d).getUTCMinutes()
+const SEMANA = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"]
+const SEMANA_RE = [/\bdomingo\b/, /\bsegunda\b/, /\bterca\b/, /\bquarta\b/, /\bquinta\b/, /\bsexta\b/, /\bsabado\b/]
+
+export function falarHorario(d: Date, agora: Date, foraDoBrasil = false) {
+  const b = bsb(d)
+  const min = b.getUTCMinutes()
+  const hora = `às ${b.getUTCHours()}h${min ? String(min).padStart(2, "0") : ""}${foraDoBrasil ? " (horário de Brasília)" : ""}`
+  const semana = SEMANA[b.getUTCDay()]
+  const dif = Math.round((Date.parse(diaBsb(d)) - Date.parse(diaBsb(agora))) / 86400_000)
+  if (dif === 0) return `hoje ${hora}`
+  if (dif === 1) return `amanhã, ${semana}, ${hora}`
+  return `${semana}, dia ${String(b.getUTCDate()).padStart(2, "0")}/${String(b.getUTCMonth() + 1).padStart(2, "0")}, ${hora}`
+}
+
+type Preferencia = { dia?: string; semana?: number; periodo?: "manha" | "tarde" | "noite"; minutos?: number; semDia?: string }
+
+export function lerPreferencia(t: string, agora: Date): Preferencia | null {
+  const p: Preferencia = {}
+  const hoje = diaBsb(agora)
+  const amanha = diaBsb(new Date(agora.getTime() + 86400_000))
+  if (/\bhoje nao\b|\bnao (posso|consigo|da|vai dar) hoje\b/.test(t)) p.semDia = hoje
+  else if (/\b(amanha nao|nao (posso|consigo|da|vai dar) amanha)\b/.test(t)) p.semDia = amanha
+  else if (/\bhoje\b/.test(t)) p.dia = hoje
+  else if (/\bamanha\b/.test(t)) p.dia = amanha
+  const s = SEMANA_RE.findIndex((r) => r.test(t))
+  if (s >= 0) p.semana = s
+  if (/\b(de|pela|na|a) manha\b|\bmais cedo\b/.test(t)) p.periodo = "manha"
+  else if (/\btarde\b/.test(t) && !/\b(boa tarde|mais tarde)\b/.test(t)) p.periodo = "tarde"
+  else if (/\bnoite\b|\bfim do dia\b/.test(t) && !/\bboa noite\b/.test(t)) p.periodo = "noite"
+  const h = t.match(/\b(\d{1,2})\s*(?:h|hs|hrs|horas?|:)\s*(\d{2})?\b/) ?? t.match(/\b(?:as|umas)\s+(\d{1,2})()\b/)
+  if (h) {
+    let hora = Number(h[1])
+    if (hora >= 1 && hora <= 8) hora += 12 // "às 3" é 15h: ela não atende de madrugada
+    if (hora < 24) p.minutos = hora * 60 + Number(h[2] || 0)
+  }
+  return Object.keys(p).length ? p : null
+}
+
+function combina(d: Date, p: Preferencia) {
+  const m = minutosBsb(d)
+  if (p.semDia && diaBsb(d) === p.semDia) return false
+  if (p.dia && diaBsb(d) !== p.dia) return false
+  if (p.semana !== undefined && bsb(d).getUTCDay() !== p.semana) return false
+  if (p.periodo === "manha" && m >= 720) return false
+  if (p.periodo === "tarde" && (m < 720 || m >= 1080)) return false
+  if (p.periodo === "noite" && m < 1080) return false
+  if (p.minutos !== undefined && m !== p.minutos) return false
+  return true
+}
+
+const SIM = /\b(sim|s|ss|pode|ok|okay|blz|beleza|ta bom|tudo bem|perfeito|fechado|fechou|quero|claro|confirmo|confirmado|isso|serve|otimo|bora|vamos|combinado|certo|maravilha)\b/
+const NAO = /\b(nao|n|nn|outro|outra|mais tarde|mais cedo|tem depois)\b/
+
+// ---- A conversa ----
+
+const parar = (estado: Estado, motivo: string, mensagens: string[] = []): Saida => ({
+  mensagens,
+  estado: { ...estado, passo: "humano", motivo },
+})
+
+const JA_RESPONDO = "Meu bem, quero ver isso com calma para te responder direitinho. Já te chamo por aqui 💜"
+
+function abertura(c: Contexto): string[] {
+  return [
+    `Oi, meu bem, ${saudacao(c.horaLocal)}! Tudo bem com você?`,
+    "Vou te explicar como funciona a tiragem Além dos Sentimentos. Ela é uma tiragem de 6 perguntas, incluindo o tarô e o baralho cigano.",
+    "No tarô a gente vê as energias e os sentimentos aprofundados, e no baralho cigano vemos os acontecimentos e o que tem para acontecer.",
+    "As formas de entrega são foto e áudio, ou vídeos gravados separadamente no momento da sua leitura. Qual você prefere?",
+  ]
+}
+
+function pedirDados(): string[] {
+  return [
+    "Perfeito, meu bem! Vou precisar do seu nome completo e data de nascimento. E, se você tiver, os dele também.",
+    "Se quiser, me envia também um breve relato, por exemplo: somos namorados, somos casados, somos crush. Isso ajuda muito no detalhamento.",
+    "E vou precisar também do comprovante de pagamento para confirmar o seu agendamento.",
+    PRECO,
+    "Qual forma de pagamento você prefere, link de pagamento ou Pix?",
+  ]
+}
+
+function oferecer(estado: Estado, c: Contexto, livres: Date[], antes = ""): Saida {
+  const d = livres[0]
+  if (!d) return parar(estado, "sem horário livre para oferecer", [JA_RESPONDO])
+  const quando = falarHorario(d, c.agora, c.foraDoBrasil)
+  return {
+    mensagens: [`${antes}Tenho horário ${quando}. Pode ser?`],
+    estado: { ...estado, passo: "horario", horario: d.toISOString() },
+  }
+}
+
+export function responder(estado: Estado, entradas: Entrada[], c: Contexto): Saida {
+  const t = normalizar(entradas.map((e) => e.texto).filter(Boolean).join(" \n "))
+  const audio = entradas.some((e) => e.tipo === "audio")
+  const arquivo = entradas.some((e) => e.tipo === "imagem" || e.tipo === "documento")
+  const tentativas = estado.tentativas ?? 0
+
+  if (estado.passo === "humano" || estado.passo === "fim") return { mensagens: [], estado }
+
+  // Travas que valem em qualquer ponto da conversa
+  if (RISCO.test(t)) {
+    return parar(estado, "URGENTE: falou em se machucar", [
+      "Meu bem, li o que você escreveu e quero falar com você com calma. Se você estiver pensando em se machucar, liga agora para o CVV, no 188. É de graça e atende 24 horas 💜",
+    ])
+  }
+  if (ROBO.test(t)) return parar(estado, "perguntou se é robô") // sem resposta: ela mesma responde
+  if (DELICADO.test(t)) return parar(estado, "assunto delicado", [JA_RESPONDO])
+  if (RECLAMA.test(t)) return parar(estado, "reclamação", [JA_RESPONDO])
+
+  if (estado.passo === "inicio") {
+    return { mensagens: abertura(c), estado: { ...estado, passo: "formato", tentativas: 0 } }
+  }
+
+  if (DESISTE.test(t) && !PIX.test(t)) {
+    return parar(estado, "não quis agora", ["Tudo bem, meu bem! Quando quiser, é só me chamar 💜"])
+  }
+
+  if (estado.passo === "formato") {
+    const f = lerFormato(t)
+    if (f === "Foto e áudio" || f === "Vídeo gravado") {
+      return { mensagens: pedirDados(), estado: { ...estado, passo: "dados", formato: f, tentativas: 0, temData: DATA.test(t) } }
+    }
+    if (tentativas >= 2) return parar(estado, "não escolheu o formato", [JA_RESPONDO])
+    const de = { ...estado, tentativas: tentativas + 1 }
+    if (PRECO_RE.test(t)) return { mensagens: [PRECO, "Você prefere foto e áudio ou vídeos?"], estado: de }
+    if (f === "duvida" || f === "tanto-faz") {
+      return {
+        mensagens: [
+          "As duas são a mesma leitura, meu bem, com as 6 perguntas. Na foto e áudio eu te mando a foto das cartas e explico por áudio. Nos vídeos, você vê as cartas enquanto eu explico.",
+          "Qual você prefere?",
+        ],
+        estado: de,
+      }
+    }
+    if (audio) return parar(estado, "mandou áudio", [JA_RESPONDO])
+    if (t.includes("?")) return parar(estado, "fez uma pergunta fora do fluxo", [JA_RESPONDO])
+    if (tentativas >= 1) return parar(estado, "não escolheu o formato", [JA_RESPONDO])
+    return { mensagens: ["Me diz só qual você prefere, meu bem: foto e áudio ou vídeos?"], estado: de }
+  }
+
+  if (estado.passo === "dados") {
+    const de: Estado = { ...estado, temData: estado.temData || DATA.test(t) }
+    // Pix ganha do link: "não quero link, quero pix"
+    if (PIX.test(t)) return oferecer({ ...de, tentativas: 0, recusados: [] }, c, c.livres, "Perfeito, meu bem! ")
+    if (LINK.test(t)) {
+      return parar(de, "quer link de pagamento", [
+        "Claro, meu bem! No link tem um acréscimo de 3 a 5%, que é do banco, tá? Já te envio por aqui.",
+      ])
+    }
+    if (PRECO_RE.test(t)) return { mensagens: [PRECO, "Você prefere Pix ou link de pagamento?"], estado: de }
+    // Nome, datas e relato: só espera ela terminar. Se não falar do pagamento, pergunta uma vez.
+    return { mensagens: [], estado: de, lembrarEmMin: estado.lembrou ? undefined : 3 }
+  }
+
+  if (estado.passo === "horario") {
+    const de: Estado = { ...estado, temData: estado.temData || DATA.test(t) }
+    const oferecido = de.horario ? new Date(de.horario) : null
+    const recusados = de.recusados ?? []
+    // Data de nascimento no meio não pode virar horário ("nasci às 3h de 10/05/1990")
+    const pref = DATA.test(t) ? null : lerPreferencia(t, c.agora)
+    const aceitou = oferecido && (pref ? combina(oferecido, pref) && !NAO.test(t) : SIM.test(t) && !NAO.test(t))
+
+    if (aceitou) {
+      if (!c.livres.some((d) => d.getTime() === oferecido.getTime())) {
+        return oferecer(de, c, c.livres, "Meu bem, esse horário acabou de ser preenchido. ")
+      }
+      const msgs = ["Perfeito, meu bem! Vou te enviar a chave. Ela é CNPJ.", c.chavePix]
+      if (!de.temData) msgs.push("E não esquece de me mandar o seu nome completo e a data de nascimento, tá?")
+      return { mensagens: msgs, estado: { ...de, passo: "comprovante", tentativas: 0 } }
+    }
+    if (pref || NAO.test(t)) {
+      if (recusados.length >= 3) return parar(de, "não achou horário que servisse", [JA_RESPONDO])
+      const novos = de.horario ? [...recusados, de.horario] : recusados
+      let resto = c.livres.filter((d) => !novos.includes(d.toISOString()))
+      if (/\bmais tarde\b/.test(t) && oferecido) resto = resto.filter((d) => d > oferecido)
+      const certos = pref ? resto.filter((d) => combina(d, pref)) : resto
+      const seguinte = { ...de, recusados: novos, tentativas: 0 }
+      if (certos.length) return oferecer(seguinte, c, certos)
+      // Não tem o que ela pediu: oferece o mais perto do horário pedido, ou o próximo livre
+      const alvo = pref?.minutos
+      const perto = alvo === undefined ? resto : resto
+        .filter((d) => combina(d, { ...pref, minutos: undefined }))
+        .sort((a, b) => Math.abs(minutosBsb(a) - alvo) - Math.abs(minutosBsb(b) - alvo))
+      return oferecer(seguinte, c, perto.length ? perto : resto, "Nesse eu não tenho, meu bem. ")
+    }
+    if (DATA.test(t) || (audio && !t)) return { mensagens: [], estado: de } // ainda mandando os dados
+    if (t.includes("?") || tentativas >= 1) return parar(de, "não entendi a resposta do horário", [JA_RESPONDO])
+    return {
+      mensagens: oferecido ? [`Posso deixar ${falarHorario(oferecido, c.agora, c.foraDoBrasil)} para você, meu bem?`] : [],
+      estado: { ...de, tentativas: tentativas + 1 },
+    }
+  }
+
+  // comprovante
+  const de: Estado = { ...estado, temData: estado.temData || DATA.test(t) }
+  if (arquivo) {
+    const quando = de.horario ? falarHorario(new Date(de.horario), c.agora, c.foraDoBrasil) : ""
+    // Nunca diz "pagamento confirmado": quem confere é ela
+    return {
+      mensagens: [`Recebi, meu bem! Assim que eu conferir o pagamento, te confirmo o horário${quando ? ` de ${quando}` : ""} 💜`],
+      estado: { ...de, passo: "fim", motivo: "comprovante para conferir" },
+    }
+  }
+  if (/\b(paguei|pago|ja fiz|transferi|enviei o pix|fiz o pix)\b/.test(t) && !de.pediuComprovante) {
+    return { mensagens: ["Me manda o comprovante por aqui, por favor, meu bem?"], estado: { ...de, pediuComprovante: true } }
+  }
+  if (t.includes("?")) return parar(de, "dúvida na hora de pagar", [JA_RESPONDO])
+  return { mensagens: [], estado: de }
+}
+
+/** Ela mandou os dados e não disse como quer pagar: pergunta uma única vez. */
+export function lembrete(estado: Estado): Saida {
+  if (estado.passo !== "dados" || estado.lembrou) return { mensagens: [], estado }
+  return {
+    mensagens: ["Me diz só mais uma coisa, meu bem: você prefere Pix ou link de pagamento?"],
+    estado: { ...estado, lembrou: true },
+  }
+}
+
+/** Inícios livres: dentro do expediente, fora da pausa e do que já está ocupado. */
+export function horariosLivres(
+  expediente: { dayOfWeek: number; startTime: string; endTime: string; active: boolean; lunchStart: string | null; lunchEnd: string | null }[],
+  ocupados: { startTime: Date; endTime: Date }[],
+  duracaoMin: number,
+  agora: Date,
+  dias = 14,
+): Date[] {
+  const min = (s: string) => { const [h, m] = s.split(":").map(Number); return h * 60 + m }
+  const cedo = agora.getTime() + 60 * 60_000 // pelo menos 1 hora de antecedência
+  const out: Date[] = []
+  for (let i = 0; i < dias; i++) {
+    const ymd = diaBsb(new Date(agora.getTime() + i * 86400_000))
+    const semana = new Date(`${ymd}T12:00:00Z`).getUTCDay()
+    const e = expediente.find((x) => x.active && x.dayOfWeek === semana)
+    if (!e) continue
+    const turnos = e.lunchStart && e.lunchEnd
+      ? [[min(e.startTime), min(e.lunchStart)], [min(e.lunchEnd), min(e.endTime)]]
+      : [[min(e.startTime), min(e.endTime)]]
+    const zero = Date.parse(`${ymd}T00:00:00-03:00`)
+    for (const [ini, fim] of turnos) {
+      for (let m = ini; m + duracaoMin <= fim; m += 30) {
+        const s = zero + m * 60_000
+        const f = s + duracaoMin * 60_000
+        if (s < cedo || ocupados.some((o) => s < o.endTime.getTime() && f > o.startTime.getTime())) continue
+        out.push(new Date(s))
+      }
+    }
+  }
+  return out
+}

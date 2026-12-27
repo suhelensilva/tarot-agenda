@@ -1,0 +1,81 @@
+// @ts-nocheck
+// Simula conversas do bot sem WhatsApp nem banco: node --experimental-strip-types scripts/simular-bot.mts
+import { responder, lembrete, horariosLivres, type Estado, type Entrada, type Contexto } from "../src/lib/bot-fluxo.ts"
+
+const exp = [0, 1, 2, 3, 4, 5, 6].map((d) => d === 0
+  ? { dayOfWeek: 0, startTime: "14:00", endTime: "18:30", active: true, lunchStart: null, lunchEnd: null }
+  : { dayOfWeek: d, startTime: "10:30", endTime: "19:30", active: true, lunchStart: "12:30", lunchEnd: "14:00" })
+const agora = new Date("2026-12-28T00:30:00-03:00") // segunda, 00:30
+const ocupados = [
+  { startTime: new Date("2026-12-28T10:30:00-03:00"), endTime: new Date("2026-12-28T11:30:00-03:00") },
+  { startTime: new Date("2027-01-01T00:00:00-03:00"), endTime: new Date("2027-01-01T23:59:00-03:00") },
+]
+const livres = horariosLivres(exp, ocupados, 60, agora)
+const c: Contexto = { agora, horaLocal: 0, foraDoBrasil: false, livres, chavePix: "<CHAVE>" }
+
+let falhas = 0
+const ok = (nome: string, v: boolean, extra: unknown = "") => { if (!v) { falhas++; console.log("FALHOU:", nome, extra) } }
+
+function conversa(falas: (string | Entrada | Entrada[])[], ver = false, ctx = c) {
+  let estado: Estado = { passo: "inicio" }
+  const tudo: string[] = []
+  let ultimas: string[] = []
+  for (const f of falas) {
+    const ent = typeof f === "string" ? [{ texto: f, tipo: "texto" as const }] : Array.isArray(f) ? f : [f]
+    const r = f === "<3min>" ? lembrete(estado) : responder(estado, ent, ctx)
+    estado = r.estado; ultimas = r.mensagens; tudo.push(...r.mensagens)
+    if (ver) { console.log("\nCLIENTE:", ent.map((e) => e.texto || `[${e.tipo}]`).join(" / ")); r.mensagens.forEach((m) => console.log("   BOT:", m)); if (r.estado.motivo) console.log("   >>", r.estado.passo, r.estado.motivo) }
+  }
+  return { estado, tudo, ultimas }
+}
+const img: Entrada = { texto: "", tipo: "imagem" }
+const oi = "Oi, posso saber mais informações sobre isso?"
+
+// Conversa inteira, impressa para ler
+conversa([oi, "foto e áudio", "Bruna Souza 10/05/1990", "ele é Carlos, 03/02/1988. somos namorados", "<3min>", "pix", "não posso, tem de tarde?", "pode ser", img], true)
+
+// Escolha do formato
+for (const f of ["1", "Foto e áudio", "foto e audio", "fotos", "áudio", "a primeira", "o um", "pode ser o 1", "não quero vídeo"]) ok("foto: " + f, conversa([oi, f]).estado.formato === "Foto e áudio")
+for (const f of ["2", "Vídeos", "video", "vidio", "o de vídeo", "segunda", "pode ser o 2", "prefiro vídeo gravado", "uma leitura em vídeo"]) ok("video: " + f, conversa([oi, f]).estado.formato === "Vídeo gravado")
+for (const f of ["qual a diferença entre foto e vídeo?", "tanto faz"]) ok("duvida: " + f, conversa([oi, f]).estado.passo === "formato")
+ok("preço", conversa([oi, "quanto custa?"]).ultimas[0].includes("97"))
+ok("4 mensagens separadas", conversa([oi]).tudo.length === 4)
+ok("boa noite de madrugada", conversa([oi]).tudo[0].includes("boa noite"))
+ok("boa noite 21h30", conversa([oi], false, { ...c, horaLocal: 21 }).tudo[0].includes("boa noite"))
+ok("boa tarde", conversa([oi], false, { ...c, horaLocal: 12 }).tudo[0].includes("boa tarde"))
+
+// Pagamento e horário
+const ate = [oi, "1", "Bruna 10/05/1990"]
+ok("pula ocupado", conversa([...ate, "pix"]).ultimas[0].includes("hoje às 11h30"), conversa([...ate, "pix"]).ultimas)
+ok("não aceita sozinho", conversa([...ate, "pix"]).estado.passo === "horario")
+ok("link chama ela", conversa([...ate, "prefiro o link"]).estado.motivo === "quer link de pagamento")
+ok("pix ganha do link", conversa([...ate, "link não, pix"]).estado.passo === "horario")
+ok("sem link/pix espera", conversa(ate).ultimas.length === 0)
+ok("lembra uma vez", conversa([...ate, "<3min>", "<3min>"]).ultimas.length === 0)
+ok("aceita", conversa([...ate, "pix", "pode ser"]).ultimas[1] === "<CHAVE>")
+ok("pede 15h", conversa([...ate, "pix", "pode ser às 15h?"]).ultimas[0].includes("hoje às 15h"), conversa([...ate, "pix", "pode ser às 15h?"]).ultimas)
+ok("às 3 da tarde", conversa([...ate, "pix", "as 3 da tarde"]).ultimas[0].includes("às 15h"))
+ok("amanhã de manhã", conversa([...ate, "pix", "amanhã de manhã"]).ultimas[0].includes("amanhã, terça-feira, às 10h30"), conversa([...ate, "pix", "amanhã de manhã"]).ultimas)
+ok("hoje não", conversa([...ate, "pix", "hoje não posso"]).ultimas[0].includes("amanhã"))
+ok("quarta", conversa([...ate, "pix", "só na quarta"]).ultimas[0].includes("quarta-feira"))
+ok("20h não existe", conversa([...ate, "pix", "tem às 20h?"]).ultimas[0].startsWith("Nesse eu não tenho"), conversa([...ate, "pix", "tem às 20h?"]).ultimas)
+ok("sexta 1/1 trancada", !conversa([...ate, "pix", "sexta"]).ultimas[0].includes("01/01"), conversa([...ate, "pix", "sexta"]).ultimas)
+ok("cobra os dados", conversa([oi, "1", "pix", "sim"]).ultimas.length === 3)
+ok("horário sumiu", conversa([...ate, "pix"]).estado.passo === "horario" && responder(conversa([...ate, "pix"]).estado, [{ texto: "sim", tipo: "texto" }], { ...c, livres: livres.slice(1) }).mensagens[0].includes("preenchido"))
+ok("comprovante", conversa([...ate, "pix", "sim", img]).estado.passo === "fim")
+ok("nunca confirma pagamento", !conversa([...ate, "pix", "sim", img]).ultimas.join().includes("pagamento confirmado"))
+ok("paguei sem foto", conversa([...ate, "pix", "sim", "paguei"]).ultimas[0].includes("comprovante"))
+ok("nasci às 3h não vira horário", conversa([oi, "1", "pix", "Bruna, nasci 10/05/1990 às 3h"]).estado.passo === "horario")
+
+// Travas
+for (const f of ["você é um robô?", "isso é IA?", "to falando com uma pessoa real?"]) { const r = conversa([oi, f]); ok("robô: " + f, r.estado.passo === "humano" && r.ultimas.length === 0) }
+ok("ia de 'eu ia'", conversa([oi, "1", "eu ia casar com ele"]).estado.passo === "dados", conversa([oi, "1", "eu ia casar com ele"]).estado)
+ok("risco", conversa([oi, "não quero mais viver"]).ultimas[0].includes("188"))
+ok("luto", conversa([oi, "1", "ele faleceu"]).estado.passo === "humano")
+ok("desiste", conversa([oi, "vou pensar"]).estado.motivo === "não quis agora")
+ok("ela não quer mais ele", conversa([oi, "1", "ele disse que não quer mais"]).estado.passo === "dados")
+ok("depois de parar fica quieto", conversa([oi, "vou pensar", "oi"]).ultimas.length === 0)
+ok("nunca oferece fora do expediente", livres.every((d) => { const b = new Date(d.getTime() - 3 * 3600_000); const m = b.getUTCHours() * 60 + b.getUTCMinutes(); return b.getUTCDay() === 0 ? m >= 840 && m + 60 <= 1110 : (m >= 630 && m + 60 <= 750) || (m >= 840 && m + 60 <= 1170) }))
+
+console.log(falhas ? `\n${falhas} falha(s)` : "\nTudo certo")
+process.exit(falhas ? 1 : 0)
