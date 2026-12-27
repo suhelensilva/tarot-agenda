@@ -92,6 +92,18 @@ ok("amanhã antes das 15h", conversa([...ate, "pix", "amanhã antes das 15h"]).u
   ok("não, quero 15h", u("não, quero às 15h").includes("Fica amanhã, segunda-feira, às 15h"), u("não, quero às 15h"))
   ok("terça e depois às 16h fica na terça", u("terça", "às 16h").includes("Fica terça-feira, dia 29/12, às 16h"), u("terça", "às 16h"))
   ok("tem às 20h no dia", u("tem amanhã às 20h?").includes("Nesse eu não tenho, meu bem. Tenho horário amanhã, segunda-feira, às 18h30"), u("tem amanhã às 20h?"))
+  for (const f of ["queria para antes", "queria pra antes", "não tem antes?", "tem mais cedo?"]) ok("antes: " + f, u(f).startsWith("Esse é o primeiro"), u(f))
+  for (const f of ["queria para agora", "queria pra agora", "tem agora?", "é urgente", "não tem agora?", "queria para hoje", "queria pra hoje", "não tem para hoje?", "você não tem para hoje?", "vc não tem pra hoje", "tem hoje?", "hoje não tem?", "queria para hoje de tarde", "preciso o quanto antes"]) ok("hoje cheio: " + f, u(f) === "Hoje eu não tenho mais horário, meu bem. O primeiro que eu tenho é amanhã, segunda-feira, às 10h30. Pode ser?", u(f))
+  ok("hoje cheio e aceita", u("não tem para hoje?", "pode ser então").includes("<CHAVE>"), u("não tem para hoje?", "pode ser então"))
+  const cy = { ...cx, livres: horariosLivres(exp, [], 60, ag) } // domingo com a tarde livre
+  const v = (...f: string[]) => conversa([...b, ...f], false, cy).ultimas.join(" | ")
+  for (const f of ["queria para agora", "tem agora?", "é urgente"]) ok("hoje livre: " + f, v(f) === "O mais cedo que eu tenho é hoje às 14h, meu bem. Pode ser?", v(f))
+  for (const f of ["queria para hoje", "não tem para hoje?", "tem hoje?"]) ok("volta para hoje: " + f, v("só amanhã", f).includes("hoje às 14h"), v("só amanhã", f))
+  ok("agora não posso", !v("agora não posso").includes("mais cedo que eu tenho"), v("agora não posso"))
+  ok("hoje não posso", v("hoje não posso").includes("amanhã"), v("hoje não posso"))
+  ok("tem para hoje no começo", conversa([oi, "tem para hoje?"], false, cy).ultimas.join("|") === "O mais cedo que eu tenho é hoje às 14h, meu bem.|Você prefere foto e áudio ou vídeos?")
+  ok("queria pra hoje nos dados", conversa([oi, "1", "queria para hoje"], false, cx).ultimas[0].startsWith("Hoje eu não tenho mais"))
+  for (const f of ["ele tem outra agora", "hoje ele me bloqueou", "quero saber o que ele sente agora", "a gente conversou hoje"]) ok("relato: " + f, conversa([oi, "1", f], false, cx).ultimas.length === 0, conversa([oi, "1", f], false, cx).ultimas)
   ok("desiste depois de muita volta", conversa([...b, "não", "não", "não", "não", "não", "não", "não"], false, cx).estado.passo === "humano")
 }
 ok("cobra os dados", conversa([oi, "1", "pix", "sim"]).ultimas.length === 3)

@@ -97,8 +97,8 @@ export function lerPreferencia(t: string, agora: Date): Preferencia | null {
   const p: Preferencia = {}
   const hoje = diaBsb(agora)
   const amanha = diaBsb(new Date(agora.getTime() + 86400_000))
-  if (/\bhoje nao\b|\bnao (posso|consigo|da|vai dar) hoje\b/.test(t)) p.semDia = hoje
-  else if (/\b(amanhas? nao|nao (posso|consigo|da|vai dar) amanhas?)\b/.test(t)) p.semDia = amanha
+  if (/\bhoje nao\b(?! (tem|teria|tinha|sobrou))|\bnao (posso|consigo|da|vai dar) hoje\b/.test(t)) p.semDia = hoje
+  else if (/\b(amanhas? nao(?! (tem|teria|tinha|sobrou))|nao (posso|consigo|da|vai dar) amanhas?)\b/.test(t)) p.semDia = amanha
   else if (/\bhoje\b/.test(t)) p.dia = hoje
   else if (/\b(amanhas?|amanh|amnha|amanna)\b/.test(t)) p.dia = amanha
   const s = SEMANA_RE.findIndex((r) => r.test(t))
@@ -151,6 +151,24 @@ export function lerPagamentoCurto(texto: string): "pix" | "link" | null {
   if (/^((pode ser|quero|prefiro) )?(o |a |no )?(numero |opcao )?(2|dois|segund[oa])$/.test(t)) return "link"
   if (/^(pode ser|pode|ok|okay|beleza|blz)( (pode ser|pode|ok))*$/.test(t) || normalizar(texto).replace(/[^a-z]/g, "") === "sim") return "pix"
   return null
+}
+
+// "queria para agora", "é urgente". Não vale "agora não posso" nem "agora sim".
+const AGORA = /\b(agora|urgente|urgencia|imediat\w*|o quanto antes|mais rapido possivel)\b/
+const AGORA_NAO = /\bagora (nao|sim)\b|\bnao (posso|consigo|da|vai dar) agora\b/
+export const querAgora = (t: string) => AGORA.test(t) && !AGORA_NAO.test(t)
+// Fora da hora de escolher horário, "hoje" e "agora" aparecem no relato ("ele tem outra agora").
+// Só conta quando é claramente pedido de horário.
+const PEDE_HOJE = /\b(pra|para|p|ainda) (hoje|agora)\b|\b(horario|vaga|agenda|atende|atender|atendimento|consegue|leitura|tiragem)\b[^.!?]{0,15}\b(hoje|agora)\b|\b(e|muito) urgente\b/
+
+/** Resposta honesta sobre hoje: o que ainda tem, ou o primeiro dia livre. */
+function sobreHoje(c: Contexto, livres = c.livres): { frase: string; d: Date } | null {
+  const d = livres[0]
+  if (!d) return null
+  const quando = falarHorario(d, c.agora, c.foraDoBrasil)
+  return diaBsb(d) === diaBsb(c.agora)
+    ? { d, frase: `O mais cedo que eu tenho é ${quando}, meu bem.` }
+    : { d, frase: `Hoje eu não tenho mais horário, meu bem. O primeiro que eu tenho é ${quando}.` }
 }
 
 // ---- A conversa ----
@@ -223,6 +241,10 @@ export function responder(estado: Estado, entradas: Entrada[], c: Contexto): Sai
     }
     // Respondeu o "tudo bem?" ou escreveu antes de ver a pergunta: não repete, só espera
     if (!f && !PRECO_RE.test(t) && (antes || soCumprimento(t))) return { mensagens: [], estado }
+    if (PEDE_HOJE.test(t)) {
+      const h = sobreHoje(c)
+      if (h) return { mensagens: [h.frase, "Você prefere foto e áudio ou vídeos?"], estado }
+    }
     if (tentativas >= 2) return parar(estado, "não escolheu o formato", [JA_RESPONDO])
     const de = { ...estado, tentativas: tentativas + 1 }
     if (PRECO_RE.test(t)) return { mensagens: [PRECO, "Você prefere foto e áudio ou vídeos?"], estado: de }
@@ -252,6 +274,10 @@ export function responder(estado: Estado, entradas: Entrada[], c: Contexto): Sai
       ])
     }
     if (PRECO_RE.test(t)) return { mensagens: [PRECO, "Você prefere Pix ou link de pagamento?"], estado: de }
+    if (PEDE_HOJE.test(t) && !de.lembrou) {
+      const h = sobreHoje(c)
+      if (h) return { mensagens: [h.frase, "Você prefere Pix ou link de pagamento?"], estado: { ...de, lembrou: true } }
+    }
     // Nome, datas e relato: só espera ela terminar. Se não falar do pagamento, pergunta uma vez.
     return { mensagens: [], estado: de, lembrarEmMin: estado.lembrou ? undefined : 3 }
   }
@@ -264,6 +290,13 @@ export function responder(estado: Estado, entradas: Entrada[], c: Contexto): Sai
     // Data de nascimento no meio não pode virar horário ("nasci às 3h de 10/05/1990")
     const pref = DATA.test(t) ? null : lerPreferencia(t, c.agora)
 
+    // "queria para agora", "não tem para hoje?": hoje se ainda tiver, senão o primeiro livre
+    const pedeHoje = pref?.dia === diaBsb(c.agora)
+    if (!DATA.test(t) && (querAgora(t) || (pedeHoje && !c.livres.some((d) => combina(d, { dia: pref?.dia }))))) {
+      const h = sobreHoje(c)
+      if (!h) return parar(de, "sem horário livre para oferecer", [JA_RESPONDO])
+      return { mensagens: [`${h.frase} Pode ser?`], estado: { ...de, horario: h.d.toISOString(), tentativas: 0 } }
+    }
     // "não tem nada antes?" é antes do que ele ofereceu: ou acha um mais cedo, ou diz que
     // esse é o primeiro. Nunca pula para um horário mais tarde.
     if (oferecido && /\b(antes|mais cedo|adiantar)\b/.test(t) && pref?.ate === undefined) {
