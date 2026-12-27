@@ -78,6 +78,22 @@ ok("antes e aceita", conversa([...ate, "pix", "não tem nada antes?", "pode ser"
 ok("antes, havendo", conversa([...ate, "pix", "amanhã de tarde", "tem mais cedo?"]).ultimas[0].includes("Tenho horário"), conversa([...ate, "pix", "amanhã de tarde", "tem mais cedo?"]).ultimas)
 ok("depois das 16h", conversa([...ate, "pix", "só depois das 16h"]).ultimas[0].includes("hoje às 16h"), conversa([...ate, "pix", "só depois das 16h"]).ultimas)
 ok("amanhã antes das 15h", conversa([...ate, "pix", "amanhã antes das 15h"]).ultimas[0].includes("amanhã, terça-feira, às 10h30"), conversa([...ate, "pix", "amanhã antes das 15h"]).ultimas)
+{ // a conversa do print de 27/12: domingo 10h26, primeiro livre é segunda 10h30
+  const ag = new Date("2026-12-27T10:26:00-03:00")
+  const hojeCheio = [{ startTime: new Date("2026-12-27T14:00:00-03:00"), endTime: new Date("2026-12-27T18:30:00-03:00") }]
+  const cx = { ...c, agora: ag, horaLocal: 10, livres: horariosLivres(exp, hojeCheio, 60, ag) }
+  const b = [oi, "2", "Bruna 10/05/1990", "pix"]
+  const u = (...f: string[]) => conversa([...b, ...f], false, cx).ultimas.join(" | ")
+  ok("print: oferece", u().includes("amanhã, segunda-feira, às 10h30"), u())
+  ok("print: antes", u("Pode sim, não tem nada antes?").startsWith("Esse é o primeiro"), u("Pode sim, não tem nada antes?"))
+  ok("print: 11 e volta 10h30", /Fica amanhã, segunda-feira, às 10h30.*<CHAVE>/.test(u("não", "quero as 10h30")), u("não", "quero as 10h30"))
+  ok("print: amanhãs as 11h", /Fica amanhã, segunda-feira, às 11h\..*<CHAVE>/.test(u("não", "só terça", "amanhãs as 11h então")), u("não", "só terça", "amanhãs as 11h então"))
+  ok("não posso às 10h30", u("não posso às 10h30").includes("amanhã, segunda-feira, às 11h."), u("não posso às 10h30"))
+  ok("não, quero 15h", u("não, quero às 15h").includes("Fica amanhã, segunda-feira, às 15h"), u("não, quero às 15h"))
+  ok("terça e depois às 16h fica na terça", u("terça", "às 16h").includes("Fica terça-feira, dia 29/12, às 16h"), u("terça", "às 16h"))
+  ok("tem às 20h no dia", u("tem amanhã às 20h?").includes("Nesse eu não tenho, meu bem. Tenho horário amanhã, segunda-feira, às 18h30"), u("tem amanhã às 20h?"))
+  ok("desiste depois de muita volta", conversa([...b, "não", "não", "não", "não", "não", "não", "não"], false, cx).estado.passo === "humano")
+}
 ok("cobra os dados", conversa([oi, "1", "pix", "sim"]).ultimas.length === 3)
 ok("horário sumiu", conversa([...ate, "pix"]).estado.passo === "horario" && responder(conversa([...ate, "pix"]).estado, [{ texto: "sim", tipo: "texto" }], { ...c, livres: livres.slice(1) }).mensagens[0].includes("preenchido"))
 ok("comprovante", conversa([...ate, "pix", "sim", img]).estado.passo === "fim")

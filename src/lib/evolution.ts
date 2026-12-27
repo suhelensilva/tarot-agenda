@@ -87,6 +87,15 @@ export async function sendText(instanceName: string, phone: string, text: string
   return res.json()
 }
 
+/** Mostra "digitando…" sem mandar nada. Se falhar, não atrapalha o envio. */
+export async function sendTyping(instanceName: string, phone: string, ms: number) {
+  await fetch(`${BASE_URL}/chat/sendPresence/${instanceName}`, {
+    method: "POST",
+    headers: headers(),
+    body: JSON.stringify({ number: phone.replace(/\D/g, ""), presence: "composing", delay: ms }),
+  }).catch(() => null)
+}
+
 /** Envia imagem (por URL pública) com legenda, mostrando "digitando…" antes. */
 export async function sendImage(instanceName: string, phone: string, mediaUrl: string, caption: string, delayMs?: number) {
   // Grupo vem como "1203...@g.us" e vai inteiro; número de pessoa vai só com dígitos

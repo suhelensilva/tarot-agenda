@@ -11,6 +11,7 @@ export type Estado = {
   temData?: boolean // já mandou alguma data de nascimento
   horario?: string // ISO do horário oferecido/aceito
   recusados?: string[] // horários oferecidos que ela não quis
+  voltas?: number // idas e vindas negociando horário
   tentativas?: number // vezes seguidas sem entender, no passo atual
   lembrou?: boolean // já perguntou de novo Pix ou link
   pediuComprovante?: boolean
@@ -97,9 +98,9 @@ export function lerPreferencia(t: string, agora: Date): Preferencia | null {
   const hoje = diaBsb(agora)
   const amanha = diaBsb(new Date(agora.getTime() + 86400_000))
   if (/\bhoje nao\b|\bnao (posso|consigo|da|vai dar) hoje\b/.test(t)) p.semDia = hoje
-  else if (/\b(amanha nao|nao (posso|consigo|da|vai dar) amanha)\b/.test(t)) p.semDia = amanha
+  else if (/\b(amanhas? nao|nao (posso|consigo|da|vai dar) amanhas?)\b/.test(t)) p.semDia = amanha
   else if (/\bhoje\b/.test(t)) p.dia = hoje
-  else if (/\bamanha\b/.test(t)) p.dia = amanha
+  else if (/\b(amanhas?|amanh|amnha|amanna)\b/.test(t)) p.dia = amanha
   const s = SEMANA_RE.findIndex((r) => r.test(t))
   if (s >= 0) p.semana = s
   if (/\b(de|pela|na|a) manha\b/.test(t)) p.periodo = "manha"
@@ -273,30 +274,51 @@ export function responder(estado: Estado, entradas: Entrada[], c: Contexto): Sai
         estado: { ...de, tentativas: 0 },
       }
     }
-    const aceitou = oferecido && (pref ? combina(oferecido, pref) && !NAO.test(t) : SIM.test(t) && !NAO.test(t))
-
-    if (aceitou) {
-      if (!c.livres.some((d) => d.getTime() === oferecido.getTime())) {
+    const fechar = (d: Date, antesDaChave: string): Saida => {
+      if (!c.livres.some((x) => x.getTime() === d.getTime())) {
         return oferecer(de, c, c.livres, "Meu bem, esse horário acabou de ser preenchido. ")
       }
-      const msgs = ["Perfeito, meu bem! Vou te enviar a chave. Ela é CNPJ.", c.chavePix]
+      const msgs = [`${antesDaChave}Vou te enviar a chave. Ela é CNPJ.`, c.chavePix]
       if (!de.temData) msgs.push("E não esquece de me mandar o seu nome completo e a data de nascimento, tá?")
-      return { mensagens: msgs, estado: { ...de, passo: "comprovante", tentativas: 0 } }
+      return { mensagens: msgs, estado: { ...de, passo: "comprovante", horario: d.toISOString(), tentativas: 0 } }
     }
-    if (pref || NAO.test(t)) {
-      if (recusados.length >= 3) return parar(de, "não achou horário que servisse", [JA_RESPONDO])
+    const nao = NAO.test(t)
+    if (oferecido && !nao && (pref ? combina(oferecido, pref) : SIM.test(t))) return fechar(oferecido, "Perfeito, meu bem! ")
+
+    // Recusou repetindo o próprio horário ("não posso às 10h30"): é só um não
+    const quer = pref && !(nao && oferecido && pref.minutos === minutosBsb(oferecido) && combina(oferecido, pref)) ? pref : null
+    if (quer || nao) {
+      if ((de.voltas ?? 0) >= 6) return parar(de, "não achou horário que servisse", [JA_RESPONDO])
+      const seguinte: Estado = { ...de, voltas: (de.voltas ?? 0) + 1, tentativas: 0 }
+
+      if (quer) {
+        // Pediu um horário: vale qualquer livre, mesmo um que o bot já tinha oferecido.
+        // Sem dizer o dia ("quero às 10h30"), procura primeiro no último dia citado e no mais próximo.
+        const outros = c.livres.filter((d) => !(nao && oferecido && d.getTime() === oferecido.getTime()))
+        const semDia = quer.dia === undefined && quer.semana === undefined && quer.semDia === undefined
+        const certos = outros.filter((d) => combina(d, quer))
+        const noDia = semDia && oferecido ? certos.filter((d) => diaBsb(d) === diaBsb(oferecido)) : []
+        const achou = noDia[0] ?? certos[0]
+        if (achou) {
+          // Disse a hora exata, sem perguntar: já está escolhido, não pergunta "pode ser?" de novo
+          const escolheu = quer.minutos !== undefined && !t.includes("?") && (!semDia || noDia.length > 0)
+          return escolheu
+            ? fechar(achou, `Perfeito, meu bem! Fica ${falarHorario(achou, c.agora, c.foraDoBrasil)}. `)
+            : oferecer(seguinte, c, [achou])
+        }
+        // Não tem: o mais perto da hora pedida (no mesmo dia, se der), ou o próximo livre
+        const alvo = quer.minutos ?? quer.ate ?? quer.desde
+        const solto = { ...quer, minutos: undefined, ate: undefined, desde: undefined, dia: quer.dia ?? (semDia && oferecido ? diaBsb(oferecido) : undefined) }
+        const perto = alvo === undefined ? [] : outros
+          .filter((d) => combina(d, solto))
+          .sort((x, y) => Math.abs(minutosBsb(x) - alvo) - Math.abs(minutosBsb(y) - alvo))
+        return oferecer(seguinte, c, perto.length ? perto : outros, "Nesse eu não tenho, meu bem. ")
+      }
+
       const novos = de.horario ? [...recusados, de.horario] : recusados
       let resto = c.livres.filter((d) => !novos.includes(d.toISOString()))
       if (/\bmais tarde\b/.test(t) && oferecido) resto = resto.filter((d) => d > oferecido)
-      const certos = pref ? resto.filter((d) => combina(d, pref)) : resto
-      const seguinte = { ...de, recusados: novos, tentativas: 0 }
-      if (certos.length) return oferecer(seguinte, c, certos)
-      // Não tem o que ela pediu: oferece o mais perto do horário pedido, ou o próximo livre
-      const alvo = pref?.minutos
-      const perto = alvo === undefined ? resto : resto
-        .filter((d) => combina(d, { ...pref, minutos: undefined }))
-        .sort((a, b) => Math.abs(minutosBsb(a) - alvo) - Math.abs(minutosBsb(b) - alvo))
-      return oferecer(seguinte, c, perto.length ? perto : resto, "Nesse eu não tenho, meu bem. ")
+      return oferecer({ ...seguinte, recusados: novos }, c, resto)
     }
     if (DATA.test(t) || (audio && !t)) return { mensagens: [], estado: de } // ainda mandando os dados
     if (t.includes("?") || tentativas >= 1) return parar(de, "não entendi a resposta do horário", [JA_RESPONDO])

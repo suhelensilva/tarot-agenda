@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma"
-import { sendText } from "@/lib/evolution"
+import { sendText, sendTyping } from "@/lib/evolution"
 import { intlPhone, localHour, randomBetween } from "@/lib/wa-queue"
 import { horariosLivres, lembrete, normalizar, responder, type Contexto, type Entrada, type Estado, type Saida } from "@/lib/bot-fluxo"
 
@@ -68,7 +68,7 @@ export async function receber(ev: EvoEvento): Promise<{ chatId: string; em: Date
     const chat = await prisma.waBotChat.findUnique({ where: onde })
     if (!chat || chat.outbox.some((o) => normalizar(o) === normalizar(entrada.texto))) return null
     const estado = chat.state as Estado
-    if (estado.passo && estado.passo !== "humano") {
+    if (estado.passo && estado.motivo !== "a Suhelen assumiu") {
       await prisma.waBotChat.update({
         where: { id: chat.id },
         data: { state: { ...estado, passo: "humano", motivo: "a Suhelen assumiu" }, inbox: [], remindAt: null },
@@ -116,23 +116,26 @@ async function contexto(userId: string, phone: string, s: { serviceId: string | 
 
 /** Manda uma por vez, com "digitando". Para na hora se ela assumir a conversa. */
 async function enviar(chat: { id: string; userId: string; phone: string }, r: Saida) {
-  await prisma.waBotChat.update({
-    where: { id: chat.id },
+  const gravou = await prisma.waBotChat.updateMany({
+    where: { id: chat.id, NOT: { state: { path: ["passo"], equals: "humano" } } }, // ela assumiu agora: não mexe
     data: { state: r.estado, remindAt: r.lembrarEmMin ? new Date(Date.now() + r.lembrarEmMin * 60_000) : null },
   })
-  if (!r.mensagens.length) return
+  if (!gravou.count || !r.mensagens.length) return
   const cfg = await prisma.whatsappConfig.findUnique({ where: { userId: chat.userId }, select: { instanceId: true } })
   if (!cfg) return
   for (const texto of r.mensagens) {
+    if (texto !== r.mensagens[0]) await dormir(randomBetween(2_000, 4_000)) // respiro entre uma e outra
+    // O "digitando" é separado do envio para dar tempo de desistir: a checagem é logo antes de mandar
+    const digitando = Math.min(12_000, 2_500 + texto.length * 50) + randomBetween(0, 1_500)
+    void sendTyping(cfg.instanceId, chat.phone, digitando)
+    await dormir(digitando)
     const atual = await prisma.waBotChat.findUnique({ where: { id: chat.id }, select: { state: true, outbox: true } })
     if (!atual) return // recomeçou o teste no meio
     const e = atual.state as Estado
-    if (e.passo === "humano" && r.estado.passo !== "humano") return
+    if (e.passo === "humano" && (r.estado.passo !== "humano" || e.motivo !== r.estado.motivo)) return
     // Guarda antes de mandar: o aviso da própria mensagem pode chegar antes da resposta do envio
     await prisma.waBotChat.update({ where: { id: chat.id }, data: { outbox: [...atual.outbox, texto].slice(-30) } })
-    const digitando = Math.min(12_000, 2_500 + texto.length * 50) + randomBetween(0, 1_500)
-    if (texto !== r.mensagens[0]) await dormir(randomBetween(2_000, 4_000)) // respiro entre uma e outra
-    await sendText(cfg.instanceId, chat.phone, texto, digitando)
+    await sendText(cfg.instanceId, chat.phone, texto)
   }
   // Por SQL para não apagar o "a Suhelen assumiu" que pode ter chegado no meio
   await prisma.$executeRaw`update wa_bot_chats set "state" = "state" || ${JSON.stringify({ perguntouEm: new Date().toISOString() })}::jsonb where "id" = ${chat.id}`
