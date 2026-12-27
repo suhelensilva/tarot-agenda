@@ -13,6 +13,7 @@ export type Estado = {
   temData?: boolean // já mandou a data de nascimento DELA (a dele é opcional)
   dono?: "ela" | "ele" // de quem são os dados que ela está escrevendo
   passouValor?: boolean // já falou o preço: não repete sozinho
+  disseLink?: boolean // já falou quanto fica no link: não repete
   ofereceuPix?: "esperando" | "sim" // achou o link caro e o bot ofereceu o Pix
   pagamento?: "pix" | "link" // escolheu antes de chegar na hora
   enviouLink?: boolean // mandou o link das leituras e espera ela dizer qual quer
@@ -331,10 +332,12 @@ const SEIS = "São estas 6 perguntas, meu bem:\n1. O que ele realmente sente por
 const reais = (v: number) => `R$ ${v.toLocaleString("pt-BR", { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 })}`
 const acrescimo = (c: Contexto) => c.link ? `No link de pagamento fica ${reais(c.link.valor)}, por causa do acréscimo do banco.` : "No link de pagamento tem um acréscimo de 3 a 5%, que é do banco."
 const LINK_COM_ELA = "Claro, meu bem! No link tem um acréscimo de 3 a 5%, que é do banco, tá? Já te envio por aqui."
+/** O valor do link só na primeira vez; depois, só confirma. */
+const avisoLink = (e: Estado, c: Contexto) => e.disseLink ? "Então fica no link de pagamento." : acrescimo(c)
 /** A chave ou o link, conforme o que ela escolheu. */
 function cobranca(e: Estado, c: Contexto, antes: string): string[] {
   if (e.pagamento === "link" && c.link) {
-    return [`${antes}Vou te enviar o link de pagamento. Ele fica ${reais(c.link.valor)}, por causa do acréscimo do banco.`, c.link.url, "Assim que pagar, me manda o comprovante por aqui, tá bom?"]
+    return [`${antes}Vou te enviar o link de pagamento.${e.disseLink ? "" : ` Ele fica ${reais(c.link.valor)}, por causa do acréscimo do banco.`}`, c.link.url, "Assim que pagar, me manda o comprovante por aqui, tá bom?"]
   }
   return [`${antes}Vou te enviar a chave. Ela é CNPJ.`, c.chavePix]
 }
@@ -397,7 +400,8 @@ function interrupcao(t: string, estado: Estado, entradas: Entrada[], c: Contexto
     }
   }
   if (curto && /\bboleto\b/.test(t) && !PIX.test(t)) return volta("Boleto eu não trabalho, meu bem. Pode ser Pix ou link de pagamento, com cartão.")
-  if (curto && c.link && /\b(parcela\w*|dividir|em \d+ ?x|\d+ vezes)\b/.test(t)) return volta(`No link de pagamento você paga com cartão, meu bem, e as opções aparecem na tela. ${acrescimo(c)}`)
+  if (curto && c.link && /\b(parcela\w*|dividir|em \d+ ?x|\d+ vezes)\b/.test(t)) return volta(`No link de pagamento você paga com cartão, meu bem, e as opções aparecem na tela.${de.disseLink ? "" : ` ${acrescimo(c)}`}`)
+  if (curto && c.link && pedePreco(t) && LINK.test(t) && !PIX.test(t)) return volta(acrescimo(c)) // "quanto fica no link?"
   if (pedePreco(t)) { de.passouValor = true; return volta(PRECO_RESPOSTA) }
   if (curto) for (const [re, resposta] of SITE) {
     if (re.test(t) && (passo !== "dados" || t.includes("?")) && !/\b(ele|dele)\b/.test(t)) return volta(resposta)
@@ -480,6 +484,11 @@ function oferecerOpcoes(estado: Estado, c: Contexto, livres: Date[]): Saida {
 }
 
 export function responder(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
+  const r = decidir(anterior, entradas, c)
+  return r.mensagens.some((m) => m.includes("por causa do acréscimo do banco")) ? { ...r, estado: { ...r.estado, disseLink: true } } : r
+}
+
+function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
   const estado = anterior.passo === "inicio" && !entradas.some((e) => normalizar(e.texto).match(NASC)) ? anterior : anotar(anterior, entradas)
   const t = normalizar(entradas.map((e) => e.texto).filter(Boolean).join(" \n "))
   const audio = entradas.some((e) => e.tipo === "audio")
@@ -546,7 +555,7 @@ export function responder(anterior: Estado, entradas: Entrada[], c: Contexto): S
     if (estado.ofereceuPix === "esperando" && t && !soCumprimento(t.replace(/\b(sim|ok|ta|bom|certo)\b/g, "quero")) && !ESPERA.test(t)) {
       const de: Estado = { ...estado, ofereceuPix: "sim" }
       if (!NAO.test(t) && !LINK.test(t) && !t.includes("?") && !lerPreferencia(t, c.agora) && (SIM.test(t) || /\b(manda|mande|envia|quero|prefiro|aceito|melhor)\b/.test(t))) return noPix()
-      if (/^(nao|n|nn)[.! ]*$/.test(t)) return { mensagens: [`Tudo bem, meu bem! ${acrescimo(c)}`, retomar(de, c)], estado: de, retoma: true }
+      if (/^(nao|n|nn)[.! ]*$/.test(t)) return { mensagens: [`Tudo bem, meu bem! ${avisoLink(estado, c)}`, retomar(de, c)], estado: de, retoma: true }
       return responder(de, entradas, c)
     }
   }
@@ -571,8 +580,8 @@ export function responder(anterior: Estado, entradas: Entrada[], c: Contexto): S
   if (ESPERA.test(t) && t.length <= 50) return { mensagens: [], estado }
   if (/^[?\s]+$/.test(t)) return { mensagens: antes ? [] : [retomar(estado, c)], estado }
   if (SEM_PIX.test(t) && estado.passo !== "formato" && !/\bquero pix\b(?!.*nao)/.test(t.replace(SEM_PIX, ""))) {
-    if (c.link && estado.passo === "dados") return oferecer({ ...estado, pagamento: "link", tentativas: 0, recusados: [] }, c, c.livres, `Tudo bem, meu bem! ${acrescimo(c)} `)
-    if (c.link && estado.passo === "horario") return { mensagens: [`Tudo bem, meu bem! ${acrescimo(c)}`, retomar(estado, c)], estado: { ...estado, pagamento: "link" }, retoma: true }
+    if (c.link && estado.passo === "dados") return oferecer({ ...estado, pagamento: "link", tentativas: 0, recusados: [] }, c, c.livres, `Tudo bem, meu bem! ${avisoLink(estado, c)} `)
+    if (c.link && estado.passo === "horario") return { mensagens: [`Tudo bem, meu bem! ${avisoLink(estado, c)}`, retomar(estado, c)], estado: { ...estado, pagamento: "link" }, retoma: true }
     if (c.link) return { mensagens: cobranca({ ...estado, pagamento: "link" }, c, "Tudo bem, meu bem! "), estado: { ...estado, pagamento: "link" } }
     return parar(estado, "não paga por Pix", ["Tudo bem, meu bem! Tem o link de pagamento. Ele tem um acréscimo de 3 a 5%, que é do banco, tá? Já te envio por aqui."])
   }
@@ -586,7 +595,7 @@ export function responder(anterior: Estado, entradas: Entrada[], c: Contexto): S
     return { mensagens: ["Perfeito, meu bem! Pode ser no Pix, sim. Você prefere foto e áudio ou vídeos?"], estado: { ...estado, pagamento: "pix" } }
   }
   if (c.link && estado.passo === "formato" && !segue && LINK.test(t) && !/\b(boleto|parcela\w*|leituras?|jogos?)\b/.test(t) && !t.includes("?") && !PIX.test(t)) {
-    return { mensagens: [`Perfeito, meu bem! ${acrescimo(c)}`, "Você prefere foto e áudio ou vídeos?"], estado: { ...estado, pagamento: "link" }, retoma: true }
+    return { mensagens: [`Perfeito, meu bem! ${avisoLink(estado, c)}`, "Você prefere foto e áudio ou vídeos?"], estado: { ...estado, pagamento: "link" }, retoma: true }
   }
   if (!segue) {
     const i = interrupcao(t, estado, entradas, c)
@@ -625,7 +634,7 @@ export function responder(anterior: Estado, entradas: Entrada[], c: Contexto): S
     // Pix ganha do link: "não quero link, quero pix"
     if (PIX.test(t) || (curto === "pix" && !LINK.test(t))) return oferecer({ ...de, pagamento: "pix", tentativas: 0, recusados: [] }, c, c.livres, "Perfeito, meu bem! ")
     if (c.link && (LINK.test(t) || curto === "link")) {
-      return oferecer({ ...de, pagamento: "link", tentativas: 0, recusados: [] }, c, c.livres, `Claro, meu bem! ${acrescimo(c)} `)
+      return oferecer({ ...de, pagamento: "link", tentativas: 0, recusados: [] }, c, c.livres, `Claro, meu bem! ${avisoLink(de, c)} `)
     }
     if (LINK.test(t) || curto === "link") {
       return parar(de, "quer link de pagamento", [
@@ -719,7 +728,7 @@ export function responder(anterior: Estado, entradas: Entrada[], c: Contexto): S
       if (c.link) {
         const comLink: Estado = { ...de, pagamento: "link" }
         if (oferecido && !pref && !NAO.test(t) && SIM.test(t.replace(/\b(quero|pode)\b/g, " "))) { de.pagamento = "link"; return fechar(oferecido, "Perfeito, meu bem! ") }
-        return { mensagens: [`Claro, meu bem! ${acrescimo(c)}`, retomar(comLink, c)], estado: comLink, retoma: true }
+        return { mensagens: [`Claro, meu bem! ${avisoLink(de, c)}`, retomar(comLink, c)], estado: comLink, retoma: true }
       }
       return parar(de, "quer link de pagamento", [LINK_COM_ELA])
     }

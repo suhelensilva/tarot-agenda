@@ -317,11 +317,19 @@ ok("não troca ao dizer quando paga", conversa([...ate, "pix", "sim", "pago aman
     ok("desistiu depois do Pix encerra", k(...ate, ...a, "tá caro", "não, obrigada").estado.motivo === "não quis agora")
     ok("desistiu de vez encerra", k(...ate, ...a, "não vou querer, obrigada").estado.motivo === "não quis agora")
     ok("não no Pix continua no link", k(...ate, ...a, "tá caro", "não").estado.pagamento === "link" && !k(...ate, ...a, "tá caro", "não").estado.motivo, k(...ate, ...a, "tá caro", "não").ultimas)
-    ok("quer o link mesmo assim", k(...ate, ...a, "tá caro", "não, manda o link mesmo").ultimas.some((x) => x.includes("R$ 102")), k(...ate, ...a, "tá caro", "não, manda o link mesmo").ultimas)
-    ok("não tem pix volta ao link", k(...ate, ...a, "tá caro", "não tenho pix").ultimas[0].includes("R$ 102"), k(...ate, ...a, "tá caro", "não tenho pix").ultimas)
+    ok("quer o link mesmo assim", k(...ate, ...a, "tá caro", "não, manda o link mesmo").ultimas.some((x) => x.includes("link de pagamento")), k(...ate, ...a, "tá caro", "não, manda o link mesmo").ultimas)
+    ok("não tem pix volta ao link", k(...ate, ...a, "tá caro", "não tenho pix").ultimas[0].includes("link de pagamento"), k(...ate, ...a, "tá caro", "não tenho pix").ultimas)
     ok("comprovante depois de achar caro", !fim || k(...ate, ...a, "tá caro", img).estado.passo === "fim")
   }
   ok("caro no link até o fim", k(...ate, "link", "tá caro", "pode ser", "pode ser", img).estado.passo === "fim", k(...ate, "link", "tá caro", "pode ser", "pode ser").ultimas)
+  // o valor do link sai uma vez só na conversa
+  for (const f of [["link", "sim"], ["cartão", "pode ser"], ["não tenho pix", "sim"], ["link", "não", "2", "link"], ["pix", "posso pagar no cartão?", "sim"], ["link", "sim", "manda o link de novo"], ["link", "tá caro", "não", "sim"], ["link", "pode parcelar?", "sim"], ["pix", "sim", "prefiro o link", "manda o link de novo"]]) {
+    const r = k(...ate, ...f), n = r.tudo.filter((x) => x.includes("R$ 102")).length
+    ok("valor do link uma vez: " + f.join(" / "), n === 1 && r.tudo.includes("<LINK>"), r.tudo.slice(-6))
+  }
+  ok("link antes de tudo, uma vez", k(oi, "quero pagar com link", "1", "Bruna Souza 10/05/1990", "sim").tudo.filter((x) => x.includes("R$ 102")).length === 1)
+  ok("print: link sem repetir", k(...ate, "link", "pode ser").ultimas[0] === "Perfeito, meu bem! Vou te enviar o link de pagamento.", k(...ate, "link", "pode ser").ultimas)
+  ok("perguntou de novo o valor do link", k(...ate, "link", "quanto fica no link?").ultimas[0].includes("R$ 102"), k(...ate, "link", "quanto fica no link?").ultimas)
   ok("caro sem link encerra", k(...ate, "pix", "tá caro").estado.motivo === "não quis agora")
   ok("aceita cartão no começo com link", k(oi, "aceita cartão?").ultimas[0].includes("R$ 102"))
 }
