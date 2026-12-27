@@ -236,6 +236,7 @@ export async function agendar(chat: { userId: string; phone: string }, e: Estado
       `Ela: ${nome}, nascimento ${br(e.nascimento)}`,
       e.nomeDele || e.nascimentoDele ? `Ele: ${e.nomeDele ?? "sem nome"}, nascimento ${br(e.nascimentoDele)}` : null,
       e.conferirDados ? "Conferir nome e nascimento dela: o bot não reconheceu tudo." : null,
+      e.quemEQuem ? "CONFERIR QUEM É QUEM: mandou os dois nomes sem dizer qual é o dela." : null,
       e.foto === "tem" ? "Mandou foto dele no WhatsApp (não sabe a data de nascimento)" : null,
       e.extras ? `Acrescentou ${e.extras} pergunta(s), R$ 20 cada` : null,
       e.perguntasDela?.length ? `Perguntas que ela quer na leitura: ${e.perguntasDela.join(" / ")}` : null,

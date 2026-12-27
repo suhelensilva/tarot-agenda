@@ -50,6 +50,7 @@ export type Estado = {
   nomeBonito?: string // com acento e maiúsculas, para o cadastro
   nomeDele?: string
   aguardaDados?: boolean // já mandou a chave e pediu o que faltava; a venda nunca espera por isso
+  quemEQuem?: boolean // mandou os dois nomes sem dizer qual é o dela: a Suhelen confere
   recebeu?: boolean // chegou o comprovante, falta dado dela para confirmar
   foto?: "nao" | "pediu" | "prometeu" | "tem" | "duvida" // foto dele, quando não sabe o nascimento. duvida = chegou foto depois da chave e pode ser o comprovante
   enviado?: string // a última chave ou link que mandou: não repete se só o horário mudar
@@ -455,7 +456,7 @@ function anotar(estado: Estado, entradas: Entrada[]): Estado {
         const certeza = nomes.length > 1 || (coladoNoEle && /[a-z]/.test(entrada.texto) && !/(amos|emos|ando|endo|indo|ado|ido|ei|ou|iu)$/.test(palavras)) || Boolean(data) || /\b(nome|chama|sobre)\b|\bdele\s*\|\s*e\b/.test(texto)
         // Acabou de perguntar o nome dele: vale "josé", sozinho e minúsculo
         const respondeu = Boolean(e.pediuDele && e.aguardaDados) && nomes.length === 1 && !/(amos|emos|ando|endo|indo|ado|ido|ei|ou|iu)$|^(precisa|precisava|obrigatorio|necessario|manda|envia|certeza|claro|beleza|blz|ele|dele|desculpa|jura|serio)$/.test(palavras)
-        if (!e.nomeDele && nomes[0] !== dela && !(e.pediuDele && RELACAO.test(palavras)) && (respondeu || (explicito && coladoNoEle && nomes.length <= 4 && !/(ando|endo|indo|ado|ido|ou|iu)$/.test(palavras)) || ((certeza || (e.pediuDele && nomes.length === 1)) && (comMaiuscula(palavras, entrada.texto) || (Boolean(data) && nomes.length > 1))))) e.nomeDele = embelezar(palavras, entrada.texto)
+        if (!e.nomeDele && nomes[0] !== dela && !(e.pediuDele && RELACAO.test(palavras)) && (respondeu || (explicito && coladoNoEle && nomes.length <= 4 && !/(ando|endo|indo|ado|ido|ou|iu)$/.test(palavras)) || ((certeza || (e.pediuDele && nomes.length === 1)) && (comMaiuscula(palavras, entrada.texto) || (Boolean(data) && nomes.length > 1) || (duplas && nomes.length > 1 && comMaiuscula(palavras.split(" ")[0], entrada.texto)))))) e.nomeDele = embelezar(palavras, entrada.texto)
         continue
       }
       // "Bruna" antes e "Souza" agora: junta. Só emenda se o bot pediu, senão pode ser o nome dele.
@@ -470,6 +471,7 @@ function anotar(estado: Estado, entradas: Entrada[]): Estado {
       e.nome = junto.join(" ")
       e.nomeCompleto = junto.length >= 2 && !(junto.length === 2 && junto.every((x) => COMPOSTO.test(x)))
     }
+    if (duplas && e.nome && e.nomeDele && !estado.nome && !new RegExp(DELE.source, "i").test(normalizar(entrada.texto)) && !new RegExp(MEU.source, "i").test(normalizar(entrada.texto))) e.quemEQuem = true
     // Guarda as palavras dela para a ficha, menos a escolha do pagamento e perguntas soltas
     const t = normalizar(entrada.texto)
     const contou = RELACAO.test(t) && !/^((ta|ok|certo|sim|obrigada|bom|entao|beleza|oi),? )+(amig[ao]|amor)[.! ]*$/.test(t)
@@ -865,6 +867,8 @@ function perguntasDela(t: string, e: Estado, entradas: Entrada[], c: Contexto): 
     const novo: Estado = { ...e, esperaPerguntas: true, perguntasDela: [...(e.perguntasDela ?? []), texto].slice(-12) }
     return { mensagens: [frase, retomar(novo, c)], estado: novo, retoma: true }
   }
+  // "então farei esta pergunta, substituir se ela já está com alguém"
+  if (/\bpergunta\b.{0,25}\bsubstitu\w+|\bsubstitu\w+.{0,25}\bpergunta\b/.test(t) && /\b(por|pela|no lugar|se|saber)\b.*\b(ele|ela|dele|dela|nos|eu|vou)\b/.test(t)) return anotada("Pode sim, meu bem! Já anotei a sua pergunta.")
   if (TROCA_PERGUNTA.test(t) && !/\b(leitura|tiragem|nao quero)\b/.test(t)) {
     // Já disse qual: "posso trocar a 4 por: ele tem outra?"
     if (/\b(por|pela|pelo|no lugar|colocar|saber)\b.*\b(ele|ela|dele|dela|nos|eu|vou|meu|minha)\b/.test(t)) return anotada("Pode sim, meu bem! Já anotei a sua pergunta.")

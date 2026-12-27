@@ -392,6 +392,18 @@ ok("não troca ao dizer quando paga", conversa([...ate, "pix", "sim", "pago aman
   ok("pagou e quer outro horário: ela assume", conversa([...base, img, "tem outro horário?"], false, c, true).estado.passo === "humano")
 }
 
+{ // conversa real de cliente antiga (27/12), com nomes trocados
+  const D = "Rogério de Almeida Prado \nNascimento  08/03/1976\n\nMarta cristina  da silva de Souza \nNascimento  22/09/1977"
+  const base = [oi, "foto", D, "pix", "sim"], q = "Então farei esta pergunta substituir se ela já está com alguém ou não ok"
+  const a = conversa(base, false, c, true).estado
+  ok("dois nomes: guarda os dois e avisa para conferir", a.nomeDele === "Marta Cristina da Silva de Souza" && a.nascimentoDele === "1977-09-22" && a.quemEQuem === true, a)
+  ok("disse quem é quem: sem aviso", !conversa([oi, "foto", "Marta Souza 22/09/1977\nele Rogério Prado 08/03/1976"], false, c, true).estado.quemEQuem)
+  for (const p of [[oi, "foto", D], base, [...base, "Amanhã vou estar no trabalho mas as 15:00 dou uma parada pra falar com vc..."]]) {
+    const r = conversa([...p, q], false, c, true)
+    ok("troca de pergunta não é troca de horário", r.ultimas[0] === "Pode sim, meu bem! Já anotei a sua pergunta." && r.estado.perguntasDela?.length === 1 && !r.ultimas.join().includes("horários:"), r.ultimas)
+  }
+}
+
 { // o que eles são
   const v = (...f: string[]) => conversa([oi, "1", ...f], false, c, true)
   const so = ["Bruna Souza 10/05/1990\nnome dele: José Roberto", "pix", "sim"]
