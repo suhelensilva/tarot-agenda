@@ -585,6 +585,18 @@ ok("não troca ao dizer quando paga", conversa([...ate, "pix", "sim", "pago aman
   ok("primeiro de março", conversa([oi, "1", "Bruna Souza primeiro de março de 1985"]).estado.nascimento === "1985-03-01")
   for (const f of ["31/02/1990", "45/13/1990"]) ok("data que não existe: " + f, !conversa([oi, "1", "Bruna Souza " + f]).estado.temData)
   for (const f of ["tenho 34 anos", "às 15h30", "51999887766", "43655746000146", "pode ser às 15h?", "amanhã 28/12"]) ok("não é data: " + f, arrumarData(f) === f, arrumarData(f))
+  // Ano impossível: corrige pela lógica, sem perguntar
+  for (const [f, certo] of [["14/12/1079", "1979-12-14"], ["14/12/1379", "1979-12-14"], ["14/12/1879", "1979-12-14"], ["14/12/2979", "1979-12-14"], ["14/12/2079", "1979-12-14"], ["14/12/979", "1979-12-14"], ["14121079", "1979-12-14"], ["14 de dezembro de 1079", "1979-12-14"], ["14/12/79", "1979-12-14"], ["10/05/1005", "2005-05-10"], ["10/05/2005", "2005-05-10"], ["10/05/05", "2005-05-10"], ["10/05/1945", "1945-05-10"]]) {
+    const e = conversa([oi, "1", "Bruna Souza " + f + "\nele: Carlos Lima " + f.replace("14", "15")], false, c, "foto").estado
+    ok("ano corrigido: " + f, e.nascimento === certo && e.nomeBonito === "Bruna Souza" && e.nascimentoDele === certo.replace("12-14", "12-15"), [e.nascimento, e.nascimentoDele, e.nomeBonito])
+  }
+  // Sem palpite certo: pergunta a data de novo
+  for (const f of ["10/05/2026", "10/05/26", "10/05/1909", "10/05/2022"]) {
+    const x = conversa([oi, "1", "Bruna Souza " + f, "<3min>"], false, c, "foto")
+    ok("ano sem palpite, pergunta: " + f, !x.estado.temData && x.ultimas.join().includes("data de nascimento"), [x.estado.nascimento, x.ultimas])
+  }
+  { const x = conversa([oi, "1", "Bruna Souza 10/05/199", "<3min>", "pix", "sim"], false, c, "foto")
+    ok("ano pela metade: pede a data depois da chave", !x.estado.temData && x.ultimas.includes("<CHAVE>") && x.ultimas.at(-1)!.includes("data de nascimento"), x.ultimas) }
   const r = conversa([oi, "1", "10.05.1990", "<3min>", "Bruna Souza"], false, c, "foto")
   ok("respondeu o nome: segue", r.ultimas[0] === "Perfeito, meu bem!" && r.ultimas[1].endsWith("Pix ou link de pagamento?") && r.estado.nomeBonito === "Bruna Souza", r.ultimas)
   ok("só o nome: lembra da data", conversa([oi, "1", "Bruna Souza", "<3min>"], false, c, "foto").ultimas[0] === "Me manda a sua data de nascimento, com dia, mês e ano, meu bem?")

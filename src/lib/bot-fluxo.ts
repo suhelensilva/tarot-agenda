@@ -371,18 +371,32 @@ export function arrumarData(texto: string): string {
     // 10 de maio de 1990, 10 mai 90, 10/mai/1990, 10maio1990
     .replace(new RegExp(`\\b(\\d{1,2})[\\s/.\\-]*(?:d[eo]\\s+)?${MES}${RESTO}\\.?[\\s/.,\\-]*(?:(?:de|do|do ano|do ano de)\\s+)?(\\d{4}|\\d{2})\\b`, "gi"),
       (_, d, m, a) => dma(d, String("jan fev mar abr mai jun jul ago set out nov dez".split(" ").indexOf(m.toLowerCase()) + 1), a))
+    // 10/05/990: faltou o 1
+    .replace(/(?<!\d)(\d{1,2})\s*[/.\-]\s*(\d{1,2})\s*[/.\-]\s*(9\d{2})(?!\d)/g, (_, d, m, a) => dma(d, m, "1" + a))
     // 1990-05-10
-    .replace(/\b((?:19|20)\d{2})[/.\-](\d{1,2})[/.\-](\d{1,2})\b/g, (_, a, m, d) => dma(d, m, a))
+    .replace(/\b((?:1\d|20)\d{2})[/.\-](\d{1,2})[/.\-](\d{1,2})\b/g, (_, a, m, d) => dma(d, m, a))
     // 10 do 5 de 1990, dia 10 mês 5 ano 1990
     .replace(/\b(\d{1,2})[\s,]+(?:d[eo]\s+)?(?:m[eê]s\s+)?(?:d[eo]\s+)?(\d{1,2})[\s,]+(?:d[eo]\s+)?(?:ano\s+)?(?:d[eo]\s+)?((?:19|20)\d{2})\b/gi, (_, d, m, a) => dma(d, m, a))
     // 10,05,1990  10|05|90  10_05_1990  10\05\1990  10 / 05 / 1990  10.05.90
     .replace(/(?<!\d)(\d{1,2})\s*[/.\-,|_\\]+\s*(\d{1,2})\s*[/.\-,|_\\]+\s*(\d{4}|\d{2})(?!\d)/g, (_, d, m, a) => dma(d, m, a))
     // 10051990, 10/051990, 1005 1990, 100590
-    .replace(/(?<!\d)(0[1-9]|[12]\d|3[01])[\s/.\-]?(0[1-9]|1[0-2])[\s/.\-]?((?:19|20)\d{2})(?!\d)/g, (_, d, m, a) => dma(d, m, a))
+    .replace(/(?<!\d)(0[1-9]|[12]\d|3[01])[\s/.\-]?(0[1-9]|1[0-2])[\s/.\-]?((?:19|20)\d{2}|1[0-8][3-9]\d)(?!\d)/g, (_, d, m, a) => dma(d, m, a))
     .replace(/(?<![\d/])(0[1-9]|[12]\d|3[01])(0[1-9]|1[0-2])(\d{2})(?![\d/])/g, (_, d, m, a) => dma(d, m, a))
 }
 
 const MESES = ["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"]
+/**
+ * O ano pela lógica: quem escreve tem entre 12 e 95 anos. Ano impossível é erro de digitação
+ * e o final está certo (1079, 1379, 1879, 2979 -> 1979). Sem um palpite único (2026, 1909): null, e o bot pergunta.
+ */
+function anoDeNascimento(a: string, hoje: number): number | null {
+  const cabe = (ano: number) => hoje - ano >= 12 && hoje - ano <= 95
+  const n = Number(a), fim = n % 100
+  if (a.length === 4 && cabe(n)) return n
+  if (cabe(1900 + fim)) return 1900 + fim
+  return cabe(2000 + fim) && !(a.length === 4 && a.startsWith("19")) ? 2000 + fim : null
+}
+
 /** Data brasileira escrita de qualquer jeito -> AAAA-MM-DD; null se não existe (45/13/1990). */
 export function lerNascimento(texto: string, agora = new Date()): string | null {
   const t = normalizar(texto)
@@ -391,10 +405,10 @@ export function lerNascimento(texto: string, agora = new Date()): string | null 
   let [d, m, a] = mes >= 0 ? [n[0], String(mes + 1), n[1]] : n
   if (n.length === 1 && n[0].length === 8) [d, m, a] = [n[0].slice(0, 2), n[0].slice(2, 4), n[0].slice(4)]
   if (!d || !m || !a) return null
-  let ano = Number(a)
-  if (a.length === 2) ano += ano > agora.getUTCFullYear() % 100 ? 1900 : 2000
+  const ano = anoDeNascimento(a, agora.getUTCFullYear())
+  if (!ano) return null
   const data = new Date(Date.UTC(ano, Number(m) - 1, Number(d)))
-  if (data.getUTCDate() !== Number(d) || data.getUTCMonth() !== Number(m) - 1 || ano < 1900 || data > agora) return null
+  if (data.getUTCDate() !== Number(d) || data.getUTCMonth() !== Number(m) - 1 || data > agora) return null
   return data.toISOString().slice(0, 10)
 }
 
