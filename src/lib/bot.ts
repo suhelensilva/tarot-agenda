@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma"
 import { sendText, sendTyping } from "@/lib/evolution"
 import { intlPhone, localHour, randomBetween } from "@/lib/wa-queue"
 import { PAUSA_MS } from "@/lib/expediente"
-import { aindaMandar, concluir, diaBsb, diasCheios, doContexto, horariosLivres, lembrete, lerLeitura, MINUTOS_EXTRA, normalizar, responder, totalDe, type Contexto, type Entrada, type Estado, type LeituraId, type Saida } from "@/lib/bot-fluxo"
+import { aindaMandar, esperaMs, pareceDados, concluir, diaBsb, diasCheios, doContexto, horariosLivres, lembrete, lerLeitura, MINUTOS_EXTRA, normalizar, responder, totalDe, type Contexto, type Entrada, type Estado, type LeituraId, type Saida } from "@/lib/bot-fluxo"
 
 // Liga as regras da conversa (bot-fluxo) ao WhatsApp e à agenda.
 // testPhones: começa com "testar bot". Os outros números só são atendidos com "aoVivo" ligado, e
@@ -10,8 +10,8 @@ import { aindaMandar, concluir, diaBsb, diasCheios, doContexto, horariosLivres, 
 // Com "aoVivo" desligado, ninguém mais é respondido; só fica anotado o número com quem ela falou.
 
 const ESPERA_MS = 8_000 // silêncio antes de responder, para ler tudo que ela mandou em pedaços
-const TRAVA_MS = 4 * 60_000
-const LIMITE_MS = 200_000 // para antes do limite da função; o resto o cron retoma
+const TRAVA_MS = 5 * 60_000
+const LIMITE_MS = 150_000 // para antes do limite da função; o resto o cron retoma
 
 const dormir = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -37,6 +37,19 @@ type EvoMsg = {
 }
 export type EvoEvento = { event?: string; instance?: string; data?: EvoMsg }
 
+type Editada = { conversation?: string; extendedTextMessage?: { text?: string }; protocolMessage?: { editedMessage?: Editada }; editedMessage?: { message?: Editada } }
+/** Mensagem que ela corrigiu no WhatsApp: vem o texto novo, embrulhado. */
+function textoEditado(m: unknown): string | null {
+  let x = m as Editada | undefined
+  if (!x?.editedMessage && !x?.protocolMessage?.editedMessage) return null
+  for (let i = 0; i < 5 && x; i++) {
+    const texto = x.conversation ?? x.extendedTextMessage?.text
+    if (texto) return texto
+    x = x.protocolMessage?.editedMessage ?? x.editedMessage?.message
+  }
+  return null
+}
+
 function lerEntrada(m: EvoMsg["message"]): Entrada | null {
   if (!m) return null
   const texto = m.conversation ?? m.extendedTextMessage?.text
@@ -44,7 +57,9 @@ function lerEntrada(m: EvoMsg["message"]): Entrada | null {
   if (m.audioMessage) return { texto: "", tipo: "audio" }
   if (m.imageMessage) return { texto: m.imageMessage.caption ?? "", tipo: "imagem" }
   if (m.documentMessage || m.documentWithCaptionMessage) return { texto: m.documentMessage?.caption ?? "", tipo: "documento" }
-  if (m.reactionMessage || m.protocolMessage || m.stickerMessage) return null
+  const editada = textoEditado(m)
+  if (editada) return { texto: editada, tipo: "texto", editada: true }
+  if (m.editedMessage || m.reactionMessage || m.protocolMessage || m.stickerMessage) return null
   return { texto: "", tipo: "outro" }
 }
 
@@ -109,6 +124,7 @@ export async function receber(ev: EvoEvento): Promise<{ chatId: string; em: Date
     }
     if (!chat || chat.outbox.some((o) => normalizar(o) === normalizar(entrada.texto))) return null
     const estado = chat.state as Estado
+    if (estado.soComprovante && estado.passo === "comprovante") return null // ela conversa, ele só espera o comprovante
     if (estado.passo && estado.motivo !== ELA_ASSUMIU) {
       await prisma.waBotChat.update({
         where: { id: chat.id },
@@ -236,6 +252,8 @@ export async function agendar(chat: { userId: string; phone: string }, e: Estado
       `Ela: ${nome}, nascimento ${br(e.nascimento)}`,
       e.nomeDele || e.nascimentoDele ? `Ele: ${e.nomeDele ?? "sem nome"}, nascimento ${br(e.nascimentoDele)}` : null,
       e.conferirDados ? "Conferir nome e nascimento dela: o bot não reconheceu tudo." : null,
+      e.corrigiuData ? "Ela corrigiu a data de nascimento dela no meio da conversa: confere." : null,
+      !e.formato ? "FALTOU ESCOLHER: foto e áudio ou vídeo." : null,
       e.quemEQuem ? "CONFERIR QUEM É QUEM: mandou os dois nomes sem dizer qual é o dela." : null,
       e.foto === "tem" ? "Mandou foto dele no WhatsApp (não sabe a data de nascimento)" : null,
       e.extras ? `Acrescentou ${e.extras} pergunta(s), R$ 20 cada` : null,
@@ -274,6 +292,7 @@ async function confirmar(chat: { userId: string; phone: string }, r: Saida, s: C
     estado: { ...r.estado, passo: "humano", motivo },
   })
   try {
+    if (r.estado.agendado) return r // a Suhelen já colocou na agenda: só confirma
     const id = await agendar(chat, r.estado, s)
     return id ? { ...r, estado: { ...r.estado, agendado: id } } : recebi("mandou o comprovante, mas o horário foi ocupado")
   } catch (e) {
@@ -337,7 +356,7 @@ export async function contexto(userId: string, phone: string, s: Config & { pixK
 }
 
 /** Manda uma por vez, com "digitando". Para na hora se ela assumir a conversa. */
-async function enviar(chat: { id: string; userId: string; phone: string }, r: Saida, ctx?: Contexto) {
+async function enviar(chat: { id: string; userId: string; phone: string }, r: Saida, ctx?: Contexto, perguntou = false) {
   const gravou = await prisma.waBotChat.updateMany({
     where: { id: chat.id, NOT: { state: { path: ["passo"], equals: "humano" } } }, // ela assumiu agora: não mexe
     data: { state: r.estado, remindAt: r.lembrarEmMin ? new Date(Date.now() + r.lembrarEmMin * 60_000) : null },
@@ -346,6 +365,7 @@ async function enviar(chat: { id: string; userId: string; phone: string }, r: Sa
   const cfg = await prisma.whatsappConfig.findUnique({ where: { userId: chat.userId }, select: { instanceId: true } })
   if (!cfg) return
   let parou = false
+  const podeEsperar = Date.now() + 60_000
   for (let i = 0; i < r.mensagens.length; i++) {
     let texto = r.mensagens[i]
     if (i > 0) await dormir(randomBetween(2_000, 4_000)) // respiro entre uma e outra
@@ -353,7 +373,15 @@ async function enviar(chat: { id: string; userId: string; phone: string }, r: Sa
     const digitando = Math.min(12_000, 2_500 + texto.length * 50) + randomBetween(0, 1_500)
     void sendTyping(cfg.instanceId, chat.phone, digitando)
     await dormir(digitando)
-    const atual = await prisma.waBotChat.findUnique({ where: { id: chat.id }, select: { state: true, outbox: true, inbox: true } })
+    const ler = () => prisma.waBotChat.findUnique({ where: { id: chat.id }, select: { state: true, outbox: true, inbox: true, lastInboundAt: true } })
+    let atual = await ler()
+    // Começou a mandar os dados enquanto ele digitava: espera ela terminar (no máximo 1 minuto)
+    while (atual && Date.now() < podeEsperar && (atual.state as Estado).passo !== "humano") {
+      const chegou = atual.inbox as unknown as Entrada[]
+      if (!chegou.some((x) => pareceDados(x.texto)) || Date.now() - (atual.lastInboundAt?.getTime() ?? 0) >= esperaMs(atual.state as Estado, chegou)) break
+      await dormir(3_000)
+      atual = await ler()
+    }
     if (!atual) return // recomeçou o teste no meio
     const e = atual.state as Estado
     if (e.passo === "humano" && (r.estado.passo !== "humano" || e.motivo !== r.estado.motivo)) return
@@ -363,6 +391,9 @@ async function enviar(chat: { id: string; userId: string; phone: string }, r: Sa
       if (segue === null) { parou = true; break }
       texto = segue
     }
+    // Nunca a mesma mensagem duas vezes, a não ser que ela tenha perguntado de novo (ou seja a chave, o link e a confirmação)
+    const repete = r.mensagens.some((m) => m === ctx?.chavePix || /https?:\/\//.test(m)) || r.estado.passo === "fim"
+    if (!perguntou && !repete && atual.outbox.some((o) => normalizar(o) === normalizar(texto))) continue
     // Guarda antes de mandar: o aviso da própria mensagem pode chegar antes da resposta do envio
     await prisma.waBotChat.update({ where: { id: chat.id }, data: { outbox: [...atual.outbox, texto].slice(-30) } })
     await sendText(cfg.instanceId, chat.phone, texto)
@@ -392,8 +423,10 @@ export async function processar(chatId: string, em?: Date) {
       const chat = await prisma.waBotChat.findUnique({ where: { id: chatId } })
       const inbox = (chat?.inbox ?? []) as (Entrada & { em?: string })[]
       if (!chat || !inbox.length) return
+      // Mandando os dados: espera mais, para não falar por cima
+      const espera = esperaMs(chat.state as Estado, inbox)
       const quieta = Date.now() - (chat.lastInboundAt?.getTime() ?? 0)
-      if (quieta < ESPERA_MS) { await dormir(ESPERA_MS - quieta); continue }
+      if (quieta < espera) { await dormir(Math.min(espera - quieta, 5_000)); continue }
       // Tira só as que foram lidas; o que chegou agora fica para a próxima volta
       await prisma.$executeRaw`
         update wa_bot_chats set "inbox" = coalesce(
@@ -405,7 +438,7 @@ export async function processar(chatId: string, em?: Date) {
       const lidas = inbox.map((e) => ({ ...e, antes: Boolean(estado.perguntouEm && e.em && e.em < estado.perguntouEm) }))
       const ctx = await contexto(chat.userId, chat.phone, s)
       const r = responder(estado, lidas, ctx)
-      await enviar(chat, r.estado.passo === "fim" ? await confirmar(chat, r, s) : r, doContexto(r.estado, ctx))
+      await enviar(chat, r.estado.passo === "fim" ? await confirmar(chat, r, s) : r, doContexto(r.estado, ctx), lidas.some((x) => x.texto.includes("?")))
     }
   } catch (e) {
     // Não tenta de novo sozinho: melhor ela assumir do que a pessoa receber em dobro
