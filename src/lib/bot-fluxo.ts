@@ -13,7 +13,7 @@ export type Estado = {
   temData?: boolean // já mandou a data de nascimento DELA (a dele é opcional)
   dono?: "ela" | "ele" // de quem são os dados que ela está escrevendo
   passouValor?: boolean // já falou o preço: não repete sozinho
-  pagamento?: "pix" // escolheu antes de chegar na hora
+  pagamento?: "pix" | "link" // escolheu antes de chegar na hora
   enviouLink?: boolean // mandou o link das leituras e espera ela dizer qual quer
   esperandoDados?: boolean // aceitou o horário, falta nome ou data dela para mandar a chave
   pediuDados?: number
@@ -47,6 +47,7 @@ export type Contexto = {
   foraDoBrasil: boolean
   livres: Date[] // inícios livres na agenda, em ordem
   chavePix: string
+  link?: { url: string; valor: number } | null // link de pagamento da tiragem, já com o acréscimo
   anuncio?: string | null // texto do anúncio de onde a pessoa veio
 }
 
@@ -324,7 +325,16 @@ function abertura(c: Contexto): string[] {
 }
 
 const SEIS = "São estas 6 perguntas, meu bem:\n1. O que ele realmente sente por você?\n2. O que ele gostaria de te revelar, mas não diz?\n3. Quais são as reais intenções dele com você?\n4. O que impede essa relação de evoluir que você ainda não percebeu?\n5. O que você pode esperar dessa relação nos próximos 30 dias?\n6. Conselhos do Oráculo das Intenções."
-const PAGAMENTO = "Você pode pagar por Pix ou link de pagamento, meu bem. No link tem um acréscimo de 3 a 5%, que é do banco."
+const reais = (v: number) => `R$ ${v.toLocaleString("pt-BR", { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 })}`
+const acrescimo = (c: Contexto) => c.link ? `No link de pagamento fica ${reais(c.link.valor)}, por causa do acréscimo do banco.` : "No link de pagamento tem um acréscimo de 3 a 5%, que é do banco."
+const LINK_COM_ELA = "Claro, meu bem! No link tem um acréscimo de 3 a 5%, que é do banco, tá? Já te envio por aqui."
+/** A chave ou o link, conforme o que ela escolheu. */
+function cobranca(e: Estado, c: Contexto, antes: string): string[] {
+  if (e.pagamento === "link" && c.link) {
+    return [`${antes}Vou te enviar o link de pagamento. Ele fica ${reais(c.link.valor)}, por causa do acréscimo do banco.`, c.link.url, "Assim que pagar, me manda o comprovante por aqui, tá bom?"]
+  }
+  return [`${antes}Vou te enviar a chave. Ela é CNPJ.`, c.chavePix]
+}
 
 export const LINK_LEITURAS = "https://www.suelensilva.com.br/leituras"
 const OUTRAS = /\b(outr[oa]s?|mais|quais|que|todas as|todos os|link d[aeo]s?|catalogo( de)?|lista d[aeo]s?) (tipos? de |opcoes de |opcao de )?(leituras?|jogos?|tiragens?|tiragem|servicos?|consultas?|opcoes|opcao|modelos?)\b(?! (e|eh) (essa|esta))|\b(algo|alguma|uma|leitura|tiragem|jogo|coisa) (que seja )?(bem )?(mais complet[oa]|maior|mais detalhad[oa]|menor|mais simples)\b|\bcatalogo\b|\bso (tem|faz) (essa|esta|esse)\b/
@@ -383,6 +393,8 @@ function interrupcao(t: string, estado: Estado, entradas: Entrada[], c: Contexto
       return { mensagens: [`Prontinho, meu bem! Fica em ${f === "Foto e áudio" ? "foto e áudio" : "vídeos"}.`, retomar(de, c)], estado: { ...de, formato: f } }
     }
   }
+  if (curto && /\bboleto\b/.test(t) && !PIX.test(t)) return volta("Boleto eu não trabalho, meu bem. Pode ser Pix ou link de pagamento, com cartão.")
+  if (curto && c.link && /\b(parcela\w*|dividir|em \d+ ?x|\d+ vezes)\b/.test(t)) return volta(`No link de pagamento você paga com cartão, meu bem, e as opções aparecem na tela. ${acrescimo(c)}`)
   if (pedePreco(t)) { de.passouValor = true; return volta(PRECO_RESPOSTA) }
   if (curto) for (const [re, resposta] of SITE) {
     if (re.test(t) && (passo !== "dados" || t.includes("?")) && !/\b(ele|dele)\b/.test(t)) return volta(resposta)
@@ -390,7 +402,7 @@ function interrupcao(t: string, estado: Estado, entradas: Entrada[], c: Contexto
   if (curto && /\b(quais|qual|que|quantas) (sao |e |as |sao as )*(6 |seis )?perguntas\b|\bposso (saber|ver) as perguntas\b/.test(t)) return volta(SEIS)
   if (!antes && curto && passo !== "dados" && /\b(como (que )?(funciona|e feit[ao])|como e (a|essa) (leitura|tiragem)|me explica|explica (melhor|de novo)|nao entendi|(saber|quero|queria) mais (sobre|informac\w*|detalhes?)|o que (vem|inclui|tem) n\w+ (leitura|tiragem))\b/.test(t)) return volta(SEIS)
   if (!antes && passo === "dados" && t.length <= 60 && /\bcomo (que )?funciona\b|\bnao entendi\b/.test(t)) return volta(SEIS)
-  if (passo === "formato" && curto && /\b(formas? de pagamento|como (eu )?(pago|faco (o|para|pra) paga\w*)|(aceita|pode ser|posso pagar|pagar|tem) (no |por |com |em )?(pix|cartao|credito|debito|link|boleto))\b/.test(t)) return volta(PAGAMENTO)
+  if (passo === "formato" && curto && /\b(formas? de pagamento|como (eu )?(pago|faco (o|para|pra) paga\w*)|(aceita|pode ser|posso pagar|pagar|tem) (no |por |com |em )?(pix|cartao|credito|debito|link|boleto))\b/.test(t)) return volta(`Você pode pagar por Pix ou link de pagamento, meu bem. ${acrescimo(c)}`)
   if (curto && /\b(presencial|pessoalmente|online|on line|a distancia|onde (voce|vc) (atende|fica)|qual (o )?endereco|por ligacao|por chamada|ao vivo)\b/.test(t) && (t.includes("?") || (passo !== "dados" && t.length <= 40))) {
     return volta("É tudo por aqui pelo WhatsApp, meu bem. Você recebe a leitura em foto e áudio ou em vídeos gravados.")
   }
@@ -536,6 +548,9 @@ export function responder(anterior: Estado, entradas: Entrada[], c: Contexto): S
   if (ESPERA.test(t) && t.length <= 50) return { mensagens: [], estado }
   if (/^[?\s]+$/.test(t)) return { mensagens: antes ? [] : [retomar(estado, c)], estado }
   if (SEM_PIX.test(t) && estado.passo !== "formato" && !/\bquero pix\b(?!.*nao)/.test(t.replace(SEM_PIX, ""))) {
+    if (c.link && estado.passo === "dados") return oferecer({ ...estado, pagamento: "link", tentativas: 0, recusados: [] }, c, c.livres, `Tudo bem, meu bem! ${acrescimo(c)} `)
+    if (c.link && estado.passo === "horario") return { mensagens: [`Tudo bem, meu bem! ${acrescimo(c)}`, retomar(estado, c)], estado: { ...estado, pagamento: "link" }, retoma: true }
+    if (c.link) return { mensagens: cobranca({ ...estado, pagamento: "link" }, c, "Tudo bem, meu bem! "), estado: { ...estado, pagamento: "link" } }
     return parar(estado, "não paga por Pix", ["Tudo bem, meu bem! Tem o link de pagamento. Ele tem um acréscimo de 3 a 5%, que é do banco, tá? Já te envio por aqui."])
   }
 
@@ -546,6 +561,9 @@ export function responder(anterior: Estado, entradas: Entrada[], c: Contexto): S
   // Falou do Pix antes de escolher o formato: guarda e não pergunta de novo depois
   if (estado.passo === "formato" && !segue && PIX.test(t) && !t.includes("?") && !SEM_PIX.test(t)) {
     return { mensagens: ["Perfeito, meu bem! Pode ser no Pix, sim. Você prefere foto e áudio ou vídeos?"], estado: { ...estado, pagamento: "pix" } }
+  }
+  if (c.link && estado.passo === "formato" && !segue && LINK.test(t) && !/\b(boleto|parcela\w*|leituras?|jogos?)\b/.test(t) && !t.includes("?") && !PIX.test(t)) {
+    return { mensagens: [`Perfeito, meu bem! ${acrescimo(c)}`, "Você prefere foto e áudio ou vídeos?"], estado: { ...estado, pagamento: "link" }, retoma: true }
   }
   if (!segue) {
     const i = interrupcao(t, estado, entradas, c)
@@ -582,7 +600,10 @@ export function responder(anterior: Estado, entradas: Entrada[], c: Contexto): S
     const de: Estado = { ...estado }
     const curto = entradas.filter((e) => !e.antes).map((e) => lerPagamentoCurto(e.texto)).find(Boolean)
     // Pix ganha do link: "não quero link, quero pix"
-    if (PIX.test(t) || (curto === "pix" && !LINK.test(t))) return oferecer({ ...de, tentativas: 0, recusados: [] }, c, c.livres, "Perfeito, meu bem! ")
+    if (PIX.test(t) || (curto === "pix" && !LINK.test(t))) return oferecer({ ...de, pagamento: "pix", tentativas: 0, recusados: [] }, c, c.livres, "Perfeito, meu bem! ")
+    if (c.link && (LINK.test(t) || curto === "link")) {
+      return oferecer({ ...de, pagamento: "link", tentativas: 0, recusados: [] }, c, c.livres, `Claro, meu bem! ${acrescimo(c)} `)
+    }
     if (LINK.test(t) || curto === "link") {
       return parar(de, "quer link de pagamento", [
         "Claro, meu bem! No link tem um acréscimo de 3 a 5%, que é do banco, tá? Já te envio por aqui.",
@@ -618,12 +639,12 @@ export function responder(anterior: Estado, entradas: Entrada[], c: Contexto): S
       const pedidos = de.pediuDados ?? 0
       if (falta && pedidos < 2) {
         return {
-          mensagens: [pedidos ? `Só falta ${falta}, meu bem, para eu te enviar a chave.` : `${antesDaChave}Antes de te enviar a chave, me manda ${falta}?`],
+          mensagens: [pedidos ? `Só falta ${falta}, meu bem, para eu te enviar ${de.pagamento === "link" ? "o link" : "a chave"}.` : `${antesDaChave}Antes de te enviar ${de.pagamento === "link" ? "o link" : "a chave"}, me manda ${falta}?`],
           estado: { ...de, horario: d.toISOString(), opcoes: undefined, esperandoDados: true, pediuDados: pedidos + 1, tentativas: 0 },
         }
       }
       return {
-        mensagens: [`${antesDaChave}Vou te enviar a chave. Ela é CNPJ.`, c.chavePix],
+        mensagens: cobranca(de, c, antesDaChave),
         estado: { ...de, passo: "comprovante", horario: d.toISOString(), opcoes: undefined, esperandoDados: false, conferirDados: Boolean(falta), tentativas: 0 },
       }
     }
@@ -672,7 +693,15 @@ export function responder(anterior: Estado, entradas: Entrada[], c: Contexto): S
       }
     }
     if (LINK.test(t) && !PIX.test(t)) {
-      return parar(de, "quer link de pagamento", ["Claro, meu bem! No link tem um acréscimo de 3 a 5%, que é do banco, tá? Já te envio por aqui."])
+      if (c.link) {
+        const comLink: Estado = { ...de, pagamento: "link" }
+        if (oferecido && !pref && !NAO.test(t) && SIM.test(t.replace(/\b(quero|pode)\b/g, " "))) { de.pagamento = "link"; return fechar(oferecido, "Perfeito, meu bem! ") }
+        return { mensagens: [`Claro, meu bem! ${acrescimo(c)}`, retomar(comLink, c)], estado: comLink, retoma: true }
+      }
+      return parar(de, "quer link de pagamento", [LINK_COM_ELA])
+    }
+    if (PIX.test(t) && de.pagamento === "link" && !SEM_PIX.test(t)) {
+      return { mensagens: ["Perfeito, meu bem! Então fica no Pix.", retomar(de, c)], estado: { ...de, pagamento: "pix" }, retoma: true }
     }
     // "quanto tempo demora?" não é resposta do horário
     if (t.includes("?") && !pref && !NAO.test(t) && PERGUNTA.test(t)) return naoSei(t, de, c)
@@ -739,8 +768,11 @@ export function responder(anterior: Estado, entradas: Entrada[], c: Contexto): S
     return { mensagens: ["Me manda o comprovante por aqui, por favor, meu bem?"], estado: { ...de, pediuComprovante: true } }
   }
   if (/\b(chave|cnpj)\b/.test(t) && /\b(manda|envia|qual|cade|passa|copiar|de novo|novamente|nao (recebi|chegou|achei))\b/.test(t)) return { mensagens: [c.chavePix], estado: de }
+  if (de.pagamento === "link" && PIX.test(t) && !/\b(paguei|fiz|pago)\b/.test(t)) return { mensagens: cobranca({ ...de, pagamento: "pix" }, c, "Claro, meu bem! "), estado: { ...de, pagamento: "pix" } }
   if (LINK.test(t)) {
-    return parar(de, "quer link de pagamento", ["Claro, meu bem! No link tem um acréscimo de 3 a 5%, que é do banco, tá? Já te envio por aqui."])
+    if (c.link && /\b(paguei|ja fiz|fiz)\b/.test(t)) return { mensagens: ["Me manda o comprovante por aqui, por favor, meu bem?"], estado: { ...de, pagamento: "link", pediuComprovante: true } }
+    if (c.link) return { mensagens: cobranca({ ...de, pagamento: "link" }, c, "Claro, meu bem! "), estado: { ...de, pagamento: "link" } }
+    return parar(de, "quer link de pagamento", [LINK_COM_ELA])
   }
   if (/\b(vou (pagar|fazer|passar|mandar)|ja (te )?(mando|envio|faco|pago)|pago (depois|mais tarde|amanha|hoje)|mais tarde (eu )?(pago|faco|mando)|(so )?(um )?(minutinho|momento|instante))\b/.test(t) && !t.includes("?")) {
     return de.avisouEspera ? { mensagens: [], estado: de } : {
@@ -783,7 +815,7 @@ export function aindaMandar(r: Saida, i: number, chegou: Entrada[], c: Contexto)
     if (f === "Foto e áudio" || f === "Vídeo gravado") return null
   }
   // Já disse que é Pix: manda o valor, mas sem perguntar a forma de pagamento
-  if (r.estado.passo === "dados" && PIX.test(t) && !SEM_PIX.test(t) && texto.endsWith(FORMA)) return texto.slice(0, -FORMA.length).trim() || null
+  if (r.estado.passo === "dados" && (LINK.test(t) || (PIX.test(t) && !SEM_PIX.test(t))) && texto.endsWith(FORMA)) return texto.slice(0, -FORMA.length).trim() || null
   // Mudou o assunto antes de ver a resposta: relê tudo e responde de uma vez
   if (r.mensagens.length === 1 && r.estado.passo === "horario" && !soCumprimento(t) && lerPreferencia(t, c.agora)) return null
   return texto

@@ -285,6 +285,30 @@ ok("não troca ao dizer quando paga", conversa([...ate, "pix", "sim", "pago aman
   ok("conversa do Rafael", m.ultimas[1] === "<CHAVE>" && m.estado.nomeBonito === "Maria Olimpia de Meleu", [m.ultimas, m.estado.nomeBonito])
 }
 
+{ // link de pagamento
+  const cl = { ...c, link: { url: "<LINK>", valor: 102 } }
+  const k = (...f: (string | Entrada)[]) => conversa(f, false, cl)
+  for (const f of ["link", "prefiro o link", "2", "link pfv", "quero link de pagamento", "cartão", "não tenho pix"]) { const r = k(...ate, f); ok("link oferece horário: " + f, r.estado.passo === "horario" && r.estado.pagamento === "link" && r.ultimas[0].includes("R$ 102") && r.ultimas[0].endsWith("Pode ser?"), r.ultimas) }
+  const f = k(...ate, "link", "pode ser")
+  ok("link completo", f.ultimas[1] === "<LINK>" && !f.tudo.includes("<CHAVE>") && f.ultimas[2].endsWith("?"), f.ultimas)
+  ok("link pede os dados antes", k(oi, "1", "link", "sim").ultimas[0].includes("Antes de te enviar o link"), k(oi, "1", "link", "sim").ultimas)
+  ok("link e comprovante", k(...ate, "link", "sim", img).estado.passo === "fim")
+  ok("link antes da hora", k(oi, "quero pagar com link", "1", "Bruna Souza 10/05/1990", "sim").ultimas[1] === "<LINK>", k(oi, "quero pagar com link", "1", "Bruna Souza 10/05/1990", "sim").ultimas)
+  ok("pix não manda link", k(...ate, "pix", "sim").ultimas[1] === "<CHAVE>")
+  ok("troca pix por link no horário", k(...ate, "pix", "posso pagar no cartão?", "sim").ultimas[1] === "<LINK>", k(...ate, "pix", "posso pagar no cartão?", "sim").ultimas)
+  ok("troca pix por link depois da chave", k(...ate, "pix", "sim", "prefiro o link").ultimas[1] === "<LINK>")
+  ok("troca link por pix", k(...ate, "link", "sim", "vou fazer no pix mesmo").ultimas[1] === "<CHAVE>", k(...ate, "link", "sim", "vou fazer no pix mesmo").ultimas)
+  ok("troca link por pix no horário", k(...ate, "link", "melhor no pix", "sim").ultimas[1] === "<CHAVE>", k(...ate, "link", "melhor no pix", "sim").ultimas)
+  ok("link de novo", k(...ate, "link", "sim", "manda o link de novo").ultimas[1] === "<LINK>")
+  ok("paguei pelo link", k(...ate, "link", "sim", "paguei no link").ultimas[0].includes("comprovante"))
+  for (const p of Object.values(pontos)) {
+    ok("boleto não", conversa([...p.ate, "aceita boleto?"], false, cl).ultimas[0].startsWith("Boleto eu não trabalho") && !conversa([...p.ate, "aceita boleto?"], false, cl).estado.motivo)
+    ok("parcelar", conversa([...p.ate, "pode parcelar?"], false, cl).ultimas[0].includes("R$ 102"), conversa([...p.ate, "pode parcelar?"], false, cl).ultimas)
+    ok("link das leituras não é pagamento", conversa([...p.ate, "me manda o link das leituras"], false, cl).ultimas[1].includes("/leituras"))
+  }
+  ok("aceita cartão no começo com link", k(oi, "aceita cartão?").ultimas[0].includes("R$ 102"))
+}
+
 // Travas
 for (const f of ["você é um robô?", "isso é IA?", "to falando com uma pessoa real?"]) { const r = conversa([oi, f]); ok("robô: " + f, r.estado.passo === "humano" && r.ultimas.length === 0) }
 ok("ia de 'eu ia'", conversa([oi, "1", "eu ia casar com ele"]).estado.passo === "dados", conversa([oi, "1", "eu ia casar com ele"]).estado)

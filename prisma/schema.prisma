@@ -722,6 +722,8 @@ model WaBotSettings {
   testPhones String[] @default([])
   serviceId  String?  // tiragem do fluxo (duração para achar horário livre)
   pixKey     String?  // sem chave, manda um aviso no lugar
+  payLink      String? // link de pagamento da tiragem; sem link, a Suhelen assume
+  payLinkPrice Float?  // valor que aparece no link, já com o acréscimo do banco
   createdAt  DateTime @default(now())
   updatedAt  DateTime @default(now()) @updatedAt
 

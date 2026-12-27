@@ -155,7 +155,7 @@ export async function agendar(chat: { userId: string; phone: string }, e: Estado
 
     const br = (ymd?: string) => (ymd ? ymd.split("-").reverse().join("/") : "não informado")
     const notas = [
-      "Agendado pelo bot. CONFERIR O PIX: o comprovante ainda não foi conferido.",
+      `Agendado pelo bot. CONFERIR O ${e.pagamento === "link" ? "PAGAMENTO PELO LINK" : "PIX"}: o comprovante ainda não foi conferido.`,
       `Ela: ${nome}, nascimento ${br(e.nascimento)}`,
       e.nomeDele || e.nascimentoDele ? `Ele: ${e.nomeDele ?? "sem nome"}, nascimento ${br(e.nascimentoDele)}` : null,
       e.conferirDados ? "Conferir nome e nascimento dela: o bot não reconheceu tudo." : null,
@@ -201,7 +201,7 @@ async function confirmar(chat: { userId: string; phone: string }, r: Saida, s: {
   }
 }
 
-async function contexto(userId: string, phone: string, s: { serviceId: string | null; pixKey: string | null }): Promise<Contexto> {
+async function contexto(userId: string, phone: string, s: { serviceId: string | null; pixKey: string | null; payLink: string | null; payLinkPrice: number | null }): Promise<Contexto> {
   const agora = new Date()
   const ate = new Date(agora.getTime() + 15 * 86400_000)
   const duasHoras = new Date(agora.getTime() - 2 * 3600_000)
@@ -226,6 +226,7 @@ async function contexto(userId: string, phone: string, s: { serviceId: string | 
     horaLocal: localHour(phone, agora),
     foraDoBrasil: !phone.startsWith("55"),
     livres: horariosLivres(expediente, [...apts, ...blocos, ...seguros], duracao, agora),
+    link: s.payLink && s.payLinkPrice ? { url: s.payLink, valor: s.payLinkPrice } : null,
     chavePix: s.pixKey ?? "(TESTE: aqui vai a sua chave Pix)",
   }
 }
