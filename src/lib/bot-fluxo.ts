@@ -29,6 +29,7 @@ export type Estado = {
   leitura?: LeituraId // sem nada = Além dos Sentimentos
   anuncio?: string // texto do anúncio em que ela clicou, quando veio junto da mensagem
   formato?: "Foto e áudio" | "Vídeo gravado"
+  insistiu?: { dia: string; n: number } // quantas vezes pediu um dia que não tem horário
   soComprovante?: boolean // a Suhelen conversa, o bot só espera o comprovante para agendar
   corrigiuData?: boolean // corrigiu a data de nascimento: vai avisado na ficha
   lembrouFormato?: boolean // já repetiu a pergunta do formato uma vez
@@ -1146,6 +1147,10 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
 
   if (estado.passo === "humano" || estado.passo === "fim") return { mensagens: [], estado }
   if (estado.soComprovante && !arquivo) return { mensagens: [], estado }
+  // Queria um dia lotado e desistiu: sem insistir
+  if (estado.passo === "horario" && estado.insistiu && /^(ah+,? |ta,? |ok,? |entao,? |nao,? |tudo bem,? )*(deixa|deixa (pra|para) la|deixa quieto|nao vai dar|nao da|nao consigo)( entao| obrigad[ao]| meu bem)*[.! ]*$/.test(t)) {
+    return { mensagens: ["Tudo bem, meu amor! Qualquer coisa é só me chamar 😘"], estado: { ...estado, pausou: true, motivo: "queria um dia que não tem horário" } }
+  }
   // Seguiu sem escolher o formato: pega a escolha quando ela falar
   if (!estado.formato && ["dados", "horario", "comprovante"].includes(estado.passo) && (/\b(audios?|videos?)\b/.test(t) || /^(em |por |pode ser |prefiro |quero )*fotos?[.! ]*$/.test(t))) {
     const f = lerFormato(t.replace(/\d+/g, " "))
@@ -1470,7 +1475,33 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
     }
     // "queria para agora", "não tem para hoje?": hoje se ainda tiver, senão o primeiro livre
     const pedeHoje = pref?.dia === diaBsb(c.agora)
-    if (!DATA.test(t) && (querAgora(t) || (pedeHoje && !c.livres.some((d) => combina(d, { dia: pref?.dia }))))) {
+    // Pediu um dia que não tem (lotou, ou já fechou o máximo daquela leitura). Insistiu: responde com outras palavras, e depois para
+    // "amanhã não dá mesmo?" é pergunta, não é recusa
+    const perguntaDia = de.insistiu && t.includes("?") && t.length <= 60 && /\bnao (da|tem|consegue|rola|pode)\b/.test(t) ? lerPreferencia(t.replace(/\bnao\b/g, " ").replace(/\s+/g, " ").trim(), c.agora) : null
+    const queria = perguntaDia ? diaPedido(perguntaDia, c.agora) : pref ? diaPedido(pref, c.agora) : querAgora(t) ? diaBsb(c.agora) : null
+    if (oferecido && queria && !DATA.test(t) && queria !== diaBsb(oferecido) && !c.livres.some((d) => diaBsb(d) === queria)) {
+      const n = de.insistiu?.dia === queria ? de.insistiu.n + 1 : 1
+      de.insistiu = { dia: queria, n }
+      if (n > 3) return { mensagens: [], estado: de }
+      if (n > 1) {
+        const dif = Math.round((Date.parse(queria) - Date.parse(diaBsb(c.agora))) / 86400_000)
+        const dia = dif === 0 ? "hoje" : dif === 1 ? "amanhã" : SEMANA[new Date(`${queria}T12:00:00Z`).getUTCDay()]
+        const tenho = falarHorario(oferecido, c.agora, c.foraDoBrasil)
+        return {
+          mensagens: n === 2
+            ? [`Não, amor, infelizmente para ${dia} eu realmente não tenho.`, `Eu tenho esse horário para ${tenho}. Se você quiser, já me diz, que a gente deixa reservado, tá?`]
+            : [`Eu não consigo fazer encaixe, meu bem. O próximo que eu tenho é mesmo ${tenho}. Quer que eu deixe para você?`],
+          estado: { ...de, opcoes: undefined, tentativas: 0 },
+        }
+      }
+    }
+    // "não posso terça": tira o dia (ou o período) que ela não pode, em vez de oferecer outro horário nele
+    if (oferecido && pref && pref.minutos === undefined && NAO.test(t) && /\b(nao (posso|consigo|da|vai dar|quero|dou conta)|nao da)\b/.test(t) && !/\b(so|mas|prefiro|queria|tem|mesmo|antes|depois)\b/.test(t) && (pref.dia !== undefined || pref.semana !== undefined) && combina(oferecido, pref)) {
+      const resto = c.livres.filter((d) => !combina(d, pref))
+      if (!resto.length) return parar(de, "nenhum horário serviu")
+      return propor({ ...de, voltas: (de.voltas ?? 0) + 1, tentativas: 0, recusados: [...recusados, ...(de.horario ? [de.horario] : [])] }, resto.find((d) => d > oferecido) ?? resto[0], `Sem problema, meu bem! Tenho ${falarHorario(resto.find((d) => d > oferecido) ?? resto[0], c.agora, c.foraDoBrasil)}.`)
+    }
+    if (!DATA.test(t) && ((querAgora(t) && (!queria || queria === diaBsb(c.agora))) || (pedeHoje && !c.livres.some((d) => combina(d, { dia: pref?.dia }))))) {
       const h = sobreHoje(c, c.livres, oferecido)
       if (!h) return parar(de, "sem horário livre para oferecer")
       return { mensagens: [`${h.frase} Pode ser?`], estado: { ...de, horario: h.d.toISOString(), opcoes: undefined, tentativas: 0 } }
@@ -1512,7 +1543,8 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
       if (quer) {
         // Pediu um horário: vale qualquer livre, mesmo um que o bot já tinha oferecido.
         // Sem dizer o dia ("quero às 10h30"), procura primeiro no último dia citado e no mais próximo.
-        const outros = c.livres.filter((d) => !(nao && oferecido && d.getTime() === oferecido.getTime()))
+        // "não, só amanhã": o não é para insistir em outro dia, então o que já foi oferecido continua valendo
+        const outros = c.livres.filter((d) => !(nao && oferecido && d.getTime() === oferecido.getTime() && !(queria && queria !== diaBsb(oferecido) && !c.livres.some((x) => diaBsb(x) === queria))))
         const semDia = quer.dia === undefined && quer.semana === undefined && quer.semDia === undefined
         const certos = outros.filter((d) => combina(d, quer))
         const noDia = semDia && base ? certos.filter((d) => diaBsb(d) === diaBsb(base)) : []

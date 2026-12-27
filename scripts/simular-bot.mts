@@ -855,6 +855,25 @@ ok("nunca oferece fora do expediente", livres.every((d) => { const b = new Date(
     ok("cliente homem que diz o nome", q("meu nome é Leonardo Reis Prado 11/10/1977").startsWith("Leonardo Reis Prado ; 1977-10-11"), q("meu nome é Leonardo Reis Prado 11/10/1977"))
     for (const n of ["Socorro Lima Dias", "Conceição Alves Rocha", "Rosário Pinto Melo"]) ok("nome de mulher: " + n, q(n + " 14/12/1979").startsWith(n), q(n + " 14/12/1979"))
   }
+  {
+    // Já fechou as 3 Intenções de segunda (28/12): oferece terça, mesmo com espaço na agenda, e aguenta a insistência
+    const h = (d: string) => new Date(d + ":00-03:00")
+    const cheios = diasCheios(["2026-12-28T10:30", "2026-12-28T11:15", "2026-12-28T14:00"].map(h), 3)
+    ok("3 no dia lota, 2 não", cheios.has("2026-12-28") && diasCheios(["2026-12-28T10:30", "2026-12-28T11:15"].map(h), 3).size === 0)
+    const todos = ["2026-12-28T16:00", "2026-12-28T18:00", "2026-12-29T10:30", "2026-12-29T14:00", "2026-12-30T10:30"].map(h)
+    const love = todos.filter((d) => !cheios.has(diaBsb(d)))
+    const cc = { ...cx, agora: h("2026-12-27T19:50"), livres: todos, leituras: { alem: { livres: todos, link: null }, love: { livres: love, link: { url: "<L39>", valor: 42 } } } } as Contexto
+    const s = (...fs: string[]) => { let e: Estado = { passo: "inicio" }; const m: string[] = []; for (const f of ["Quero saber da Intenções do Love", "2", "Marina Souza Prado 14/12/1979 ele Leonardo Reis 11/10/1977 casados", "pix", ...fs]) { const r = responder(e, [{ texto: f, tipo: "texto" }], cc); e = r.estado; m.push(r.mensagens.join("|")) } return { e, m: m.slice(4), u: m.at(-1)! } }
+    ok("dia lotado: oferece terça", s().e.horario === h("2026-12-29T10:30").toISOString())
+    for (const f of [["tem amanhã?", "mas não tem mesmo amanhã?", "nem um encaixe amanhã?"], ["preciso para amanhã, é urgente", "não, só amanhã", "amanhã não dá mesmo?"]]) {
+      const r = s(...f); ok("insiste: sempre não, sem repetir, no mesmo horário: " + f[0], new Set(r.m).size === 3 && r.m.every((x) => x.includes("29/12") && !x.includes("28/12") && !x.includes("Tem certeza") && !x.includes("Hoje")) && r.e.horario === h("2026-12-29T10:30").toISOString(), r.m)
+      ok("insistiu 4 vezes: quieto: " + f[0], s(...f, "e amanhã?").u === "", s(...f, "e amanhã?").u)
+      ok("depois de insistir, aceita: " + f[0], s(...f, "tá bom, pode ser").u.includes("<CHAVE>"), s(...f, "tá bom, pode ser").u)
+      ok("depois de insistir, desiste: " + f[0], s(...f, "então deixa").u === "Tudo bem, meu amor! Qualquer coisa é só me chamar 😘", s(...f, "então deixa").u)
+    }
+    { const r = s("não posso terça"); ok("não posso terça: vai para quarta", r.u.includes("30/12") && !r.u.includes("29/12"), r.u) }
+    { const r = s("não tem para hoje?", "nem hoje mais tarde?"); ok("insiste em hoje", r.u.includes("para hoje eu realmente não tenho"), r.m) }
+  }
   for (const f of ["foto e áudio", "2", "pix", "Pix", "sim", "Boa Noite", "quanto custa?", "Pode ser", "Muito Obrigada"]) ok("espera curta: " + f, esperaMs({ passo: "formato" }, [{ texto: f, tipo: "texto" }]) === 8_000)
   ok("dados: relato espera mais", esperaMs({ passo: "dados" }, [{ texto: "ele sumiu faz um mes", tipo: "texto" }]) === 30_000)
   for (const f of ["pix", "no pix", "link", "sim", "quanto fica?"]) ok("dados: decidiu, não demora: " + f, esperaMs({ passo: "dados" }, [{ texto: f, tipo: "texto" }]) === 8_000)
