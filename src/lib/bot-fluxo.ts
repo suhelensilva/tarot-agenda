@@ -49,7 +49,9 @@ export type Estado = {
   nascimento?: string // AAAA-MM-DD, dela
   nomeBonito?: string // com acento e maiúsculas, para o cadastro
   nomeDele?: string
-  foto?: "pediu" | "prometeu" | "tem" | "duvida" // foto dele, quando não sabe o nascimento. duvida = chegou foto depois da chave e pode ser o comprovante
+  aguardaDados?: boolean // já mandou a chave e pediu o que faltava; a venda nunca espera por isso
+  recebeu?: boolean // chegou o comprovante, falta dado dela para confirmar
+  foto?: "nao" | "pediu" | "prometeu" | "tem" | "duvida" // foto dele, quando não sabe o nascimento. duvida = chegou foto depois da chave e pode ser o comprovante
   enviado?: string // a última chave ou link que mandou: não repete se só o horário mudar
   mandouChave?: boolean // só depois da chave ou do link uma foto pode ser comprovante
   nascimentoDele?: string
@@ -335,7 +337,7 @@ const DELE = /\b((e|o|a|do|da|meu|minha|nome|completo|data|de|nascimento|so sei)
 const MEU = /\b(meu nome|me chamo|eu sou|sou a|minha data|eu nasci|o meu|a minha|meus dados)\b(?! (dele|ex|namorad|marido|noiv|crush|boy))/g
 const ROTULO = /\b(meu nome( completo)?|nome( completo)?|me chamo|eu sou|sou a|minha data|data|nascimento|nasc|nascida?|eu nasci|nasci|dn|o meu|a minha|meus dados|pix|por favor|pfv|oi|ola|bom dia|boa tarde|boa noite|sim|ok|em|no dia|dia|completo|e sobrenome|sobrenome)\b/g
 // Palavra que não aparece em nome: a frase é relato ou resposta, não o nome
-const NAO_E_NOME = /(.)\1\1|\b(erro|pago|paga|nenhum|nenhuma|melhor|curiosidade|manda|mandar|mande|envia|recebi|pronto|vamos|fazer|copiar|chave|oxe|sou|peixes|aries|touro|gemeos|virgem|libra|escorpiao|sagitario|capricornio|aquario|signo|desculpa|demora|urgente|voltei|decidi|certeza|namoram|namorava\w*|ficam|casaram|terminaram|separaram|sigilos\w*|parcela\w*|pergunta|a+h+|o+h+|e+h+|u+h+|ata|uau|otim[oa]s?|excelente|maravilh\w*|adorei|amei|interessante|incrivel|valeu|vlw|beleza|blz|joia|demais|mudei|ideia|bom|boa|oi+e*|ola|opa|hey|eai|haha\w*|hum+|aham|uhum|legal|entendi|sobre|nossa|deus|amiga|querida|flor|linda|gratidao|show|top|massa|somos|namorados?|namoramos|namorando|casad[oa]s?|crush|amig[oa]s?|ficantes?|ficamos|ficando|juntos|separad[oa]s?|terminamos|terminou|quero|queria|quer|nao|link|foto|audio|video|voce|vc|que|quem|como|quando|onde|qual|quanto|estou|to|ta|esta|tenho|tem|muito|muita|mais|menos|sei|acho|gosto|amo|amor|triste|nervosa|ansiosa|feliz|obrigad[ao]|obg|hoje|amanha|agora|antes|horario|hora|horas|manha|tarde|noite|pode|ser|por|para|pra|com|sem|mas|porque|pq|foi|era|faz|anos?|meses|mes|dias|gente|nos|me|se|um|uma|os|as|kk+|rs+|isso|esse|essa|aqui|la|ja|so|tudo|bem|certo|perfeito|segunda|terca|quarta|quinta|sexta|sabado|domingo|relacionamento|saber|sobre|volta|voltar|distancia|comprovante|paguei|perai|pera|espera|vou|mandar|enviar|depois|minutinho|momento|oie|alo|entao|beleza|claro|vamos|serve|confirmo|fechado|alem|sentimentos?|leitura|tiragem|informac\w*|interesse|perguntas?|tarot|baralho|valor|preco|anuncio|prefiro|gostei|meu|minha|seu|sua)\b/
+const NAO_E_NOME = /(.)\1\1|\b(ai|amem|recebeu|combinado|chegou|chega|feito|enviei|enviado|mandei|abriu|consegui\w*|nubank|caixa|banco|itau|bradesco|santander|picpay|pagbank|bancario|dinheiro|cartao|salario|erro|pago|paga|nenhum|nenhuma|melhor|curiosidade|manda|mandar|mande|envia|recebi|pronto|vamos|fazer|copiar|chave|oxe|sou|peixes|aries|touro|gemeos|virgem|libra|escorpiao|sagitario|capricornio|aquario|signo|desculpa|demora|urgente|voltei|decidi|certeza|namoram|namorava\w*|ficam|casaram|terminaram|separaram|sigilos\w*|parcela\w*|pergunta|a+h+|o+h+|e+h+|u+h+|ata|uau|otim[oa]s?|excelente|maravilh\w*|adorei|amei|interessante|incrivel|valeu|vlw|beleza|blz|joia|demais|mudei|ideia|bom|boa|oi+e*|ola|opa|hey|eai|haha\w*|hum+|aham|uhum|legal|entendi|sobre|nossa|deus|amiga|querida|flor|linda|gratidao|show|top|massa|somos|namorados?|namoramos|namorando|casad[oa]s?|crush|amig[oa]s?|ficantes?|ficamos|ficando|juntos|separad[oa]s?|terminamos|terminou|quero|queria|quer|nao|link|foto|audio|video|voce|vc|que|quem|como|quando|onde|qual|quanto|estou|to|ta|esta|tenho|tem|muito|muita|mais|menos|sei|acho|gosto|amo|amor|triste|nervosa|ansiosa|feliz|obrigad[ao]|obg|hoje|amanha|agora|antes|horario|hora|horas|manha|tarde|noite|pode|ser|por|para|pra|com|sem|mas|porque|pq|foi|era|faz|anos?|meses|mes|dias|gente|nos|me|se|um|uma|os|as|kk+|rs+|isso|esse|essa|aqui|la|ja|so|tudo|bem|certo|perfeito|segunda|terca|quarta|quinta|sexta|sabado|domingo|relacionamento|saber|sobre|volta|voltar|distancia|comprovante|paguei|perai|pera|espera|vou|mandar|enviar|depois|minutinho|momento|oie|alo|entao|beleza|claro|vamos|serve|confirmo|fechado|alem|sentimentos?|leitura|tiragem|informac\w*|interesse|perguntas?|tarot|baralho|valor|preco|anuncio|prefiro|gostei|meu|minha|seu|sua)\b/
 // "Carla Dias" é sobrenome; "faz uns dias" não
 const SOBRENOME_DIAS = /(?<=[a-z]{3} )(?<!\b(uns|os|poucos|alguns|varios|dois|tres|quatro|cinco|seis|sete|oito|nove|dez|quinze|vinte|trinta|esses|nesses|ultimos|todos|bons|mais|faz) )dias\b/g
 const CONECTOR = /^(de|da|do|das|dos|e)$/
@@ -404,7 +406,7 @@ function anotar(estado: Estado, entradas: Entrada[]): Estado {
   for (const entrada of entradas) {
     // Mensagem nova volta a ser sobre ela ("ele me traiu" e depois o nome dela), a não ser que
     // tenha acabado de dizer o nome dele e falte a data dele
-    if (!e.nomeCompleto || !(e.nomeDele && !e.nascimentoDele)) e.dono = "ela"
+    if (!e.nomeCompleto || !(e.nomeDele && !e.nascimentoDele) || (e.pediuDados && !e.temData)) e.dono = "ela"
     // Pergunta não é nome ("é sigiloso?")
     const semPergunta = entrada.texto.replace(/[^\n.,;!?]*\?/g, (m) => (/\d{2}|\b(nome|chama|chamo)\b/i.test(m) ? m : " | "))
     const texto = normalizar(semPergunta.replace(/[\n,;:()]+|\.\s/g, " | ").replace(/\p{Extended_Pictographic}/gu, " "))
@@ -421,7 +423,7 @@ function anotar(estado: Estado, entradas: Entrada[]): Estado {
       const p = parte.replace("@ela", " ")
       const data = p.match(NASC)?.map((x) => lerNascimento(x)).find(Boolean)
       if (data && e.dono === "ele") e.nascimentoDele ??= data
-      else if (data && !e.temData) { e.temData = true; e.nascimento = data }
+      else if (data && !e.temData) { e.temData = true; e.nascimento = data; if (e.nascimentoDele === data) e.nascimentoDele = undefined }
       else if (data && data !== e.nascimento) e.nascimentoDele ??= data
       const inteiras = p.replace(NASC, " ").replace(/\b\d{1,2}\s*[/.-]\s*\d{1,2}\b/g, " ").replace(ROTULO, " ").replace(/^\s*((se chama|chamado|chama|e|eh|o|a|so)\s+)+/, " ").replace(/[.!?*_-]/g, " ").replace(/\s+/g, " ").trim()
       // "me chamo Kelly Barros tenho 34 anos": o nome vai até a primeira palavra que não é nome
@@ -452,7 +454,7 @@ function anotar(estado: Estado, entradas: Entrada[]): Estado {
         const dela = e.nome?.split(" ")[0]
         const certeza = nomes.length > 1 || (coladoNoEle && /[a-z]/.test(entrada.texto) && !/(amos|emos|ando|endo|indo|ado|ido|ei|ou|iu)$/.test(palavras)) || Boolean(data) || /\b(nome|chama|sobre)\b|\bdele\s*\|\s*e\b/.test(texto)
         // Acabou de perguntar o nome dele: vale "josé", sozinho e minúsculo
-        const respondeu = Boolean(e.pediuDele && e.esperandoDados) && nomes.length === 1 && !/(amos|emos|ando|endo|indo|ado|ido|ei|ou|iu)$|^(precisa|precisava|obrigatorio|necessario|manda|envia|certeza|claro|beleza|blz|ele|dele|desculpa|jura|serio)$/.test(palavras)
+        const respondeu = Boolean(e.pediuDele && e.aguardaDados) && nomes.length === 1 && !/(amos|emos|ando|endo|indo|ado|ido|ei|ou|iu)$|^(precisa|precisava|obrigatorio|necessario|manda|envia|certeza|claro|beleza|blz|ele|dele|desculpa|jura|serio)$/.test(palavras)
         if (!e.nomeDele && nomes[0] !== dela && !(e.pediuDele && RELACAO.test(palavras)) && (respondeu || (explicito && coladoNoEle && nomes.length <= 4 && !/(ando|endo|indo|ado|ido|ou|iu)$/.test(palavras)) || ((certeza || (e.pediuDele && nomes.length === 1)) && (comMaiuscula(palavras, entrada.texto) || (Boolean(data) && nomes.length > 1))))) e.nomeDele = embelezar(palavras, entrada.texto)
         continue
       }
@@ -470,10 +472,10 @@ function anotar(estado: Estado, entradas: Entrada[]): Estado {
     }
     // Guarda as palavras dela para a ficha, menos a escolha do pagamento e perguntas soltas
     const t = normalizar(entrada.texto)
-    const contou = RELACAO.test(t)
+    const contou = RELACAO.test(t) && !/^((ta|ok|certo|sim|obrigada|bom|entao|beleza|oi),? )+(amig[ao]|amor)[.! ]*$/.test(t)
     if (e.passo === "dados" && !e.foto && /\bnao tenho (nenhuma |a )?(foto|imagem)\b/.test(t)) e.foto = "pediu"
     if (contou) e.relacao = true
-    if ((e.passo === "dados" || e.esperandoDados || (e.passo === "formato" && contou)) && (t.length > 3 || contou) && !(e.foto === "pediu" && t.length <= 25 && /^(nao|sim|tenho|tem|claro)\b/.test(t)) && !lerPagamentoCurto(entrada.texto) && !soCumprimento(t) && !((PIX.test(t) || LINK.test(t)) && t.length < 35) && !(t.includes("?") && t.length < 60)) {
+    if ((e.passo === "dados" || e.aguardaDados || (e.passo === "formato" && contou)) && (t.length > 3 || contou) && !(e.foto === "pediu" && t.length <= 25 && /^(nao|sim|tenho|tem|claro)\b/.test(t)) && !lerPagamentoCurto(entrada.texto) && !soCumprimento(t) && !((PIX.test(t) || LINK.test(t)) && t.length < 35) && !(t.includes("?") && t.length < 60)) {
       e.relato = `${e.relato ? e.relato + "\n" : ""}${entrada.texto.trim()}`.slice(0, 1500)
     }
   }
@@ -573,15 +575,16 @@ export function lerLeitura(texto: string): LeituraId | "outra" | null {
   return achou.length === 1 ? achou[0] : null
 }
 
+const AGUARDO = "Fico no aguardo do comprovante para confirmar o seu horário, tá bom?"
+
 /** A pergunta que ficou em aberto, para voltar ao roteiro depois de responder outra coisa. */
 function retomar(e: Estado, c: Contexto): string {
   if (e.passo === "formato") return "Você prefere foto e áudio ou vídeos?"
   if (e.passo === "dados") return e.pagamento && faltaDados(e) ? `Me manda ${faltaDados(e)}, por favor?` : FORMA
-  if (e.passo === "horario" && e.esperandoDados && !faltaDados(e) && e.foto === "pediu") return `Tem alguma foto ${deQuem(e)}, meu bem?`
-  if (e.passo === "horario" && e.esperandoDados) return !faltaDados(e) && (e.nomeDele || !e.pediuDele) ? "Me conta o que vocês são hoje, meu bem?" : `Me manda ${faltaDados(e) ?? `o nome ${deQuem(e)}`}, por favor?`
   if (e.passo === "horario" && e.horario) return `Posso deixar ${falarHorario(new Date(e.horario), c.agora, c.foraDoBrasil)} para você?`
   if (e.passo === "horario" && e.opcoes) return "Qual desses horários fica melhor para você?"
-  return "Fico no aguardo do comprovante para confirmar o seu horário, tá bom?"
+  if (e.recebeu && faltaDados(e)) return `Me manda ${faltaDados(e)}, para eu confirmar o seu agendamento?`
+  return AGUARDO
 }
 
 const PERGUNTA_AGENDA = /\b(que horas?|qual horario|quais (os )?horarios|(tem|teria|ter) (algum |outro )?(horario|vaga)|horarios? (livres?|disponive(l|is))|(quando|que dia) (voce|vc|tu|que voce|e que) (atende|pode|consegue|faz)|(voce|vc) atende (que|qual|quando|de|no|na|aos?|amanha|sabado|domingo)|(pode|poderia|consegue|da para|da pra|queria|quero|tem) (ser |fazer |pra |para )?(amanha|sabado|domingo|segunda|terca|quarta|quinta|sexta)|(queria|quero|tem|tinha|teria)( nada| algo| um horario)? (pra |para )?(antes|mais cedo|agora))\b/
@@ -650,6 +653,63 @@ function interrupcao(t: string, estado: Estado, entradas: Entrada[], c: Contexto
 function naoSei(t: string, estado: Estado): Saida {
   return { mensagens: [], estado: { ...estado, duvidas: [...(estado.duvidas ?? []), t.slice(0, 200)].slice(-10) } }
 }
+
+/** O que falta, pedido DEPOIS da chave ou do link: a venda nunca fica esperando dado. */
+function pedirDepois(e: Estado): { pergunta: string; muda: Partial<Estado> } | null {
+  const falta = faltaDados(e)
+  const semEle = faltaEle(e)
+  const semRelacao = faltaRelacao(e)
+  const muda: Partial<Estado> = { aguardaDados: true, pediuDele: e.pediuDele || semEle, pediuRelacao: !semRelacao ? e.pediuRelacao : semEle ? "junto" : "sim" }
+  const relacao = semRelacao ? ` E me conta o que vocês são hoje. ${TIPOS}` : ""
+  if (falta) return { pergunta: `Para confirmar o seu agendamento, só preciso que você me mande também ${falta}${semEle ? `, e o nome ${deQuem(e)}` : ""}, tá bom?${relacao}`, muda: { ...muda, pediuDados: (e.pediuDados ?? 0) + 1 } }
+  if (semEle) return { pergunta: `Enquanto isso, me manda também o nome ${deQuem(e)}, e a data de nascimento se souber?${relacao}`, muda }
+  if (semRelacao) return { pergunta: `Enquanto isso, me conta: o que vocês são hoje? ${TIPOS}`, muda }
+  if (faltaFoto(e)) return { pergunta: `Sem a data de nascimento ${deQuem(e)} não tem problema, tá? Tem alguma foto ${deQuem(e)}?`, muda: { ...muda, foto: "pediu" } }
+  return null
+}
+
+/** Última do bot. Confirma o agendamento, não o pagamento: o Pix quem confere é ela. */
+export function concluir(e: Estado, c: Contexto): Saida {
+  const conferirDados = Boolean(faltaDados(e))
+  return {
+    mensagens: [confirmado(e, c), "Assim que eu iniciar o seu atendimento, eu te aviso por aqui 😘"],
+    estado: { ...e, passo: "fim", conferirDados, aguardaDados: false, motivo: conferirDados ? "comprovante para conferir, e conferir nome e nascimento dela" : "comprovante para conferir" },
+  }
+}
+
+/** A chave já foi e ela está mandando o que faltava. Null = está falando de outra coisa. */
+function dadosDepois(t: string, de: Estado, anterior: Estado, c: Contexto): Saida | null {
+  const falta = faltaDados(de)
+  const outra = t.includes("?") || FALA_COMPROVANTE.test(t) || PIX.test(t) || LINK.test(t) || /\b(chave|cnpj|horario|de novo|copiar)\b/.test(t) || ESPERA.test(t) || (!DATA.test(t) && Boolean(lerPreferencia(t, c.agora)))
+  const veio = de.nome !== anterior.nome || de.temData !== anterior.temData || de.nomeDele !== anterior.nomeDele || de.nascimentoDele !== anterior.nascimentoDele || de.relacao !== anterior.relacao
+  if (de.recebeu) {
+    if (!falta) return concluir(de, c)
+    if (outra || soCumprimento(t)) return null
+    if (!veio && (de.tentativas ?? 0) >= 1) return concluir(de, c) // já pagou: não insiste mais, ela confere
+    return { mensagens: [`Só falta ${falta}, meu bem, para eu confirmar o seu agendamento.`], estado: { ...de, tentativas: (de.tentativas ?? 0) + (veio ? 0 : 1) }, lembrarEmMin: ESPERA_DADOS }
+  }
+  // "precisa?", "pode ser sem o nome?", "tem só o nome, pode ser?"
+  if (t.includes("?") && t.length <= 80 && (/^(precisa( mesmo)?|e obrigatorio|pra que|para que)\b/.test(t) || /\bsem (o|a|os) (nome|data|dados|foto)\b/.test(t) || SO_NOME.test(t))) {
+    if (falta) return { mensagens: [`Preciso só ${falta.replace(/^o /, "do ").replace(/^a /, "da ").replace(" e a sua data", " e da sua data")}, meu bem, para confirmar o seu agendamento. Os ${deQuem(de)} são opcionais, tá?`], estado: de }
+    return { mensagens: ["Pode sim, meu bem! Não tem problema.", AGUARDO], estado: { ...de, aguardaDados: false }, retoma: true }
+  }
+  if (outra) return null
+  if (de.foto === "pediu" && t.length <= 40 && /^(sim|tenho|tem|claro|vou|deixa eu)\b/.test(t) && !/\bnao\b/.test(t)) {
+    return { mensagens: /\b(vou|deixa)\b/.test(t) ? [] : ["Me manda por aqui, por favor?"], estado: { ...de, foto: "prometeu" } }
+  }
+  const naoTem = !veio && t.length <= 80 && (SEM_ELE.test(t) || /^(nao|n|nn)( (tenho|sei|quero|precisa|lembro))?[.! ]*$/.test(t))
+  if (!veio && !naoTem) return null
+  if (falta) {
+    if ((de.pediuDados ?? 0) >= 3) return { mensagens: [], estado: de }
+    return { mensagens: [`Só falta ${falta}, meu bem, para eu confirmar o seu agendamento.`], estado: { ...de, pediuDados: (de.pediuDados ?? 0) + 1 } }
+  }
+  if (!naoTem && faltaRelacao(de)) return { mensagens: [`Perfeito, meu bem! E o que vocês são hoje? ${TIPOS}`], estado: { ...de, pediuRelacao: "sim" } }
+  if (faltaFoto(de) && !(naoTem && de.foto)) return { mensagens: [`${naoTem ? "Não tem problema, meu bem!" : `Perfeito, meu bem! Sem a data de nascimento ${deQuem(de)} não tem problema, tá?`} Tem alguma foto ${deQuem(de)}?`], estado: { ...de, foto: "pediu" } }
+  return { mensagens: [naoTem ? "Não tem problema, meu bem!" : "Perfeito, meu bem! Já anotei.", AGUARDO], estado: { ...de, aguardaDados: false, foto: de.foto === "pediu" ? "nao" : de.foto }, retoma: true }
+}
+
+/** Já pagou e não terminou os dados: depois disso confirma assim mesmo, e a Suhelen confere. */
+const ESPERA_DADOS = 10
 
 /** Só pede o que ainda não veio e só fala o que ainda não falou. */
 function pedirDados(e: Estado): string[] {
@@ -894,6 +954,8 @@ export function responder(anterior: Estado, recebidas: Entrada[], c: Contexto): 
   if (!r.mensagens.length && anterior.formato && r.estado.formato !== anterior.formato && r.estado.passo !== "humano" && !entradas.some((x) => x.antes)) {
     r.mensagens = [`Perfeito, meu bem! Então fica em ${r.estado.formato === "Vídeo gravado" ? "vídeos" : "foto e áudio"}.`]
   }
+  // Já pagou e falta dado: nunca fica esperando para sempre
+  if (r.estado.recebeu && r.estado.passo === "comprovante") r.lembrarEmMin ??= ESPERA_DADOS
   const links = [c.chavePix, c.link?.url, ...Object.values(c.leituras ?? {}).map((l) => l.link?.url)].filter(Boolean)
   const enviado = r.mensagens.findLast((m) => links.includes(m))
   if (enviado) r.estado = { ...r.estado, mandouChave: true, enviado }
@@ -1206,12 +1268,9 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
     }
     // Pergunta para ela, e não o que ela quer saber dele ("será que ele volta?")
     if (t.length <= 90 && t.includes("?") && (PERGUNTA.test(t) || /^(e|eh|faz|aceita|acerta)\b/.test(t)) && !/\b(ele|dele|ela|dela|nos|gente)\b/.test(t)) return naoSei(t, de)
-    // Já tinha escolhido o Pix: com os dados dela completos, vai para o horário
-    if (de.pagamento && !faltaDados(de)) return oferecer({ ...de, tentativas: 0, recusados: [] }, c, c.livres, "Perfeito, meu bem! ")
-    // Pix escolhido e os dados vieram pela metade: pede só o que faltou
-    if (de.pagamento && !antes && (de.nome !== anterior.nome || de.temData !== anterior.temData) && (de.pediuDados ?? 0) < 2) {
-      return { mensagens: [`Só falta ${faltaDados(de)}, meu bem.`, "Você me manda por aqui?"], estado: { ...de, pediuDados: (de.pediuDados ?? 0) + 1 }, lembrarEmMin: estado.lembrou ? undefined : 3 }
-    }
+    // Já tinha escolhido o Pix: vai para o horário, mesmo faltando dado (pede depois da chave)
+    const veio = de.nome !== anterior.nome || de.temData !== anterior.temData
+    if (de.pagamento && (!faltaDados(de) || (!antes && veio))) return oferecer({ ...de, tentativas: 0, recusados: [] }, c, c.livres, "Perfeito, meu bem! ")
     // Veio só a data: pede o nome. Respondeu o que faltava: volta para o pagamento.
     if (!antes && !de.pagamento) {
       const mudou = de.nome !== anterior.nome || de.temData !== anterior.temData
@@ -1236,38 +1295,12 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
       if (!c.livres.some((x) => x.getTime() === d.getTime())) {
         return oferecer(de, c, c.livres, "Meu bem, esse horário acabou de ser preenchido. ")
       }
-      const falta = faltaDados(de)
-      const pedidos = de.pediuDados ?? 0
-      const semEle = faltaEle(de)
-      const semRelacao = faltaRelacao(de)
-      const oQue = de.pagamento === "link" ? "o link" : "a chave"
-      if (falta && pedidos < 2) {
-        return {
-          mensagens: [pedidos ? `Só falta ${falta}, meu bem, para eu te enviar ${oQue}.` : `${antesDaChave}Antes de te enviar ${oQue}, me manda ${falta}${semEle ? `, e também o nome ${deQuem(de)}` : ""}?${semRelacao ? ` E me conta o que vocês são hoje, meu bem. ${TIPOS}` : ""}`],
-          estado: { ...de, horario: d.toISOString(), opcoes: undefined, esperandoDados: true, pediuDados: pedidos + 1, tentativas: 0, pediuDele: de.pediuDele || (semEle && !pedidos), pediuRelacao: semRelacao && !pedidos ? "junto" : de.pediuRelacao },
-        }
-      }
-      if (semEle || semRelacao) {
-        const pergunta = de.pediuRelacao ? `E o que vocês são hoje? ${TIPOS}`
-          : !semEle ? `Antes de te enviar ${oQue}, me conta: o que vocês são hoje? ${TIPOS}`
-          : semRelacao ? `Antes de te enviar ${oQue}, me manda também o nome ${deQuem(de)}, e a data de nascimento se souber? E me conta o que vocês são hoje. ${TIPOS}`
-          : `Antes de te enviar ${oQue}, me manda também o nome ${deQuem(de)}, e a data de nascimento se souber?`
-        return {
-          mensagens: [`${antesDaChave}${pergunta}`],
-          estado: { ...de, horario: d.toISOString(), opcoes: undefined, esperandoDados: true, pediuDele: de.pediuDele || semEle, pediuRelacao: !semRelacao ? de.pediuRelacao : semEle ? "junto" : "sim", tentativas: 0 },
-        }
-      }
-      if (faltaFoto(de)) {
-        return {
-          mensagens: [`${antesDaChave}${antesDaChave.startsWith("Não tem problema") ? "" : `Sem a data de nascimento ${deQuem(de)} não tem problema, tá? `}Tem alguma foto ${deQuem(de)}?`],
-          estado: { ...de, horario: d.toISOString(), opcoes: undefined, esperandoDados: true, foto: "pediu", tentativas: 0 },
-        }
-      }
+      const depois = pedirDepois(de)
       // Só mudou o horário: a pessoa já tem a chave ou o link, não manda outra vez
       const jaTem = de.enviado === (de.pagamento === "link" && c.link ? c.link.url : c.chavePix)
       return {
-        mensagens: jaTem ? [`Perfeito, meu bem! Então fica ${falarHorario(d, c.agora, c.foraDoBrasil)}.`, "Fico no aguardo do comprovante para confirmar o seu horário, tá bom?"] : cobranca(de, c, antesDaChave),
-        estado: { ...de, passo: "comprovante", horario: d.toISOString(), opcoes: undefined, esperandoDados: false, conferirDados: Boolean(falta), tentativas: 0 },
+        mensagens: jaTem ? [`Perfeito, meu bem! Então fica ${falarHorario(d, c.agora, c.foraDoBrasil)}.`, AGUARDO] : [...cobranca(de, c, antesDaChave), ...(depois ? [depois.pergunta] : [])],
+        estado: { ...de, passo: "comprovante", horario: d.toISOString(), opcoes: undefined, esperandoDados: false, tentativas: 0, ...(jaTem ? {} : depois?.muda) },
       }
     }
     // Resposta a um pedido de horário: no mesmo dia de que já estão falando, diz só a hora
@@ -1301,15 +1334,6 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
     }
     if (!pref && /\b(quais|que|outros|mais) (os |sao os )?(outros )?(horarios|dias)\b|\b(outras|mais) opcoes\b/.test(t)) {
       return oferecerOpcoes({ ...de, tentativas: 0 }, c, c.livres.filter((d) => !base || d > base))
-    }
-    // Já aceitou e está mandando os dados que faltam. Se falar de horário, volta a negociar.
-    const falaDeHorario = pref || querAgora(t) || /\b(antes|mais cedo|mais tarde|outro (dia|horario)|mudar|trocar)\b/.test(t)
-    if (oferecido && de.esperandoDados && !falaDeHorario) {
-      const soEle = (de.pediuDele || de.pediuRelacao || de.foto) && !faltaDados(de)
-      if (soCumprimento(t) && !audio && !arquivo && !soEle) return { mensagens: [], estado: de }
-      if (soEle && (SEM_ELE.test(t) || /^(nao|n|nn)[.! ]*$|\b(precisa|obrigatorio|necessario|sem (o nome|isso|ele|os dados))\b/.test(t))) return fechar(oferecido, "Não tem problema, meu bem! ")
-      if (t.includes("?")) return naoSei(t, de)
-      return fechar(oferecido, arquivo && de.foto === "tem" ? "Recebi a foto, meu bem! " : "Perfeito, meu bem! ")
     }
     // "queria para agora", "não tem para hoje?": hoje se ainda tiver, senão o primeiro livre
     const pedeHoje = pref?.dia === diaBsb(c.agora)
@@ -1400,26 +1424,35 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
 
   // comprovante
   const de: Estado = { ...estado }
+  if (de.foto === "pediu" && !de.aguardaDados && /\bnao (tenho|tem)\b/.test(t)) de.foto = "nao"
   const soImagem = arquivo && !entradas.some((e) => e.tipo === "documento")
   const fotoDele: Saida = { mensagens: ["Recebi a foto, meu bem!", retomar({ ...de, foto: "tem" }, c)], estado: { ...de, foto: "tem" }, retoma: true }
   if (soImagem && FALA_FOTO_DELE.test(t) && !FALA_COMPROVANTE.test(t)) return fotoDele
   // Tinha ficado de mandar a foto dele e chegou uma imagem sem dizer o que é
-  if (soImagem && de.foto === "prometeu" && !FALA_COMPROVANTE.test(t)) {
+  if (soImagem && !de.recebeu && !de.pediuComprovante && (de.foto === "prometeu" || de.foto === "pediu") && !FALA_COMPROVANTE.test(t)) {
     return { mensagens: [`Recebi, meu bem! Essa é a foto ${deQuem(de)} ou o comprovante?`], estado: { ...de, foto: "duvida" } }
   }
   if (!arquivo && de.foto === "duvida" && FALA_FOTO_DELE.test(t) && !FALA_COMPROVANTE.test(t)) return fotoDele
   if (arquivo || (de.foto === "duvida" && !t.includes("?") && /\b(comprovante|pagamento|pix|segund[oa]|sim)\b/.test(t))) {
-    // Frase dela. É a última do bot: no passo "fim" ele não responde mais nada.
-    // Confirma o agendamento, não o pagamento: o Pix quem confere é ela.
-    return {
-      mensagens: [confirmado(de, c), "Assim que eu iniciar o seu atendimento, eu te aviso por aqui 😘"],
-      estado: { ...de, passo: "fim", motivo: de.conferirDados ? "comprovante para conferir, e conferir nome e nascimento dela" : "comprovante para conferir" },
+    if (faltaDados(de) && !de.recebeu) {
+      return { mensagens: [`Recebi, meu bem! Para confirmar o seu agendamento, só falta você me mandar ${faltaDados(de)}.`], estado: { ...de, recebeu: true, aguardaDados: true, tentativas: 0, pediuDados: (de.pediuDados ?? 0) + 1 }, lembrarEmMin: ESPERA_DADOS }
     }
+    if (faltaDados(de)) return { mensagens: [], estado: de, lembrarEmMin: ESPERA_DADOS }
+    return concluir(de, c)
   }
+  if (de.recebeu || (de.aguardaDados && !antes && !audio)) {
+    const r = dadosDepois(t, de, anterior, c)
+    if (r) return r
+  }
+  // Já pagou e quer outro horário: quem resolve é ela
+  if (de.recebeu && !DATA.test(t) && (lerPreferencia(t, c.agora) || /\b(outro|horarios?|remarcar|mais (tarde|cedo))\b/.test(t))) return parar(de, "já mandou o comprovante e quer trocar o horário")
+  // A imagem podia não ser o comprovante: se ela pede a chave ou o link, manda
+  const pedeDeNovo = /\b(manda|mande|envia|envie|passa|qual|cade)\b.{0,20}\b(chave|cnpj|pix|link)\b/.test(t)
+  if (de.recebeu && !pedeDeNovo) return { ...(t.includes("?") ? naoSei(t, de) : { mensagens: [], estado: de }), lembrarEmMin: ESPERA_DADOS }
   if (/\b(paguei|pago|ja fiz( o pix)?$|ja fiz o|transferi|enviei o pix|fiz o pix|consegui (pagar|fazer)|fiz (o |a )?(pagamento|transferencia)|(ja )?(ta|esta) pago|pix feito|acabei de (pagar|fazer))\b/.test(t) && !PAGA_DEPOIS.test(t) && !de.pediuComprovante) {
     return { mensagens: ["Me manda o comprovante por aqui, por favor, meu bem?"], estado: { ...de, pediuComprovante: true } }
   }
-  const reenviar = /\b(manda|mande|envia|envie|reenvia)\b.{0,15}\b(de novo|novamente|outra vez)\b|\bnao (to |estou |ta |consigo |consegui )?(conseguindo )?(copiar|copiando|abrindo|abrir|abriu|abre)\b|^(ai |oi |moca )*(deu|ta dando|da) (erro|invalid[ao])\b/.test(t)
+  const reenviar = /\b(manda|mande|envia|envie|reenvia)\b.{0,15}\b(de novo|novamente|outra vez)\b|\bnao (to |estou |ta |consigo |consegui )?(conseguindo )?(copiar|copiando|abrindo|abrir|abriu|abre)\b|^nao (chegou|veio|recebi)( nada| ainda)?[.! ]*$|^(ai |oi |moca )*(deu|ta dando|da) (erro|invalid[ao])\b/.test(t)
   if (reenviar && de.reenviou) return parar(de, "não está conseguindo pagar")
   if (reenviar && !(PIX.test(t) || LINK.test(t) || /\b(chave|cnpj)\b/.test(t))) return { mensagens: ["Vou te mandar de novo, meu bem.", de.pagamento === "link" && c.link ? c.link.url : c.chavePix], estado: { ...de, reenviou: true } }
   if (de.pagamento === "link" && /\bchave\b/.test(t) && /\b(manda|envia|qual|cade|passa)\b/.test(t)) return { mensagens: cobranca({ ...de, pagamento: "pix" }, c, "Claro, meu bem! "), estado: { ...de, pagamento: "pix" } }

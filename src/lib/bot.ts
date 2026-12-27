@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma"
 import { sendText, sendTyping } from "@/lib/evolution"
 import { intlPhone, localHour, randomBetween } from "@/lib/wa-queue"
 import { PAUSA_MS } from "@/lib/expediente"
-import { aindaMandar, diaBsb, diasCheios, doContexto, horariosLivres, lembrete, lerLeitura, MINUTOS_EXTRA, normalizar, responder, totalDe, type Contexto, type Entrada, type Estado, type LeituraId, type Saida } from "@/lib/bot-fluxo"
+import { aindaMandar, concluir, diaBsb, diasCheios, doContexto, horariosLivres, lembrete, lerLeitura, MINUTOS_EXTRA, normalizar, responder, totalDe, type Contexto, type Entrada, type Estado, type LeituraId, type Saida } from "@/lib/bot-fluxo"
 
 // Liga as regras da conversa (bot-fluxo) ao WhatsApp e à agenda.
 // testPhones: começa com "testar bot". Os outros números só são atendidos com "aoVivo" ligado, e
@@ -417,6 +417,16 @@ export async function processar(chatId: string, em?: Date) {
   }
 }
 
+/** Já pagou e não mandou o dado que faltava: agenda assim mesmo, com o aviso para a Suhelen conferir. */
+async function lembrarOuConfirmar(chat: { id: string; userId: string; phone: string; state: unknown }) {
+  const e = chat.state as Estado
+  if (!e.recebeu || e.passo !== "comprovante") return enviar(chat, lembrete(e))
+  const s = await prisma.waBotSettings.findUnique({ where: { userId: chat.userId } })
+  if (!s?.enabled) return
+  const ctx = await contexto(chat.userId, chat.phone, s)
+  await enviar(chat, await confirmar(chat, concluir(e, ctx), s))
+}
+
 /** Chamado pelo cron da VPS a cada minuto. */
 export async function botPendencias() {
   const agora = new Date()
@@ -428,7 +438,7 @@ export async function botPendencias() {
   for (const chat of lembrar) {
     // Reserva: se ela escreveu agora, remindAt já virou null e não manda
     const r = await prisma.waBotChat.updateMany({ where: { id: chat.id, remindAt: chat.remindAt }, data: { remindAt: null } })
-    if (r.count) await enviar(chat, lembrete(chat.state as Estado)).catch((e) => console.error("[bot] lembrete", String(e).slice(0, 200)))
+    if (r.count) await lembrarOuConfirmar(chat).catch((e) => console.error("[bot] lembrete", String(e).slice(0, 200)))
   }
 
   // Conversa que ficou com mensagem sem ler (função caiu ou bateu no limite)
