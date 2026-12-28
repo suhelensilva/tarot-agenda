@@ -1,6 +1,8 @@
 // Clientes de mentira conversando com o bot do começo ao fim, para LER as respostas.
 // node --no-warnings --experimental-strip-types scripts/clientes-bot.mts [parte do nome]
 // @ts-expect-error o node lê o .ts direto
+import { jeitoDela } from "../src/lib/bot-jeito.ts"
+// @ts-expect-error idem
 import { lembrete, responder, type Contexto, type Entrada, type Estado } from "../src/lib/bot-fluxo.ts"
 
 const dia = (d: string, ...hs: string[]) => hs.map((h) => new Date(`2026-12-${d}T${h}:00-03:00`))
@@ -76,6 +78,9 @@ export const clientes: Record<string, string[]> = {
   "66 hora impossivel": [A, "foto", "Erica Rosa 20/05/1990 ele Paulo Reis 13/11/1988 casados", "pix", "tem meia noite?", "3 da manha", "agora", "domingo", "sim", IMG],
   "67 love trabalho": [V, "1", "Erica Rosa 20/05/1990 ele Paulo Reis 13/11/1988 casados", "tenho 5 perguntas", "sim", "pix", "sim", IMG],
   "68 demora dias": [A, "2", "<3min>", "oi, vi agora", "Erica Rosa 20/05/1990 ele Paulo Reis 13/11/1988 casados", "<3min>", "pix", "sim", "amanha eu pago", "bom dia, vou pagar agora", "me manda a chave de novo", IMG],
+  "70 é ela": [V, "2", "Ta, é ela nao ele hehehhee", "Pix", "Podee", "Simm", "Clara Nunes Dias 10/10/1990", "o nome dela é Bia Leal 11/11/1991, namoradas", IMG],
+  "71 ia": [V, "2", "pix", "Mas é uma pessoa tirando ne? Nao IA? Pq cai numa dessas esses dias"],
+  "69 quer hoje": [V, "Boa tarde. Qual o valor?", "Tem agenda pra receber a leitura ainda hoje?", "Eu queria pra hoje mesmo", "não consegue mesmo pra hoje?", "ta bom, video", "pix", "sim", "é essa chave mesmo?", IMG],
   "20 outra leitura": [A, "vc tem outras leituras?", "gostei da Templo de Afrodite", "ok"],
 }
 const quem = process.argv[2]
@@ -131,7 +136,7 @@ for (const [nome, falas] of Object.entries(clientes)) {
   console.log(`\n### ${nome}`)
   falas.forEach((f, i) => {
     const ent: Entrada = f === IMG ? { texto: "", tipo: "imagem" } : f === "[audio]" ? { texto: "", tipo: "audio" } : { texto: f, tipo: "texto" }
-    const r = f === "<3min>" ? lembrete(e) : responder(e, [ent], c)
+    const r = jeitoDela(f === "<3min>" ? lembrete(e) : responder(e, [ent], c), e)
     console.log("C:", f.replace(/\n/g, " / "))
     if (i === 0 && r.estado.passo === "formato") console.log(`   (abertura ${r.estado.leitura})`)
     else if (!r.mensagens.length) console.log("   (silêncio)")

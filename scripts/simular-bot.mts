@@ -1,6 +1,7 @@
 // @ts-nocheck
 // Simula conversas do bot sem WhatsApp nem banco: node --experimental-strip-types scripts/simular-bot.mts
-import { separarMotivo, ehMadrugada, valorPerguntado, aindaMandar, separar, esperaMs, arrumarData, normalizar, diaBsb, diasCheios, responder, lembrete, horariosLivres, totalDe, type Estado, type Entrada, type Contexto } from "../src/lib/bot-fluxo.ts"
+import { jeitoDela, mesmaFrase } from "../src/lib/bot-jeito.ts"
+import { desesticar, lerParceira, separarMotivo, ehMadrugada, valorPerguntado, aindaMandar, separar, esperaMs, arrumarData, normalizar, diaBsb, diasCheios, responder, lembrete, horariosLivres, totalDe, type Estado, type Entrada, type Contexto } from "../src/lib/bot-fluxo.ts"
 
 const exp = [0, 1, 2, 3, 4, 5, 6].map((d) => d === 0
   ? { dayOfWeek: 0, startTime: "14:00", endTime: "18:30", active: true, lunchStart: null, lunchEnd: null }
@@ -134,10 +135,10 @@ ok("amanhã antes das 15h", conversa([...ate, "pix", "amanhã antes das 15h"]).u
   const p = [oi, "1", "Bruna", "pix", "sim"]
   { const r = conversa([...p, "Souza 10/05/1990"]); ok("manda o que faltava", chaveUma(r) && r.ultimas[0] === "Perfeito, meu bem! Já anotei." && r.estado.nome === "bruna souza" && Boolean(r.estado.temData), r.ultimas) }
   ok("manda só metade", conversa([...p, "Bruna Souza"]).ultimas.join() === "Só falta a sua data de nascimento, com dia, mês e ano, meu bem, para eu confirmar o seu agendamento.", conversa([...p, "Bruna Souza"]).ultimas)
-  { const r = conversa([...p, "tá bom", img]); ok("pagou sem os dados: recebe e pede", r.ultimas.join() === "Recebi, meu bem! Para confirmar o seu agendamento, só falta você me mandar o seu sobrenome e a sua data de nascimento." && r.estado.passo === "comprovante", r.ultimas) }
+  { const r = conversa([...p, "tá bom", img]); ok("pagou sem os dados: recebe e pede", r.ultimas.join() === "Recebi, meu bem! Agora só tô precisando dos seus dados, tá? Me manda o seu sobrenome e a sua data de nascimento." && r.estado.passo === "comprovante", r.ultimas) }
   { const r = conversa([...p, img, "Souza 10/05/1990"]); ok("pagou, mandou os dados: confirma", chaveUma(r) && r.estado.passo === "fim" && !r.estado.conferirDados && r.ultimas.at(-1)!.endsWith("😘"), r.ultimas) }
   { const r = conversa([...p, img, "Souza"]); ok("pagou, mandou metade: pede o resto", r.ultimas[0].startsWith("Só falta a sua data") && r.estado.passo === "comprovante", r.ultimas) }
-  { const r = conversa([...p, img, "estou muito triste", "me ajuda por favor"]); ok("pagou e não manda: confirma assim mesmo", r.estado.passo === "fim" && Boolean(r.estado.conferirDados), [r.ultimas, r.estado]) }
+  { const r = conversa([...p, img, "estou muito triste", "me ajuda por favor"]); ok("pagou e não manda: espera, não agenda sem os dados", r.estado.passo === "comprovante" && !r.ultimas.length, [r.ultimas, r.estado]) }
   { const r = conversa([...p, img, img]); ok("segundo arquivo não confirma sem os dados", r.ultimas.length === 0 && r.estado.passo === "comprovante", r.ultimas) }
   { const r = conversa([...p, "quero trocar para às 15h", "sim", "Souza 10/05/1990", img]); ok("troca o horário com dado faltando", chaveUma(r) && r.estado.passo === "fim", r.tudo) }
 }
@@ -970,6 +971,48 @@ ok("nunca oferece fora do expediente", livres.every((d) => { const b = new Date(
   ok("tem que agendar?", conversa([oi, "se for por foto e video tem que agendar horario tambem?"]).ultimas[0].startsWith("Sim, meu bem, mas é só para eu iniciar"), conversa([oi, "se for por foto e video tem que agendar horario tambem?"]).ultimas)
 }
 
+{ // 28/12: cliente real. "é ela não ele", "Podee" virou nome e o horário foi oferecido duas vezes
+  for (const f of ["Podee", "Simm", "siiim", "Simsim, ja mando", "okkk", "Podeee ser", "clarooo", "issoo", "Taa"]) {
+    const r = conversa([oi, "2", "pix", f]); ok("esticada aceita: " + f, r.estado.passo === "comprovante" && !r.estado.nomeBonito, [r.ultimas, r.estado.nomeBonito])
+  }
+  for (const f of ["Otto Isso", "Ana Simões", "Tadeu Claros", "Aaron", "Não sei", "Pode ser", "Isabella"]) ok("não mexe: " + f, desesticar(f) === f, desesticar(f))
+  for (const f of ["ta, e ela nao ele hehe", "nao e ele, e ela", "e ela, nao e ele", "e uma mulher", "minha namorada me deixou"]) ok("é ela: " + f, lerParceira(f) === true, "")
+  for (const f of ["ele ta com ela", "ele e casado com uma mulher", "ele tem outra", "nao e ele que me procura", "sou uma mulher"]) ok("não é parceira: " + f, lerParceira(f) === null, "")
+  const g = [oi, "2", "Ta, é ela nao ele hehehhee"], r = conversa(g), k = conversa([...g, "pix", "Podee"])
+  ok("é ela: entende", r.estado.parceira === true && r.ultimas.join() === "Claro, amiga, sem problema nenhum! Me conta dela então 🥰", r.ultimas)
+  ok("é ela: nunca mais diz dele", !/\bd?ele\b/.test(k.ultimas.join(" ")) && /nome dela/.test(k.ultimas.join(" ")), k.ultimas)
+  ok("é ela: jeito", jeitoDela({ mensagens: ["Me manda os dados dele também. Namorados, casados?"], estado: { passo: "dados", parceira: true } }, { passo: "dados" }).mensagens[0] === "Me manda os dados dela também. Namoradas, casadas?", "")
+  for (const f of ["Mas é uma pessoa tirando ne? Nao IA? Pq cai numa dessas esses dias", "nao é ia né?", "é uma pessoa mesmo?"]) { const q = conversa([oi, "2", f]); ok("pergunta de IA é da Suelen: " + f, q.estado.passo === "humano" && !q.ultimas.length, [q.ultimas, q.estado.passo]) }
+  for (const f of ["eu nao ia?", "ele é uma pessoa que tira tudo de mim"]) ok("não é pergunta de IA: " + f, conversa([oi, "2", f]).estado.passo !== "humano", "")
+}
+{ // 28/12: ela assumiu, o bot só ouve; pagou sem os dados: pede uma vez, espera e só agenda com eles
+  let e: Estado = { passo: "comprovante", leitura: "love", formato: "Vídeo gravado", pagamento: "pix", horario: c.livres[0].toISOString(), soComprovante: true, parceira: true, mandouChave: true, enviado: "<CHAVE>", aguardaDados: true, pediuDados: 1 }
+  const diz = (texto: string, tipo: "texto" | "imagem" = "texto") => { const r = responder(e, [{ texto, tipo }], c); e = r.estado; return r }
+  ok("ouve: quieto", !diz("Vou fazer o pix aquii").mensagens.length, "")
+  const p = diz("", "imagem"); ok("ouve: pagou, pede os dados uma vez", p.mensagens.length === 1 && /^Recebi, amiga! Agora só tô precisando dos seus dados, tá\? .*nome dela\.$/.test(p.mensagens[0]) && e.passo === "comprovante", p.mensagens)
+  for (const f of ["Hahaha taaa", "obrigada", "ja te mando", "to no trabalho"]) { const r = diz(f); ok("ouve: não cobra: " + f, !r.mensagens.length && e.passo === "comprovante", r.mensagens) }
+  const d = diz("Clara Nunes Dias 10/10/1990"); ok("ouve: espera o nome dela", !d.mensagens.length && d.lembrarEmMin === 3 && e.passo === "comprovante", [d.mensagens, e])
+  const f = diz("Bia Leal 11/11/1991"); ok("ouve: com os dados, agenda", e.passo === "fim" && f.mensagens[0].startsWith("Tá bom, meu bem, ficou para") && e.nomeBonito === "Clara Nunes Dias" && e.nomeDele === "Bia Leal", [f.mensagens, e.nomeBonito, e.nomeDele])
+}
+{ // 28/12: o jeito dela. A frase muda, a regra não
+  const j = (ms: string[], e = {}) => jeitoDela({ mensagens: ms, estado: { passo: "formato" } }, { passo: "formato", ...e })
+  ok("jeito: hoje não", j(["Não temos para hoje, meu bem. O próximo horário disponível é amanhã, terça-feira, às 15h30.", "Você prefere foto e áudio ou vídeos?"]).mensagens.join("|") === "Hoje não, meu bem. Tenho para amanhã às 15h30.|Se der para você, me diz qual dos dois formatos prefere, que a gente já deixa reservado, tá?", j(["Não temos para hoje, meu bem. O próximo horário disponível é amanhã, terça-feira, às 15h30."]).mensagens)
+  ok("jeito: data curta", j(["Tenho sexta-feira, dia 01/01, às 14h e domingo, dia 03/01, às 15h."]).mensagens[0] === "Tenho sexta, dia 1º, às 14h e domingo, dia 3, às 15h.", j(["Tenho sexta-feira, dia 01/01, às 14h e domingo, dia 03/01, às 15h."]).mensagens)
+  ok("jeito: meu bem uma vez sim, outra não", j(["Claro, meu bem!", "Sim, meu bem!"]).mensagens.join() === "Claro, meu bem!,Sim!" && j(["Claro, meu bem!"], { trato: true }).mensagens[0] === "Claro!", j(["Claro, meu bem!", "Sim, meu bem!"]).mensagens)
+  const cvv = "Meu bem, li o que você escreveu, meu bem. CVV, no 188."; ok("jeito: não mexe no CVV", j([cvv], { trato: true }).mensagens[0] === cvv, "")
+  ok("jeito: chave intacta", j(["43655746000146"]).mensagens[0] === "43655746000146", "")
+  ok("jeito: mesma frase", mesmaFrase("O mais cedo que eu tenho é hoje às 17h, meu bem.", "O mais cedo que eu tenho é hoje às 17h.") && mesmaFrase("Perfeito, meu bem! Já anotei.", "Tá bom! Já anotei.") && !mesmaFrase("Tenho às 14h.", "Tenho às 15h."), "")
+}
+{ // 28/12: insistir em hoje antes de escolher o formato nunca fica no vácuo nem repete a frase
+  const L = ["29T15:30", "30T14:00"].map((x) => new Date(`2026-12-${x}:00-03:00`))
+  const cz = { ...c, agora: new Date("2026-12-28T17:04:00-03:00"), livres: L, leituras: undefined }
+  for (const passo of ["formato", "dados"] as const) {
+    let e: Estado = { passo, leitura: "love", formato: passo === "dados" ? "Vídeo gravado" : undefined }
+    const falas: string[] = []
+    for (const f of ["tem agenda pra hoje?", "eu queria pra hoje mesmo", "nao tem mesmo pra hoje?", "mas eu queria pra hoje"]) { const r = responder(e, [{ texto: f, tipo: "texto" }], cz); e = r.estado; falas.push(r.mensagens[0] ?? "") }
+    ok("insiste em hoje: " + passo, new Set(falas).size === 4 && falas[1].startsWith("Eu entendo a tua frustração") && falas[2].startsWith("Eu não consigo") && falas[3] === "", falas)
+  }
+}
 { // 28/12: pergunta de confirmação antes de pagar nunca fica sem resposta, e sem repetir o aguardo
   const dd = "Bruna Souza 10/05/1990\nnome dele: José Roberto 03/02/1988\nsomos casados"
   const v = (...f: string[]) => conversa([oi, "2", dd, "pix", "sim", ...f], false, c, true).ultimas

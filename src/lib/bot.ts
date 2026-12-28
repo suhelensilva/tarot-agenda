@@ -2,7 +2,8 @@ import { prisma } from "@/lib/prisma"
 import { sendText, sendTyping } from "@/lib/evolution"
 import { intlPhone, localHour, randomBetween } from "@/lib/wa-queue"
 import { pausaMs } from "@/lib/expediente"
-import { aindaMandar, ehMadrugada, separar, separarMotivo, esperaMs, pareceDados, concluir, diaBsb, diasCheios, doContexto, horariosLivres, lembrete, lerLeitura, MINUTOS_EXTRA, normalizar, responder, totalDe, type Contexto, type Entrada, type Estado, type LeituraId, type Saida } from "@/lib/bot-fluxo"
+import { jeitoDela, mesmaFrase } from "@/lib/bot-jeito"
+import { aindaMandar, ehMadrugada, separar, separarMotivo, esperaMs, pareceDados, concluir, faltaDados, diaBsb, diasCheios, doContexto, horariosLivres, lembrete, lerLeitura, MINUTOS_EXTRA, normalizar, responder, totalDe, type Contexto, type Entrada, type Estado, type LeituraId, type Saida } from "@/lib/bot-fluxo"
 import { fireCtwaPurchase } from "@/lib/meta-capi"
 
 // Liga as regras da conversa (bot-fluxo) ao WhatsApp e à agenda.
@@ -341,11 +342,11 @@ export async function contexto(userId: string, phone: string, s: Config & { pixK
     prisma.service.findMany({ where: { id: { in: ids }, userId }, select: { id: true, duration: true } }),
     // A Meta grava o número às vezes sem o nono dígito: procura pelo final e confere depois
     prisma.waLeadSource.findMany({ where: { userId, phone: { endsWith: phone.slice(-8) } }, select: { phone: true, headline: true, body: true }, orderBy: { createdAt: "desc" } }),
-    prisma.waBotChat.findMany({ where: { userId, phone: { not: phone }, updatedAt: { gt: duasHoras } }, select: { state: true } }),
+    prisma.waBotChat.findMany({ where: { userId, phone: { not: phone }, OR: [{ updatedAt: { gt: duasHoras } }, { state: { path: ["recebeu"], equals: true } }] }, select: { state: true } }),
     // Desde a meia-noite, para contar também o que já foi atendido hoje no limite do dia
     prisma.appointment.findMany({ where: { userId, status: { not: "CANCELLED" }, startTime: { gte: meiaNoite(agora), lt: ate }, OR: ids.map(doServico) }, select: { startTime: true, endTime: true, serviceId: true, extraServiceIds: true } }),
   ])
-  // Quem já recebeu a chave segura o horário por 2 horas: não oferece o mesmo para outra pessoa
+  // Quem já pagou segura até mandar os dados; quem só recebeu a chave, por 2 horas: não oferece o mesmo para outra pessoa
   const duracao = (id: LeituraId) => servicos.find((x) => x.id === venda[id]?.serviceId)?.duration ?? 60
   const segurando = outras.map((o) => o.state as Estado).filter((e) => e.horario && (e.passo === "comprovante" || e.esperandoDados))
   const seguros = segurando.map((e) => ({ startTime: new Date(e.horario!), endTime: new Date(new Date(e.horario!).getTime() + (duracao(e.leitura ?? "alem") * (e.dupla ? 2 : 1) + (e.extras ?? 0) * MINUTOS_EXTRA) * 60_000) }))
@@ -423,7 +424,7 @@ async function enviar(chat: { id: string; userId: string; phone: string }, r: Sa
     }
     // Nunca a mesma mensagem duas vezes, a não ser que ela tenha perguntado de novo (ou seja a chave, o link e a confirmação)
     const repete = r.mensagens.some((m) => m === ctx?.chavePix || /https?:\/\//.test(m)) || r.estado.passo === "fim"
-    if (!perguntou && !repete && atual.outbox.some((o) => normalizar(o) === normalizar(texto))) continue
+    if (!perguntou && !repete && atual.outbox.some((o) => mesmaFrase(o, texto))) continue
     // Guarda antes de mandar: o aviso da própria mensagem pode chegar antes da resposta do envio
     await prisma.waBotChat.update({ where: { id: chat.id }, data: { outbox: [...atual.outbox, texto].slice(-30) } })
     await sendText(cfg.instanceId, chat.phone, texto)
@@ -468,7 +469,7 @@ export async function processar(chatId: string, em?: Date) {
       const estado = chat.state as Estado
       const lidas = inbox.map((e) => ({ ...e, antes: Boolean(estado.perguntouEm && e.em && e.em < estado.perguntouEm) }))
       const ctx = await contexto(chat.userId, chat.phone, s)
-      const r = responder(estado, lidas, ctx)
+      const r = jeitoDela(responder(estado, lidas, ctx), estado)
       await enviar(chat, r.estado.passo === "fim" ? await confirmar(chat, r, s) : r, doContexto(r.estado, ctx), lidas.some((x) => x.texto.includes("?")))
     }
   } catch (e) {
@@ -482,10 +483,11 @@ export async function processar(chatId: string, em?: Date) {
   }
 }
 
-/** Já pagou e não mandou o dado que faltava: agenda assim mesmo, com o aviso para a Suhelen conferir. */
+/** Já pagou e os dados dela vieram: confirma. */
 async function lembrarOuConfirmar(chat: { id: string; userId: string; phone: string; state: unknown }) {
   const e = chat.state as Estado
-  if (!e.recebeu || e.passo !== "comprovante") return enviar(chat, lembrete(e))
+  if (!e.recebeu || e.passo !== "comprovante") return enviar(chat, jeitoDela(lembrete(e), e))
+  if (faltaDados(e)) return // pagou e não mandou os dados: espera, só agenda com eles
   const s = await prisma.waBotSettings.findUnique({ where: { userId: chat.userId } })
   if (!s?.enabled) return
   const ctx = await contexto(chat.userId, chat.phone, s)
