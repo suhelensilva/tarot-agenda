@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { foraDoExpediente, PAUSA_MS } from "@/lib/expediente"
+import { foraDoExpediente, pausaMs } from "@/lib/expediente"
 import { z } from "zod"
 import { addMinutes } from "date-fns"
 import { intlPhone } from "@/lib/wa-queue"
@@ -40,7 +40,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ slu
   // Só início/fim, sem dado de cliente.
   const now = new Date()
   const until = new Date(now.getTime() + 90 * 86400000)
-  const [busyApts, busyBlocks] = await Promise.all([
+  const [busyApts, busyBlocks, especiais] = await Promise.all([
     prisma.appointment.findMany({
       where: { userId: user.id, status: { not: "CANCELLED" }, endTime: { gt: now }, startTime: { lt: until } },
       select: { startTime: true, endTime: true },
@@ -49,9 +49,10 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ slu
       where: { userId: user.id, endTime: { gt: now }, startTime: { lt: until } },
       select: { startTime: true, endTime: true },
     }),
+    prisma.diaEspecial.findMany({ where: { userId: user.id, pausaMin: { not: null } }, select: { date: true, pausaMin: true } }),
   ])
-  // O atendimento ocupa desde 15 min antes: sobra a pausa entre um e outro
-  const busy = [...busyApts.map((a) => ({ ...a, startTime: new Date(a.startTime.getTime() - PAUSA_MS) })), ...busyBlocks].map((b) => ({ start: b.startTime.toISOString(), end: b.endTime.toISOString() }))
+  // O atendimento ocupa desde a pausa antes dele: sobra a pausa entre um e outro
+  const busy = [...busyApts.map((a) => ({ ...a, startTime: new Date(a.startTime.getTime() - pausaMs(especiais, a.startTime)) })), ...busyBlocks].map((b) => ({ start: b.startTime.toISOString(), end: b.endTime.toISOString() }))
 
   // Um pixelId da taróloga só para setar o cookie _fbp no navegador da cliente.
   // O _fbp é por domínio, então qualquer pixel dela serve.
@@ -150,9 +151,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
     const end = addMinutes(start, service.duration)
 
     // Não deixa marcar em cima de atendimento, intervalo ou dia trancado
+    const pausa = pausaMs(await prisma.diaEspecial.findMany({ where: { userId: slug, date: data.date } }), start)
     const [aptClash, blockClash] = await Promise.all([
       prisma.appointment.findFirst({
-        where: { userId: slug, status: { not: "CANCELLED" }, startTime: { lt: new Date(end.getTime() + PAUSA_MS) }, endTime: { gt: start } },
+        where: { userId: slug, status: { not: "CANCELLED" }, startTime: { lt: new Date(end.getTime() + pausa) }, endTime: { gt: start } },
         select: { id: true },
       }),
       prisma.agendaBlock.findFirst({

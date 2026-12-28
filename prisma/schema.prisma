@@ -359,6 +359,7 @@ model DiaEspecial {
   endTime    String
   lunchStart String?
   lunchEnd   String?
+  pausaMin   Int?    // descanso depois de cada atendimento só neste dia; vazio = 15
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

@@ -6,7 +6,14 @@ import { prisma } from "@/lib/prisma"
 // foraDoHorario = true, que a tela manda depois de a Suhelen confirmar.
 
 /** Pausa depois de cada atendimento: o banco cria junto (gatilho pausa_automatica). */
-export const PAUSA_MS = 15 * 60_000
+const PAUSA_MS = 15 * 60_000
+
+/** Pausa do dia: 15 minutos, ou o que estiver em dias_especiais.pausaMin (igual à função pausa_do_dia do banco). */
+export function pausaMs(especiais: { date: string; pausaMin: number | null }[], quando: Date): number {
+  const ymd = new Date(quando.getTime() - 3 * 3600_000).toISOString().slice(0, 10)
+  const min = especiais.find((x) => x.date === ymd)?.pausaMin
+  return min == null ? PAUSA_MS : min * 60_000
+}
 
 /** Expediente do dia ("14:00 às 18:30"), "fechado", ou null quando o horário cabe. */
 export async function foraDoExpediente(userId: string, inicio: Date, fim: Date): Promise<string | null> {

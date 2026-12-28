@@ -44,9 +44,11 @@ export async function POST(req: NextRequest) {
     if (d.startTime >= d.endTime || !almoco) return erro(`Confira os horários do dia ${br(d.date)}.`)
   }
 
+  // A tela não mostra a pausa do dia: guarda a que já estava
+  const pausas = new Map((await prisma.diaEspecial.findMany({ where: { userId, date: { gte: hoje } }, select: { date: true, pausaMin: true } })).map((d) => [d.date, d.pausaMin]))
   await prisma.$transaction([
     prisma.diaEspecial.deleteMany({ where: { userId, date: { gte: hoje } } }),
-    prisma.diaEspecial.createMany({ data: dias.map((d) => ({ userId, ...d })) }),
+    prisma.diaEspecial.createMany({ data: dias.map((d) => ({ userId, ...d, pausaMin: pausas.get(d.date) ?? null })) }),
   ])
   return NextResponse.json({ ok: true })
 }

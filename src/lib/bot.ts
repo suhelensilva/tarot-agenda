@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma"
 import { sendText, sendTyping } from "@/lib/evolution"
 import { intlPhone, localHour, randomBetween } from "@/lib/wa-queue"
-import { PAUSA_MS } from "@/lib/expediente"
+import { pausaMs } from "@/lib/expediente"
 import { aindaMandar, ehMadrugada, separar, separarMotivo, esperaMs, pareceDados, concluir, diaBsb, diasCheios, doContexto, horariosLivres, lembrete, lerLeitura, MINUTOS_EXTRA, normalizar, responder, totalDe, type Contexto, type Entrada, type Estado, type LeituraId, type Saida } from "@/lib/bot-fluxo"
 import { fireCtwaPurchase } from "@/lib/meta-capi"
 
@@ -220,7 +220,8 @@ export async function agendar(chat: { userId: string; phone: string }, e: Estado
     // Um agendamento do bot por vez, para dois clientes não pegarem o mesmo horário
     await tx.$executeRaw`select pg_advisory_xact_lock(hashtext(${"bot-agenda:" + userId}))`
     const onde = { userId, startTime: { lt: fim }, endTime: { gt: inicio } }
-    const comPausa = { ...onde, startTime: { lt: new Date(fim.getTime() + PAUSA_MS) } } // sobra a pausa antes do próximo
+    const pausa = pausaMs(await tx.diaEspecial.findMany({ where: { userId, date: diaBsb(inicio) } }), inicio)
+    const comPausa = { ...onde, startTime: { lt: new Date(fim.getTime() + pausa) } } // sobra a pausa antes do próximo
     const [ocupado, trancado] = [
       await tx.appointment.findFirst({ where: { ...comPausa, status: { not: "CANCELLED" } }, select: { id: true } }),
       await tx.agendaBlock.findFirst({ where: onde, select: { id: true } }),
@@ -353,8 +354,8 @@ export async function contexto(userId: string, phone: string, s: Config & { pixK
     if (!servicos.some((x) => x.id === v.serviceId)) continue
     // Deixa a pausa antes do próximo atendimento (a de depois já está em blocos)
     const atendimentos = [
-      ...apts.map((a) => ({ startTime: new Date(a.startTime.getTime() - PAUSA_MS), endTime: a.endTime })),
-      ...seguros.map((a) => ({ startTime: new Date(a.startTime.getTime() - PAUSA_MS), endTime: new Date(a.endTime.getTime() + PAUSA_MS) })),
+      ...apts.map((a) => ({ startTime: new Date(a.startTime.getTime() - pausaMs(especiais, a.startTime)), endTime: a.endTime })),
+      ...seguros.map((a) => ({ startTime: new Date(a.startTime.getTime() - pausaMs(especiais, a.startTime)), endTime: new Date(a.endTime.getTime() + pausaMs(especiais, a.startTime)) })),
     ]
     const marcadas = [
       ...vendidos.filter((a) => a.serviceId === v.serviceId || a.extraServiceIds.includes(v.serviceId)).flatMap((a) => Array<Date>(vagasDe(a, v.serviceId, duracao(id))).fill(a.startTime)),
