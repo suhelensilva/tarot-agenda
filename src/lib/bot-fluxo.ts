@@ -773,6 +773,16 @@ function retomar(e: Estado, c: Contexto): string {
 
 const PERGUNTA_AGENDA = /\b(que horas?|qual horario|quais (os )?horarios|(tem|teria|ter) (algum |outro )?(horario|vaga)|horarios? (livres?|disponive(l|is))|(quando|que dia) (voce|vc|tu|que voce|e que) (atende|pode|consegue|faz)|(voce|vc) atende (que|qual|quando|de|no|na|aos?|amanha|sabado|domingo)|(pode|poderia|consegue|da para|da pra|queria|quero|tem) (ser |fazer |pra |para )?(amanha|sabado|domingo|segunda|terca|quarta|quinta|sexta)|(queria|quero|tem|tinha|teria)( nada| algo| um horario)? (pra |para )?(antes|mais cedo|agora))\b/
 
+/** "É 39,00?", "o valor é 39 mesmo?": o número que ela quer confirmar. Null = não é isso. */
+export function valorPerguntado(t: string): number | null {
+  if (t.length > 80 || DATA.test(t) || /\b(ele|ela|dele|dela|anos?|idade|horas?|minutos?|dias?|semanas?|mes(es)?)\b/.test(t)) return null
+  const m = t.match(/(r\$ ?)?(?<![\d/:.,-])(\d{2,3})(?:[.,](\d{2}))?(?! ?[\d/:h%-])/)
+  if (!m) return null
+  const valor = Number(m[2]), pergunta = t.includes("?") || /\b(mesmo|certo|confirma\w*|ne)\b/.test(t)
+  const dinheiro = Boolean(m[1] || m[3]) || /\b(valor|reais|real|pix|pago|pagar|mando|mandar|transfiro|deposito|preco|custa|total)\b/.test(t) || [39, 42, 60, 78, 97, 102, 120].includes(valor)
+  return pergunta && dinheiro ? valor : null
+}
+
 /** Saiu do roteiro: responde o que perguntou e volta para onde estava. Null = não é interrupção. */
 function interrupcao(t: string, estado: Estado, entradas: Entrada[], c: Contexto): Saida | null {
   const antes = entradas.length > 0 && entradas.every((e) => e.antes)
@@ -783,6 +793,26 @@ function interrupcao(t: string, estado: Estado, entradas: Entrada[], c: Contexto
   const volta = (msg: string): Saida => n >= 6
     ? parar(de, "muitas perguntas fora do roteiro")
     : { mensagens: [msg, retomar(de, c)], estado: de, retoma: true }
+
+  // Conferindo o valor antes de pagar: confirma, e diz que a chave é aquela mesma
+  const perguntou = valorPerguntado(t)
+  if (perguntou !== null && !(LINK.test(t) && !c.link)) {
+    de.passouValor = true
+    const noLink = Boolean(c.link) && !PIX.test(t) && (estado.pagamento === "link" || LINK.test(t))
+    const certo = noLink ? c.link!.valor : totalDe(estado)
+    const frase = perguntou === Math.floor(certo) ? `Isso, meu bem, é ${reais(certo)} mesmo.`
+      : noLink && perguntou === totalDe(estado) ? `No Pix é ${reais(perguntou)}, meu bem. No link fica ${reais(certo)}, por causa do acréscimo do banco.`
+      : `O valor é ${reais(certo)}, meu bem.`
+    if (passo === "comprovante" && estado.enviado && !estado.recebeu) {
+      return { mensagens: [frase, `${estado.pagamento === "link" ? "Pode pagar nesse link que eu te enviei." : "Pode fazer nessa chave que eu te enviei, a do CNPJ."} Assim que fizer, me manda o comprovante por aqui, tá bom?`], estado: de, retoma: true }
+    }
+    return volta(frase)
+  }
+  // "se for foto e vídeo tem que agendar horário também?"
+  if (curto && t.includes("?") && /\b(tem|tenho|precisa|preciso|necessario|e preciso) (que )?(de )?(agendar|marcar)( (um |o )?(horario|hora|dia))?\b/.test(t)) {
+    de.explicouOnline = true
+    return volta("Sim, meu bem, mas é só para eu iniciar o seu atendimento. Você não precisa estar online na hora, e vê quando quiser.")
+  }
 
   if (t.length <= 90 && OUTRAS.test(t) && !(passo === "horario" && !/\b(leituras?|tiragens?|tiragem|jogos?|servicos?|complet[oa]|link|catalogo|essa)\b/.test(t)) && !/\b(ja fiz|fiz com|outra tarolog\w+|ele|dele)\b/.test(t) && (passo !== "dados" || t.includes("?") || t.length <= 45)) {
     return {

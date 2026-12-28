@@ -1,6 +1,6 @@
 // @ts-nocheck
 // Simula conversas do bot sem WhatsApp nem banco: node --experimental-strip-types scripts/simular-bot.mts
-import { separarMotivo, ehMadrugada, aindaMandar, separar, esperaMs, arrumarData, normalizar, diaBsb, diasCheios, responder, lembrete, horariosLivres, totalDe, type Estado, type Entrada, type Contexto } from "../src/lib/bot-fluxo.ts"
+import { separarMotivo, ehMadrugada, valorPerguntado, aindaMandar, separar, esperaMs, arrumarData, normalizar, diaBsb, diasCheios, responder, lembrete, horariosLivres, totalDe, type Estado, type Entrada, type Contexto } from "../src/lib/bot-fluxo.ts"
 
 const exp = [0, 1, 2, 3, 4, 5, 6].map((d) => d === 0
   ? { dayOfWeek: 0, startTime: "14:00", endTime: "18:30", active: true, lunchStart: null, lunchEnd: null }
@@ -954,6 +954,20 @@ ok("nunca oferece fora do expediente", livres.every((d) => { const b = new Date(
   for (const h of ["O Paulo me bloqueou no dia 10/11/2026 e sumiu, quero saber se volta", "Paulo me bloqueou ontem", "Somos crushs, a anos.\nEle me bloqueou em tudo."]) ok("história inteira: " + h, m(h, "Paulo") === h, m(h, "Paulo"))
   ok("só dados: sem motivo", m("Joana Alves de Souza 01/03/1973\nPaulo Reis 10/02/1980", "Paulo Reis") === null)
   for (const [h, v] of [["00:29", false], ["00:30", true], ["03:00", true], ["05:29", true], ["05:30", false], ["23:59", false]] as const) ok("madrugada " + h, ehMadrugada(d("2026-12-28T" + h)) === v)
+}
+
+{ // 28/12: "É 39,00?" depois da chave ficava sem resposta
+  const cl: Contexto = { ...c, link: { url: "<LINK>", valor: 102 } }
+  const v = (...f: string[]) => conversa([...ate, ...f], false, cl).ultimas.join("|")
+  for (const f of ["É 97,00?", "é 97?", "97 né", "o valor é 97 mesmo?", "são 97 reais?", "É R$97,00?", "é 97,90?", "posso mandar 97?"]) ok("confirma o valor: " + f, v("pix", "sim", f) === "Isso, meu bem, é R$ 97 mesmo.|Pode fazer nessa chave que eu te enviei, a do CNPJ. Assim que fizer, me manda o comprovante por aqui, tá bom?", v("pix", "sim", f))
+  ok("valor errado", v("pix", "sim", "é 120?").startsWith("O valor é R$ 97, meu bem.|"), v("pix", "sim", "é 120?"))
+  ok("valor no link", v("link", "sim", "é 102?").startsWith("Isso, meu bem, é R$ 102 mesmo.|Pode pagar nesse link"), v("link", "sim", "é 102?"))
+  ok("97 no link", v("link", "sim", "não é 97?").startsWith("No Pix é R$ 97, meu bem. No link fica R$ 102"), v("link", "sim", "não é 97?"))
+  ok("valor antes da chave volta ao horário", v("pix", "é 97?").startsWith("Isso, meu bem, é R$ 97 mesmo.|") && v("pix", "é 97?").includes("Posso deixar"), v("pix", "é 97?"))
+  const love = conversa(["Oi, quero saber da Intenções do Love", "2", "Bruna Souza 10/05/1990", "pix", "sim", "É 39,00?"], false, { ...cl, leituras: { alem: { livres, link: null }, love: { livres, link: null } } } as Contexto)
+  ok("confirma os 39", love.ultimas[0] === "Isso, meu bem, é R$ 39 mesmo.", love.ultimas)
+  for (const f of ["tem às 14?", "tenho 39 anos, pode?", "ele tem 39?", "10/05/1997", "às 10:30?", "é 3?"]) ok("não é valor: " + f, valorPerguntado(normalizar(f)) === null)
+  ok("tem que agendar?", conversa([oi, "se for por foto e video tem que agendar horario tambem?"]).ultimas[0].startsWith("Sim, meu bem, mas é só para eu iniciar"), conversa([oi, "se for por foto e video tem que agendar horario tambem?"]).ultimas)
 }
 
 console.log(falhas ? `\n${falhas} falha(s)` : "\nTudo certo")
