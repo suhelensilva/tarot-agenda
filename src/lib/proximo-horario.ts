@@ -25,6 +25,14 @@ export function proximoNoDia(turnos: [number, number][], ocupados: Ocupado[], de
     !ocupados.some((o) => s < o.fim && s + duracao > o.ini)) ?? null
 }
 
+/** Atendimento que pega o almoço: o primeiro início à tarde em que ele cabe. null = não pega o almoço, ou a tarde está cheia. */
+export function depoisDoAlmoco(turnos: [number, number][], ocupados: Ocupado[], inicio: number, duracao: number, agora: number): number | null {
+  if (turnos.length < 2) return null
+  const [[, almoco], [volta]] = turnos
+  if (inicio >= volta || inicio + duracao <= almoco) return null
+  return proximoNoDia(turnos, ocupados, Math.max(volta, agora), duracao)
+}
+
 /** Depois do último horário do dia; se ali não couber mais, um espaço livre antes dele. */
 export function sugestaoNoDia(turnos: [number, number][], ocupados: Ocupado[], ultimoFim: number | null, agora: number, duracao: number): number | null {
   return proximoNoDia(turnos, ocupados, Math.max(ultimoFim ?? 0, agora), duracao) ?? proximoNoDia(turnos, ocupados, agora, duracao)
