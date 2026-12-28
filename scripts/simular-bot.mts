@@ -970,6 +970,19 @@ ok("nunca oferece fora do expediente", livres.every((d) => { const b = new Date(
   ok("tem que agendar?", conversa([oi, "se for por foto e video tem que agendar horario tambem?"]).ultimas[0].startsWith("Sim, meu bem, mas é só para eu iniciar"), conversa([oi, "se for por foto e video tem que agendar horario tambem?"]).ultimas)
 }
 
+{ // 28/12: pergunta de confirmação antes de pagar nunca fica sem resposta, e sem repetir o aguardo
+  const dd = "Bruna Souza 10/05/1990\nnome dele: José Roberto 03/02/1988\nsomos casados"
+  const v = (...f: string[]) => conversa([oi, "2", dd, "pix", "sim", ...f], false, c, true).ultimas
+  for (const [f, r] of [
+    ["o nome é Flávia mesmo?", "Flávia Suelen da Silva"], ["é essa chave mesmo?", "essa chave que eu te enviei"], ["essa chave é sua?", "Flávia Suelen da Silva"], ["essa chave é de quem?", "Flávia Suelen da Silva"], ["é cnpj né?", "CNPJ"],
+    ["aparece outro nome aqui", "O nome certo é Flávia"], ["são 6 perguntas né?", "são 6 perguntas"], ["são 3 perguntas?", "São 6 perguntas, meu bem"], ["é em vídeo né?", "vídeos gravados"], ["é tarot e baralho cigano né?", "Tarot e baralho cigano"],
+    ["é com a Suelen?", "Quem faz a sua leitura é a Suelen"], ["posso mandar o comprovante aqui?", "Pode sim"], ["depois de pagar já tá agendado?", "eu confirmo o seu horário"], ["meus dados tão certos?", "Anotei sim"], ["anotou o nome dele?", "José Roberto"],
+    ["ninguém vai ficar sabendo né?", "Sigilo"], ["você me avisa quando começar?", "Aviso sim"], ["demora?", "3 horas"], ["é a além dos sentimentos né?", "Isso mesmo"], ["to nervosa", "Eu te entendo"], ["obrigada pela atenção", "Imagina"], ["ficou hoje às 11h30?", "Isso, meu bem!"],
+  ]) ok("confirma: " + f, v(f).join("|").includes(r), v(f))
+  ok("aguardo só uma vez", v("é essa chave mesmo?", "são 6 perguntas né?").length === 1, v("é essa chave mesmo?", "são 6 perguntas né?"))
+  for (const f of ["vc é a Suelen?", "a chave não funcionou, é essa mesmo?", "ele vai voltar né?"]) ok("não confirma à toa: " + f, !/Isso( mesmo)?, meu bem|Sim, meu bem/.test(v(f).join()), v(f))
+}
+
 console.log(falhas ? `\n${falhas} falha(s)` : "\nTudo certo")
 console.log("SITUACOES: " + total)
 process.exit(falhas ? 1 : 0)

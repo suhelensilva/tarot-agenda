@@ -783,6 +783,13 @@ export function valorPerguntado(t: string): number | null {
   return pergunta && dinheiro ? valor : null
 }
 
+/** Responde e volta ao roteiro. "Fico no aguardo do comprovante" só uma vez: repetir soa robô. */
+function comRetomada(msg: string, e: Estado, c: Contexto): Saida {
+  const r = retomar(e, c)
+  if (r === AGUARDO && e.jaDisse?.includes(AGUARDO)) return { mensagens: [msg], estado: e, retoma: true }
+  return { mensagens: [msg, r], estado: r === AGUARDO ? { ...e, jaDisse: [...(e.jaDisse ?? []), AGUARDO].slice(-8) } : e, retoma: true }
+}
+
 /** Saiu do roteiro: responde o que perguntou e volta para onde estava. Null = não é interrupção. */
 function interrupcao(t: string, estado: Estado, entradas: Entrada[], c: Contexto): Saida | null {
   const antes = entradas.length > 0 && entradas.every((e) => e.antes)
@@ -792,7 +799,7 @@ function interrupcao(t: string, estado: Estado, entradas: Entrada[], c: Contexto
   const de: Estado = { ...estado, interrupcoes: n + 1 }
   const volta = (msg: string): Saida => n >= 6
     ? parar(de, "muitas perguntas fora do roteiro")
-    : { mensagens: [msg, retomar(de, c)], estado: de, retoma: true }
+    : comRetomada(msg, de, c)
 
   // Conferindo o valor antes de pagar: confirma, e diz que a chave é aquela mesma
   const perguntou = valorPerguntado(t)
@@ -1024,7 +1031,57 @@ const EXTRA = /\b(acrescent|adicion|aument|inclui|coloca|botar|bota)\w*[^.!?]{0,
 const NAO_E_EXTRA = /\b(so|tenho|deixa|ultima|te fazer|tirar)\b[^?]{0,20}\bmais (uma|algumas|umas) per+gunta|\bnao quero\b|\b(leitura|tiragem) com mais\b/
 const dizerEVoltar = (msg: string, e: Estado, c: Contexto): Saida => 
   e.jaDisse?.includes(msg) ? { mensagens: [retomar(e, c)], estado: e, retoma: true }
-    : { mensagens: [msg, retomar(e, c)], estado: { ...e, jaDisse: [...(e.jaDisse ?? []), msg].slice(-8) }, retoma: true }
+    : comRetomada(msg, { ...e, jaDisse: [...(e.jaDisse ?? []), msg].slice(-8) }, c)
+
+/** Responde só o que ela perguntou, sem puxar o roteiro. Se já disse isso, fica quieto. */
+const soDizer = (msg: string, e: Estado): Saida => e.jaDisse?.includes(msg) ? { mensagens: [], estado: e }
+  : { mensagens: [msg], estado: { ...e, jaDisse: [...(e.jaDisse ?? []), msg].slice(-8) }, retoma: true }
+
+/** "é essa chave mesmo?", "são 6 perguntas né?": ela só quer ouvir um sim antes de pagar. */
+function confirmacao(t: string, e: Estado, c: Contexto): Saida | null {
+  const pergunta = t.includes("?") || /\b(ne|mesmo|certo)[ .!]*$/.test(t)
+  const pagando = e.passo === "comprovante" && !e.recebeu
+  if (t.length > 90 || DATA.test(t) || !["dados", "horario", "comprovante"].includes(e.passo)) return null
+  if (pagando && t.length <= 60 && AFLITA.test(t) && !/\b(ele|ela|hoje|agora)\b/.test(t)) return soDizer("Eu te entendo, meu bem. Fica tranquila, que eu vou te explicar tudo com calma na leitura.", e)
+  if (pagando && t.length <= 60 && (/\bobrigad[ao] (pel[ao]|por)\b/.test(t) || /\b(voce|vc) e (muito |tao |um |uma )*(amor|fofa|querida|atencios[ao]|anjo|linda|maravilhosa)\b/.test(t))) return soDizer("Imagina, meu bem! 🥰", e)
+  if (e.pagamento !== "link" && /\b(outro nome|nome diferente|nome de outra pessoa)\b/.test(t)) return soDizer("O nome certo é Flávia Suelen da Silva, meu bem. Confere a chave antes de pagar, tá?", e)
+  if (!pergunta || /\b(erro|nao (foi|deu|vai|consigo|consegui|funciona|funcionou|abre|abriu))\b/.test(t)) return null
+  const diz = (msg: string) => dizerEVoltar(msg, e, c)
+
+  if (/\b(ele|ninguem|alguem) (nao )?(vai )?(ficar )?(sabendo|saber|descobrir)\b/.test(t)) return diz("Sigilo total, meu bem. O que você conta fica entre nós.")
+  if (/\b(anotou|recebeu|pegou|chegou|chegaram)\b.{0,20}\b(dados|nome|data)\b|\b(meus|os) dados\b.{0,20}\b(certos?|ok|chegaram|corretos?)\b/.test(t)) {
+    if (/\b(dele|ele)\b/.test(t)) return e.nomeDele ? diz(`Anotei sim, meu bem! ${e.nomeDele}.`) : null
+    return faltaDados(e) ? null : diz(e.quemEQuem ? "Anotei sim, meu bem!" : "Anotei sim, meu bem! Está tudo certinho aqui.")
+  }
+  if (/\b(ele|dele)\b/.test(t)) return null
+  // Quem faz a leitura. "Você é a Suelen?" não entra: aí ela assume
+  if (/\b(voce|vc) (mesm[ao] )?(que|quem) (e que )?(vai )?(faz|fazer|le|ler|joga|jogar|atende|atender)\b|\bquem (que )?(vai )?(faz|fazer|le|ler|joga|jogar) (a |as |o )?(minha )?(leitura|tiragem|cartas|jogo)\b|\b(com|pela) a? ?suelen\b/.test(t)) return diz("Sim, meu bem! Quem faz a sua leitura é a Suelen.")
+  // A chave
+  if (e.pagamento !== "link" && !/\bde quem\b/.test(t)) {
+    if (/\bflavia\b/.test(t)) return diz("Isso mesmo, meu bem! Flávia Suelen da Silva.")
+    if (/\bchave\b.{0,15}\b(sua|seu nome)\b|\b(sua|seu) (chave|pix|conta)\b|\b(no|em) seu nome\b/.test(t)) return diz("É sim, meu bem! Aparece Flávia Suelen da Silva.")
+    if (/\bchave\b.{0,20}\b(essa|mesmo|mesma|certa|correta|cnpj)\b|\b(essa|esse)\b.{0,12}\b(chave|cnpj|pix)\b|^(entao |mas )?(e|eh) (o )?cnpj\b/.test(t)) return diz(e.enviado ? "Isso mesmo, meu bem! É essa chave que eu te enviei, a do CNPJ." : "Isso, meu bem! A chave é CNPJ.")
+  }
+  // O pagamento e o depois
+  if (pagando && /\bcomprovante\b.{0,20}\b(aqui|onde|pra voce|para voce|pra vc)\b|\bonde\b.{0,15}\bcomprovante\b/.test(t)) return soDizer("Pode sim, meu bem! É só me mandar por aqui, que eu já confirmo o seu horário.", e)
+  if (/\b(depois|assim) (que|de) (eu )?(pag\w+|mandar|enviar|fizer)\b.{0,40}\b(acontece|agendad\w+|marcad\w+|confirmad\w+|garantid\w+|faco|como (e|fica|funciona))\b/.test(t)) return soDizer("Assim que você me mandar o comprovante, eu confirmo o seu horário, meu bem. Aí é só esperar eu iniciar o seu atendimento.", e)
+  if (pagando && /\bvou (pagar|fazer)( o pix)?( agora| ja)?,? ta\b/.test(t)) return soDizer("Tá bom, meu bem! Te espero por aqui.", e)
+  if (/\b(me (avisa|chama|chamar|avisar)|vai me (avisar|chamar))\b/.test(t)) return diz("Aviso sim, meu bem! Assim que eu iniciar o seu atendimento, eu te chamo por aqui.")
+  if (/^(e |mas )?(demora|(eu )?(recebo|vou receber|sai|fica pront[ao]) (hoje|no mesmo dia))[ ?]*$/.test(t)) return diz("Na maioria das vezes a leitura fica pronta em até 3 horas, meu bem.")
+  // A leitura
+  const n = L(e).qtd * (e.dupla ? 2 : 1) + (e.extras ?? 0)
+  const qtd = t.match(/^(?:entao |mas )?(?:e|eh|sao|da|vem|tem)( com)?( so)?( as)? (\d{1,2}|tres|seis) perguntas\b/)?.[4]
+  if (qtd && !/\b(mais|extra|trocar|minhas)\b/.test(t)) return diz(`${({ tres: 3, seis: 6 } as Record<string, number>)[qtd] === n || Number(qtd) === n ? "Isso mesmo, meu bem, são" : "São"} ${n} perguntas${qtd && ({ tres: 3, seis: 6 } as Record<string, number>)[qtd] !== n && Number(qtd) !== n ? ", meu bem" : ""}.`)
+  if (/\b(tarot|taro)\b.{0,12}\bcigano\b|\bcigano\b.{0,12}\b(tarot|taro)\b/.test(t)) return diz("Isso mesmo, meu bem! Tarot e baralho cigano juntos.")
+  if (/^(entao |mas )?(e|eh) (a |essa )?/.test(t) && lerLeitura(t) === (e.leitura ?? "alem")) return diz(`Isso mesmo, meu bem! É a ${L(e).nome}, com ${n} perguntas.`)
+  if (/\bqual (e )?(a |essa )?(leitura|tiragem)\b.{0,15}\b(essa|mesmo|e)\b/.test(t)) return diz(`É a ${L(e).nome}, meu bem, com ${n} perguntas.`)
+  if (/^(entao |mas )?(e|eh|sao|vai ser|vem|recebo|vou receber|fica)\b.{0,15}\b(videos?|fotos?|audios?)\b/.test(t)) {
+    if (e.formato === "Vídeo gravado" && /\bvideos?\b/.test(t) && !/\b(fotos?|audios?)\b/.test(t)) return diz("Isso, meu bem! São vídeos gravados só para você.")
+    if (e.formato === "Foto e áudio" && !/\bvideos?\b/.test(t)) return diz("Isso, meu bem! Eu te mando a foto das cartas e explico tudo por áudio.")
+  }
+  if (/\bposso (perguntar|fazer) (o que|qualquer|as perguntas que)\b/.test(t)) return diz("Pode sim, meu bem! Se quiser trocar alguma pergunta por uma sua, é só me mandar qual é.")
+  return null
+}
 const QUANDO_PAGA = "(amanha|depois|mais tarde|outro dia|dia \\d{1,2}|segunda|terca|quarta|quinta|sexta|sabado|domingo|semana que vem|mes que vem|quando (eu )?receber|a noite|no fim do dia)"
 const PAGA_DEPOIS = new RegExp(`\\b(pago|pagar|pagaria|pagamento|faco o pix|fazer o pix|mando o pix)\\b.{0,20}\\b${QUANDO_PAGA}\\b|\\b(so )?(recebo|vou receber|entra dinheiro|cai (o )?(meu )?(salario|pagamento))\\b.{0,15}\\b${QUANDO_PAGA}\\b|\\bquando (eu )?receber\\b.{0,20}\\b(pago|faco|chamo|volto)\\b|\\b(amanha|depois|mais tarde|a noite) (eu )?(pago|faco o pix|te pago)\\b`)
 
@@ -1040,6 +1097,8 @@ function perguntaSolta(t: string, e: Estado, c: Contexto): Saida | null {
       : "Na foto e áudio, eu te mando a foto das cartas e explico tudo por áudio. Nos vídeos, você vê as cartas enquanto eu explico."
     return dizerEVoltar(`Sim, amor! Sou eu que respondo as ${L(e).qtd * (e.dupla ? 2 : 1) + (e.extras ?? 0)} perguntas. ${comoVem}`, e, c)
   }
+  const sim = confirmacao(t, e, c)
+  if (sim) return sim
   // Nome que aparece no Pix
   if (/\btitular da chave\?/.test(t)) return dizerEVoltar("Isso mesmo, meu bem! Flávia Suelen da Silva.", e, c)
   if (e.pagamento !== "link" && !/\b(dele|dela|meu nome)\b/.test(t) && (/\bnome\b.{0,25}\b(pix|chave|aparece|conta|titular|cnpj|recebedor)\b|\b(pix|chave|conta|cnpj)\b.{0,20}\b(nome|de quem|quem)\b|\b(em nome de quem|no nome de quem|quem e o titular)\b/.test(t))) {
@@ -1838,7 +1897,7 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
   const pede = !DATA.test(t) && t.length <= 80 && /\b(quero|queria|preciso|tem|teria|pode ser|prefiro)\b/.test(t)
   const marcou = Boolean(quando && quando.minutos !== undefined && (quando.dia || quando.semana !== undefined)) && !/\b(pag\w+|pix|transf\w+)\b/.test(t)
   if ((pede || marcou) && quando && de.horario && combina(new Date(de.horario), quando)) {
-    return { mensagens: [`Já está ${falarHorario(new Date(de.horario), c.agora, c.foraDoBrasil)}, meu bem.`, retomar(de, c)], estado: de }
+    return { mensagens: [`Isso, meu bem! Fica ${falarHorario(new Date(de.horario), c.agora, c.foraDoBrasil)}.`, retomar(de, c)], estado: de }
   }
   // Quer trocar o horário depois de já ter combinado
   const naoPode = (/^(nao )?tem (algum )?outro[?!. ]*$|^nao (posso|consigo|vou poder|vou conseguir)[.! ]*$|\b(outros|mais|quais|que) (os )?(outros )?horarios\b/.test(t) || /\bnao (posso|consigo|da|vai dar|vou poder|vou conseguir)( mais)?\b.{0,15}\b(horario|hora)\b/.test(t) || Boolean(quando?.semDia && de.horario && diaBsb(new Date(de.horario)) === quando.semDia)) && !/\b(pag\w+|pix|transf\w+|mandar|enviar|banco|dinheiro)\b/.test(t)
