@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma"
 import { sendText, sendTyping } from "@/lib/evolution"
 import { intlPhone, localHour, randomBetween } from "@/lib/wa-queue"
 import { PAUSA_MS } from "@/lib/expediente"
-import { aindaMandar, separar, esperaMs, pareceDados, concluir, diaBsb, diasCheios, doContexto, horariosLivres, lembrete, lerLeitura, MINUTOS_EXTRA, normalizar, responder, totalDe, type Contexto, type Entrada, type Estado, type LeituraId, type Saida } from "@/lib/bot-fluxo"
+import { aindaMandar, ehMadrugada, separar, separarMotivo, esperaMs, pareceDados, concluir, diaBsb, diasCheios, doContexto, horariosLivres, lembrete, lerLeitura, MINUTOS_EXTRA, normalizar, responder, totalDe, type Contexto, type Entrada, type Estado, type LeituraId, type Saida } from "@/lib/bot-fluxo"
 import { fireCtwaPurchase } from "@/lib/meta-capi"
 
 // Liga as regras da conversa (bot-fluxo) ao WhatsApp e à agenda.
@@ -252,10 +252,12 @@ export async function agendar(chat: { userId: string; phone: string }, e: Estado
     }
 
     const br = (ymd?: string) => (ymd ? ymd.split("-").reverse().join("/") : "não informado")
+    const { motivo, conferir } = separarMotivo(e)
     const notas = [
       `Agendado pelo bot, pago ${e.pagamento === "link" ? "pelo link" : "no Pix"}. Mandou o comprovante no WhatsApp: dá uma conferida se o dinheiro caiu.`,
       `Ela: ${nome}, nascimento ${br(e.nascimento)}`,
       e.nomeDele || e.nascimentoDele ? `Ele: ${e.nomeDele ?? "sem nome"}, nascimento ${br(e.nascimentoDele)}` : null,
+      conferir.length ? `Data dele para conferir, como ela escreveu: ${conferir.join(" / ")}` : null,
       e.dupla ? `SÃO DUAS LEITURAS, de duas pessoas, num atendimento só: R$ ${totalDe(e, venda?.preco)}` : null,
       e.dupla ? `Segunda pessoa: ${e.nomeOutro ?? "NÃO RECONHECI O NOME, confere na conversa"}` : null,
       e.dupla && e.dadosDupla?.length ? `Dados como ela escreveu: ${e.dadosDupla.join(" / ")}` : null,
@@ -273,7 +275,7 @@ export async function agendar(chat: { userId: string; phone: string }, e: Estado
         userId, clientId: cliente.id, serviceId: servico.id,
         title: `${teste ? TITULO_TESTE : ""}${servico.name} — ${nome}`,
         startTime: inicio, endTime: fim,
-        notes: notas, motivo: e.relato ?? null,
+        notes: notas, motivo,
         amountPaid: totalDe(e, venda?.preco),
         // Só chega aqui com o comprovante: entra como pago. O teste não pode ir para o financeiro.
         paymentStatus: teste ? "Pendente" : "Pago", paidAt: teste ? null : new Date(),
@@ -281,18 +283,25 @@ export async function agendar(chat: { userId: string; phone: string }, e: Estado
       },
       select: { id: true },
     })
+    const pessoas = [
+      ...(e.nomeDele ? [{ name: e.nomeDele, birthDate: e.nascimentoDele ?? "", relation: "" }] : []),
+      ...(e.dupla && e.nomeOutro ? [{ name: e.nomeOutro, birthDate: "", relation: "" }] : []),
+    ]
     if (nova && !teste) {
       const dia = inicio.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "America/Sao_Paulo" })
       await tx.ficha.create({
         data: {
           userId, clientId: cliente.id, serviceId: servico.id, type: "INTERNAL",
-          topicsAddressed: e.relato ? `[${dia}] ${e.relato}` : null,
-          involvedPeople: [
-            ...(e.nomeDele ? [{ name: e.nomeDele, birthDate: e.nascimentoDele ?? "", relation: "" }] : []),
-            ...(e.dupla && e.nomeOutro ? [{ name: e.nomeOutro, birthDate: "", relation: "" }] : []),
-          ],
+          topicsAddressed: motivo ? `[${dia}] ${motivo}` : null,
+          involvedPeople: pessoas,
         },
       })
+    } else if (!teste && pessoas.length) {
+      // Já tinha ficha: acrescenta só quem ainda não está lá
+      const ficha = await tx.ficha.findFirst({ where: { userId, clientId: cliente.id, type: "INTERNAL" }, orderBy: { createdAt: "desc" } })
+      const tem = (Array.isArray(ficha?.involvedPeople) ? ficha.involvedPeople : []) as typeof pessoas
+      const novas = pessoas.filter((p) => !tem.some((x) => normalizar(x.name ?? "") === normalizar(p.name)))
+      if (ficha && novas.length) await tx.ficha.update({ where: { id: ficha.id }, data: { involvedPeople: [...tem, ...novas] } })
     }
     return apt.id
   }, { timeout: 15_000 })
@@ -443,6 +452,8 @@ export async function processar(chatId: string, em?: Date) {
       const chat = await prisma.waBotChat.findUnique({ where: { id: chatId } })
       const inbox = (chat?.inbox ?? []) as (Entrada & { em?: string })[]
       if (!chat || !inbox.length) return
+      const s = await prisma.waBotSettings.findUnique({ where: { userId: chat.userId } })
+      if (s && ehMadrugada(new Date()) && !ehTeste(s, chat.phone)) return // fica guardado na caixa
       // Mandando os dados: espera mais, para não falar por cima
       const espera = esperaMs(chat.state as Estado, inbox)
       const quieta = Date.now() - (chat.lastInboundAt?.getTime() ?? 0)
@@ -452,7 +463,6 @@ export async function processar(chatId: string, em?: Date) {
         update wa_bot_chats set "inbox" = coalesce(
           (select jsonb_agg(v order by n) from jsonb_array_elements("inbox") with ordinality x(v, n) where n > ${inbox.length}::int), '[]'::jsonb)
         where "id" = ${chatId}`
-      const s = await prisma.waBotSettings.findUnique({ where: { userId: chat.userId } })
       if (!s?.enabled) return
       const estado = chat.state as Estado
       const lidas = inbox.map((e) => ({ ...e, antes: Boolean(estado.perguntouEm && e.em && e.em < estado.perguntouEm) }))
@@ -502,6 +512,8 @@ export async function botPendencias() {
 
   await avisarMeta(userId.in, agora).catch((e) => console.error("[bot] meta", String(e).slice(0, 200)))
 
+  if (ehMadrugada(agora)) return // o lembrete sai às 5h30
+
   const lembrar = await prisma.waBotChat.findMany({ where: { userId, remindAt: { lte: agora } }, take: 3 })
   for (const chat of lembrar) {
     // Reserva: se ela escreveu agora, remindAt já virou null e não manda
@@ -513,6 +525,9 @@ export async function botPendencias() {
   const paradas = await prisma.$queryRaw<{ id: string }[]>`
     select c."id" from wa_bot_chats c join wa_bot_settings s on s."userId" = c."userId" and s."enabled"
     where c."inbox" <> '[]'::jsonb and c."lastInboundAt" < now() at time zone 'utc' - interval '40 seconds'
+      -- quem chamou de madrugada só é respondido se escrever de novo; comprovante, a partir das 5h30
+      and (not ((c."lastInboundAt" - interval '3 hours')::time >= '00:30' and (c."lastInboundAt" - interval '3 hours')::time < '05:30')
+        or (c."state"->>'passo' = 'comprovante' and (c."inbox" @> '[{"tipo":"imagem"}]' or c."inbox" @> '[{"tipo":"documento"}]')))
       and (c."lockedUntil" is null or c."lockedUntil" < now() at time zone 'utc') limit 2`
   for (const p of paradas) await processar(p.id)
 }

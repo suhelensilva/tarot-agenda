@@ -341,6 +341,9 @@ export const querAgora = (t: string) => AGORA.test(t) && !AGORA_NAO.test(t)
 // Só conta quando é claramente pedido de horário.
 const PEDE_HOJE = /\b(pra|para|p|ainda) (hoje|agora)\b|\b(horario|vaga|agenda|atende|atender|atendimento|consegue|leitura|tiragem)\b[^.!?]{0,15}\b(hoje|agora)\b|\b(e|muito) urgente\b/
 
+/** De 00h30 às 5h30 (Brasília) o bot fica quieto: ela não quer vender para quem chama de madrugada. */
+export const ehMadrugada = (d: Date) => { const x = bsb(d), min = x.getUTCHours() * 60 + x.getUTCMinutes(); return min >= 30 && min < 5 * 60 + 30 }
+
 /** Resposta honesta sobre hoje: o que ainda tem, ou o primeiro dia livre. */
 function sobreHoje(c: Contexto, livres = c.livres, oferecido: Date | null = null): { frase: string; d: Date } | null {
   const d = livres[0]
@@ -348,7 +351,7 @@ function sobreHoje(c: Contexto, livres = c.livres, oferecido: Date | null = null
   const quando = falarHorario(d, c.agora, c.foraDoBrasil)
   return diaBsb(d) === diaBsb(c.agora)
     ? { d, frase: `O mais cedo que eu tenho é ${quando}, meu bem.` }
-    : { d, frase: `Hoje eu não tenho mais horário, meu bem. O primeiro que eu tenho é ${oferecido?.getTime() === d.getTime() ? "esse mesmo, " : ""}${quando}.` }
+    : { d, frase: `Não temos para hoje, meu bem. O próximo horário disponível é ${oferecido?.getTime() === d.getTime() ? "esse mesmo, " : ""}${quando}.` }
 }
 
 // ---- Dados dela: nome, sobrenome e nascimento. Os dele são opcionais. ----
@@ -472,6 +475,55 @@ const nomeDeHomem = (palavras: string) => {
 
 const comNome = (texto: string) => { const t = normalizar(texto).replace(/[^a-z ]/g, " ").trim(); return t.length <= 60 && nomeDeHomem(t) && !NAO_E_NOME.test(t) && !NAO_E_NOME.test(t.split(" ")[0]) }
 
+const CERTO_ERRADO = /^(cerro|serto|ceto|certi|certp|cwrto|cetro|cerrto)$/ // "certo" digitado errado
+const SOBRENOME = /^(silva|souza|sousa|santos|oliveira|pereira|lima|gomes|costa|ribeiro|almeida|alves|ferreira|rodrigues|carvalho|martins|araujo|barbosa|rocha|dias|nunes|moreira|cardoso|teixeira|mendes|cavalcante|cavalcanti|batista|freitas|lopes|soares|vieira|monteiro|moura|correia|ramos|reis|nascimento|melo|castro|campos|machado|borges|barros|moraes|fernandes|goncalves|marques|pinto)$/
+
+/** "Paulo Reis sempre confundo o dia, 05 ou 06/10/1971 somos ficantes": o nome dele abre a frase. */
+function nomeNoComeco(e: Estado, texto: string): string | null {
+  const m = texto.match(/^\s*(\p{Lu}[\p{L}']+(?:\s+(?:(?:de|da|do|das|dos)\s+)?\p{Lu}[\p{L}']+){1,5})(?=[\s,.:;-])/u)
+  const nome = m && normalizar(m[1])
+  return nome && nomeDeHomem(nome) && !NAO_E_NOME.test(nome) && nome.split(" ")[0] !== e.nome?.split(" ")[0] ? embelezar(nome, m[1]) : null
+}
+
+/** Como normalizar, mas sem mudar o tamanho: a posição achada aqui vale no texto original. */
+const plano = (x: string) => x.normalize("NFC").replace(/[À-ÿ]/g, (l) => l.normalize("NFD")[0]).toLowerCase()
+const CITA_DADO = /\b(nome|nascimento|nasc\w*|data|dia|aniversario|chama|chamo|confund\w+|signo)\b/
+/**
+ * O motivo do atendimento é só a história. Nome e nascimento dela e dele têm campo próprio na ficha:
+ * saem daqui. O que ficou em dúvida ("05 ou 06/10") volta em `conferir`, para as observações.
+ */
+export function separarMotivo(e: Estado): { motivo: string | null; conferir: string[] } {
+  const conferir: string[] = [], linhas: string[] = []
+  const nomes = [e.nomeBonito, e.nomeDele, e.nomeOutro].filter((x): x is string => Boolean(x)).sort((a, b) => b.length - a.length)
+  for (const linha of (e.relato ?? "").split("\n").map((x) => x.trim()).filter(Boolean)) {
+    const n = normalizar(linha)
+    // Data de agora ("sumiu dia 10/11/2026") é da história, não é nascimento
+    const nasce = [...n.matchAll(NASC)].some((d) => lerNascimento(d[0]))
+    if (/\bou\s+\d{1,2}\s*[/.-]\s*\d/.test(n)) conferir.push(linha)
+    // "ele é 30 de novembro", sem o ano
+    if (!nasce && n.length <= 60 && /^(o |a )?(ele|ela|dele|dela|nascimento|nasceu|aniversario)\b[^\d]{0,25}\d{1,2}( de [a-z]+|\s*\/\s*\d{1,2})[.! ]*$/.test(n)) { conferir.push(linha); continue }
+    const miolo = n.replace(/^((o |e |meu |a )?(nome|ele|dele|dela|completo|e|eh|se chama)\b[\s:]*)+/, "")
+    // "Paulo me bloqueou" é história; "Paulo" ou "Paulo, 10/02/1980" é o dado
+    const comeca = nomes.some((x) => miolo.startsWith(normalizar(x)) && (x.includes(" ") || /^\s*($|[.,;:\d])/.test(miolo.slice(x.length))))
+    if (!nasce && !comeca) {
+      if (RELACAO.test(n) || n.split(/\s+/).length > 1) linhas.push(linha)
+      continue
+    }
+    let resto = linha
+    for (const x of nomes) if (x.includes(" ") || comeca) {
+      const alvo = plano(x), i = plano(resto).indexOf(alvo)
+      if (i >= 0) resto = `${resto.slice(0, i)} | ${resto.slice(i + alvo.length)}`
+    }
+    for (const d of [...plano(resto).matchAll(NASC)].reverse()) resto = `${resto.slice(0, d.index)} | ${resto.slice(d.index + d[0].length)}`
+    const partes = resto.split("|").map((x) => x.replace(/^[\s,.;:()/-]+|[\s,;:(/-]+$/g, "")).filter((x) => {
+      const p = normalizar(x)
+      return RELACAO.test(p) || (p.split(/\s+/).length > 2 && !(CITA_DADO.test(p) && p.length <= 60))
+    })
+    if (partes.length) linhas.push(partes.join(", "))
+  }
+  return { motivo: linhas.join("\n") || null, conferir }
+}
+
 function anotar(estado: Estado, entradas: Entrada[]): Estado {
   const e: Estado = { ...estado }
   for (const entrada of entradas) {
@@ -542,6 +594,12 @@ function anotar(estado: Estado, entradas: Entrada[]): Estado {
       if (!palavras || !/^[a-z' ]+$/.test(palavras) || NAO_E_NOME.test(palavras.replace(SOBRENOME_DIAS, "silva"))) continue
       const nomes = palavras.split(" ").filter((x) => !CONECTOR.test(x))
       if (!nomes.length || nomes.length > 7 || nomes.some((x) => x.length < 2)) continue
+      if (nomes.length === 1 && CERTO_ERRADO.test(palavras)) continue
+      // Tinha pegado uma palavra solta como nome, e agora veio o nome inteiro: vale o inteiro
+      if (e.dono === "ela" && e.nome && !e.nomeCompleto && !e.nome.includes(" ") && nomes.length >= 3 && !nomes.includes(e.nome) && !SOBRENOME.test(nomes[0]) && !nomeDeHomem(palavras) && comMaiuscula(palavras, entrada.texto)) {
+        Object.assign(e, { nome: nomes.join(" "), nomeBonito: embelezar(palavras, entrada.texto), nomeCompleto: true })
+        continue
+      }
       // Fora da hora dos dados, uma palavra solta não é nome
       if (nomes.length === 1 && e.passo === "formato" && !data && !/\b(nome|chamo)\b/.test(texto) && !(coladoNoEle && e.temData && comMaiuscula(palavras, entrada.texto))) continue
       if (nomes.length > 1 && e.passo === "formato" && !data && !/\b(nome|chamo)\b/.test(texto) && !comMaiuscula(palavras, entrada.texto)) continue
@@ -552,6 +610,8 @@ function anotar(estado: Estado, entradas: Entrada[]): Estado {
         e.nomeCompleto = !(nomes.length === 2 && nomes.every((x) => COMPOSTO.test(x)))
         continue
       }
+      // Já deu o nome dele, e agora veio um nome inteiro de mulher: é o dela
+      if (e.dono === "ele" && e.nomeDele && !e.nome && !explicito && nomes.length > 1 && !nomeDeHomem(palavras) && !SOBRENOME.test(nomes[0]) && !normalizar(e.nomeDele).includes(nomes[0]) && comMaiuscula(palavras, entrada.texto)) e.dono = "ela"
       if (e.dono === "ele" || e.nomeCompleto) {
         // Nome dele: só com cara de nome ("ele sumiu" não é), e nunca o dela repetido
         const dela = e.nome?.split(" ")[0]
@@ -573,6 +633,7 @@ function anotar(estado: Estado, entradas: Entrada[]): Estado {
       e.nome = junto.join(" ")
       e.nomeCompleto = junto.length >= 2 && !(junto.length === 2 && junto.every((x) => COMPOSTO.test(x)))
     }
+    if (!e.nomeDele && e.nome && !e.dupla && DATA_ESCRITA.test(entrada.texto)) for (const l of entrada.texto.split("\n")) if (DATA_ESCRITA.test(l)) e.nomeDele ??= nomeNoComeco(e, l) ?? undefined
     if (duplas && e.nome && e.nomeDele && !estado.nome && !new RegExp(DELE.source, "i").test(normalizar(entrada.texto)) && !new RegExp(MEU.source, "i").test(normalizar(entrada.texto))) e.quemEQuem = true
     // Guarda as palavras dela para a ficha, menos a escolha do pagamento e perguntas soltas
     const t = normalizar(entrada.texto)
@@ -1218,7 +1279,10 @@ function naoPrecisaOnline(t: string, e: Estado, entradas: Entrada[], c: Contexto
 
 function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
   const estado = anterior.passo === "inicio" && !entradas.some((e) => normalizar(e.texto).match(NASC)) ? anterior : anotar(anterior, entradas)
-  const t = normalizar(entradas.map((e) => e.texto).filter(Boolean).join(" \n "))
+  const tudoJunto = normalizar(entradas.map((e) => e.texto).filter(Boolean).join(" \n "))
+  // Mandou os dados e "não dá pra fazer agora?" de uma vez: a data não pode esconder o pedido
+  const urgente = estado.passo === "horario" && DATA.test(tudoJunto) ? entradas.map((e) => normalizar(e.texto)).filter((x) => !DATA.test(x) && x.length <= 60 && (querAgora(x) || PEDE_HOJE.test(x)) && !/\b(ele|ela|dele|dela|gente|nos)\b/.test(x)) : []
+  const t = urgente.length ? urgente.join(" \n ") : tudoJunto
   const audio = entradas.some((e) => e.tipo === "audio")
   const arquivo = entradas.some((e) => e.tipo === "imagem" || e.tipo === "documento")
   const tentativas = estado.tentativas ?? 0
@@ -1536,7 +1600,9 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
     // Escolhendo entre as opções mostradas
     const opcoes = (de.opcoes ?? []).map((x) => new Date(x))
     const base = oferecido ?? opcoes[0] ?? null
-    if (opcoes.length) {
+    // "agora amiga eu quero fazer": o "quero" é de hoje, não está aceitando a lista
+    const soHoje = !DATA.test(t) && (querAgora(t) || pref?.dia === diaBsb(c.agora)) && !opcoes.some((d) => diaBsb(d) === diaBsb(c.agora))
+    if (opcoes.length && !soHoje) {
       const numero = t.match(/^(?:(?:pode ser|quero|prefiro|fico com|escolho|vou de) )?(?:o |a |no |na )?(?:numero |opcao |horario )?([123])[.! ]*$/)?.[1]
       const ordem = numero ? Number(numero) - 1
         : /\b(primeir[oa])\b/.test(t) ? 0
@@ -1565,19 +1631,20 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
     // "amanhã não dá mesmo?" é pergunta, não é recusa
     const perguntaDia = de.insistiu && t.includes("?") && t.length <= 60 && /\bnao (da|tem|consegue|rola|pode)\b/.test(t) ? lerPreferencia(t.replace(/\bnao\b/g, " ").replace(/\s+/g, " ").trim(), c.agora) : null
     const queria = perguntaDia ? diaPedido(perguntaDia, c.agora) : pref ? diaPedido(pref, c.agora) : querAgora(t) ? diaBsb(c.agora) : null
-    if (oferecido && queria && !DATA.test(t) && queria !== diaBsb(oferecido) && !c.livres.some((d) => diaBsb(d) === queria)) {
+    if (base && queria && !DATA.test(t) && queria !== diaBsb(base) && !c.livres.some((d) => diaBsb(d) === queria)) {
       const n = de.insistiu?.dia === queria ? de.insistiu.n + 1 : 1
       de.insistiu = { dia: queria, n }
       if (n > 3) return { mensagens: [], estado: de }
       if (n > 1) {
         const dif = Math.round((Date.parse(queria) - Date.parse(diaBsb(c.agora))) / 86400_000)
         const dia = dif === 0 ? "hoje" : dif === 1 ? "amanhã" : SEMANA[new Date(`${queria}T12:00:00Z`).getUTCDay()]
-        const tenho = falarHorario(oferecido, c.agora, c.foraDoBrasil)
+        const tenho = falarHorario(base, c.agora, c.foraDoBrasil)
         return {
-          mensagens: n === 2
-            ? [`Não, amor, infelizmente para ${dia} eu realmente não tenho.`, `Eu tenho esse horário para ${tenho}. Se você quiser, já me diz, que a gente deixa reservado, tá?`]
+          mensagens: n === 2 && dif === 0
+            ? ["Eu entendo a tua frustração, meu bem, mas não tem para hoje.", `O próximo horário disponível é ${tenho}. Se você quiser, já me diz, que a gente deixa reservado, tá?`]
+            : n === 2 ? [`Não, amor, infelizmente para ${dia} eu realmente não tenho.`, `Eu tenho esse horário para ${tenho}. Se você quiser, já me diz, que a gente deixa reservado, tá?`]
             : [`Eu não consigo fazer encaixe, meu bem. O próximo que eu tenho é mesmo ${tenho}. Quer que eu deixe para você?`],
-          estado: { ...de, opcoes: undefined, tentativas: 0 },
+          estado: { ...de, horario: base.toISOString(), opcoes: undefined, tentativas: 0 },
         }
       }
     }

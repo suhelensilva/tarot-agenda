@@ -1,6 +1,6 @@
 // @ts-nocheck
 // Simula conversas do bot sem WhatsApp nem banco: node --experimental-strip-types scripts/simular-bot.mts
-import { aindaMandar, separar, esperaMs, arrumarData, normalizar, diaBsb, diasCheios, responder, lembrete, horariosLivres, totalDe, type Estado, type Entrada, type Contexto } from "../src/lib/bot-fluxo.ts"
+import { separarMotivo, ehMadrugada, aindaMandar, separar, esperaMs, arrumarData, normalizar, diaBsb, diasCheios, responder, lembrete, horariosLivres, totalDe, type Estado, type Entrada, type Contexto } from "../src/lib/bot-fluxo.ts"
 
 const exp = [0, 1, 2, 3, 4, 5, 6].map((d) => d === 0
   ? { dayOfWeek: 0, startTime: "14:00", endTime: "18:30", active: true, lunchStart: null, lunchEnd: null }
@@ -100,7 +100,7 @@ ok("amanhã antes das 15h", conversa([...ate, "pix", "amanhã antes das 15h"]).u
   ok("terça e depois às 16h fica na terça", u("terça", "às 16h").includes("Fica terça-feira, dia 29/12, às 16h"), u("terça", "às 16h"))
   ok("tem às 20h no dia", u("tem amanhã às 20h?").startsWith("Amanhã às 20h eu não tenho, meu bem. O mais perto que eu tenho é às 18h30."), u("tem amanhã às 20h?"))
   for (const f of ["queria para antes", "queria pra antes", "não tem antes?", "tem mais cedo?"]) ok("antes: " + f, u(f).startsWith("Esse é o primeiro"), u(f))
-  for (const f of ["queria para agora", "queria pra agora", "tem agora?", "é urgente", "não tem agora?", "queria para hoje", "queria pra hoje", "não tem para hoje?", "você não tem para hoje?", "vc não tem pra hoje", "tem hoje?", "hoje não tem?", "queria para hoje de tarde", "preciso o quanto antes"]) ok("hoje cheio: " + f, u(f) === "Hoje eu não tenho mais horário, meu bem. O primeiro que eu tenho é esse mesmo, amanhã, segunda-feira, às 10h30. Pode ser?", u(f))
+  for (const f of ["queria para agora", "queria pra agora", "tem agora?", "é urgente", "não tem agora?", "queria para hoje", "queria pra hoje", "não tem para hoje?", "você não tem para hoje?", "vc não tem pra hoje", "tem hoje?", "hoje não tem?", "queria para hoje de tarde", "preciso o quanto antes"]) ok("hoje cheio: " + f, u(f) === "Não temos para hoje, meu bem. O próximo horário disponível é esse mesmo, amanhã, segunda-feira, às 10h30. Pode ser?", u(f))
   ok("hoje cheio e aceita", u("não tem para hoje?", "pode ser então").includes("<CHAVE>"), u("não tem para hoje?", "pode ser então"))
   const cy = { ...cx, livres: horariosLivres(exp, [], 60, ag) } // domingo com a tarde livre
   const v = (...f: string[]) => conversa([...b, ...f], false, cy).ultimas.join(" | ")
@@ -109,7 +109,7 @@ ok("amanhã antes das 15h", conversa([...ate, "pix", "amanhã antes das 15h"]).u
   ok("agora não posso", !v("agora não posso").includes("mais cedo que eu tenho"), v("agora não posso"))
   ok("hoje não posso", v("hoje não posso").includes("amanhã"), v("hoje não posso"))
   ok("tem para hoje no começo", conversa([oi, "tem para hoje?"], false, cy).ultimas.join("|") === "O mais cedo que eu tenho é hoje às 14h, meu bem.|Você prefere foto e áudio ou vídeos?")
-  ok("queria pra hoje nos dados", conversa([oi, "1", "queria para hoje"], false, cx).ultimas[0].startsWith("Hoje eu não tenho mais"))
+  ok("queria pra hoje nos dados", conversa([oi, "1", "queria para hoje"], false, cx).ultimas[0].startsWith("Não temos para hoje"))
   for (const f of ["ele tem outra agora", "hoje ele me bloqueou", "quero saber o que ele sente agora", "a gente conversou hoje"]) ok("relato: " + f, conversa([oi, "1", f], false, cx).ultimas.length === 0, conversa([oi, "1", f], false, cx).ultimas)
   ok("desiste depois de muita volta", conversa([...b, "não", "não", "não", "não", "não", "não", "não"], false, cx).estado.passo === "humano")
 }
@@ -481,7 +481,7 @@ ok("não troca ao dizer quando paga", conversa([...ate, "pix", "sim", "pago aman
   ok("3 no dia fecha o dia (hora de Brasília)", diasCheios(tres, 3).has("2026-12-28") && diasCheios(tres, 3).size === 1 && diasCheios(tres.slice(1), 3).size === 0)
   const dia1 = diaBsb(livres[0]), cheio: Contexto = { ...cd, leituras: { ...cd.leituras, love: { ...l39, livres: livres.filter((x) => diaBsb(x) !== dia1) } } }
   const h = conversa([love, "1", dados, "pix", "não tem para hoje?"], false, cheio, true)
-  ok("dia cheio oferece o próximo", h.ultimas[0].startsWith("Hoje eu não tenho mais horário") && diaBsb(new Date(h.estado.horario!)) !== dia1, h.ultimas)
+  ok("dia cheio oferece o próximo", h.ultimas[0].startsWith("Não temos para hoje") && diaBsb(new Date(h.estado.horario!)) !== dia1, h.ultimas)
 }
 
 { // responde ao que a pessoa pediu sobre horário, como gente
@@ -492,7 +492,7 @@ ok("não troca ao dizer quando paga", conversa([...ate, "pix", "sim", "pago aman
   for (const f of ["não pode ser à tarde?", "não pode ser de tarde?", "tem de tarde?", "queria à tarde", "não posso de manhã", "de manhã não posso", "de manhã eu não consigo", "não posso de manhã, tem de tarde?", "não dá de manhã", "não posso amanhã de manhã"]) {
     const r = u(f); ok("tarde: " + f, /^(Claro|Sem problema), meu bem! Tenho às 15h30\.$/.test(r.ultimas[0]) && "|" + r.ultimas[1] === AVISO, r.ultimas)
   }
-  ok("hoje cheio, o mesmo", u("não pode ser hoje?").ultimas[0] === "Hoje eu não tenho mais horário, meu bem. O primeiro que eu tenho é esse mesmo, amanhã, segunda-feira, às 10h. Pode ser?", u("não pode ser hoje?").ultimas)
+  ok("hoje cheio, o mesmo", u("não pode ser hoje?").ultimas[0] === "Não temos para hoje, meu bem. O próximo horário disponível é esse mesmo, amanhã, segunda-feira, às 10h. Pode ser?", u("não pode ser hoje?").ultimas)
   const h = conversa([...ate, "pix", "de amanhã eu não consigo de manhã", "não pode ser hoje?"], false, hoje, true)
   ok("hoje tem", h.ultimas[0] === "Claro, meu bem! Tenho hoje às 17h. Pode ser?", h.ultimas)
   ok("noite não tem", u("tem à noite?").ultimas.join("|") === "À noite eu não tenho, meu bem. O mais perto que eu tenho é às 16h." + AVISO, u("tem à noite?").ultimas)
@@ -749,7 +749,7 @@ for (const [h, f] of [["2026-12-28T17:00:00", "hoje às 17h"], ["2026-12-29T15:3
     const r = k(...p, f); ok("avisa: " + f, r.ultimas.join().includes("não precisa estar online") && r.ultimas.at(-1)!.endsWith("?"), r.ultimas)
   }
   for (const f of ["não tem para hoje?", "tem hoje?", "não tem mais cedo?", "queria agora"]) { const r = k(f); ok("hoje ou mais cedo não leva aviso: " + f, r.ultimas.length === 1 && !r.ultimas[0].includes("online"), r.ultimas) }
-  ok("não tem hoje, diz que não tem", /não tenho|não tem/.test(k("não tem para hoje?").ultimas[0]), k("não tem para hoje?").ultimas)
+  ok("não tem hoje, diz que não tem", /^Não temos para hoje/.test(k("não tem para hoje?").ultimas[0]), k("não tem para hoje?").ultimas)
   { const r = k("sim", "queria de manhã", "não"); ok("volta depois do link sem repetir", r.estado.horario === antes && r.tudo.filter((m) => m === "<LINK>").length === 1, r.ultimas) }
   ok("obrigada encerra", k("queria de manhã", "deixa, obrigada").estado.motivo === "não quis agora", k("queria de manhã", "deixa, obrigada").ultimas)
 }
@@ -919,12 +919,32 @@ ok("nunca oferece fora do expediente", livres.every((d) => { const b = new Date(
       ok("depois de insistir, desiste: " + f[0], s(...f, "então deixa").u === "Tudo bem, meu amor! Qualquer coisa é só me chamar 😘", s(...f, "então deixa").u)
     }
     { const r = s("não posso terça"); ok("não posso terça: vai para quarta", r.u.includes("30/12") && !r.u.includes("29/12"), r.u) }
-    { const r = s("não tem para hoje?", "nem hoje mais tarde?"); ok("insiste em hoje", r.u.includes("para hoje eu realmente não tenho"), r.m) }
+    { const r = s("não tem para hoje?", "nem hoje mais tarde?"); ok("insiste em hoje", r.u.includes("mas não tem para hoje"), r.m) }
   }
   for (const f of ["foto e áudio", "2", "pix", "Pix", "sim", "Boa Noite", "quanto custa?", "Pode ser", "Muito Obrigada"]) ok("espera curta: " + f, esperaMs({ passo: "formato" }, [{ texto: f, tipo: "texto" }]) === 8_000)
   ok("dados: relato espera mais", esperaMs({ passo: "dados" }, [{ texto: "ele sumiu faz um mes", tipo: "texto" }]) === 30_000)
   for (const f of ["pix", "no pix", "link", "sim", "quanto fica?"]) ok("dados: decidiu, não demora: " + f, esperaMs({ passo: "dados" }, [{ texto: f, tipo: "texto" }]) === 8_000)
   tem("px, s", "<CHAVE>", "ft e aud", D, "px", "s")
+}
+
+{ // 28/12: insistiu no "agora" de madrugada, "Cerro" virou nome, e nome dele foi parar no motivo
+  const d = (x: string) => new Date(x + ":00-03:00")
+  const cx: Contexto = { ...c, agora: d("2026-12-28T20:00"), horaLocal: 20, livres: ["2026-12-29T10:00", "2026-12-29T10:30", "2026-12-29T14:00", "2026-12-30T10:00"].map(d) }
+  const tx = (x: string): Entrada => ({ texto: x, tipo: "texto" })
+  const juntos = ["Bruno Rodrigues Caldas", "Tainá da Silva Moura", "09-04-2003", "Ele é 30 de novembro", "Não dá pra fazer agora", "?"].map(tx)
+  const a = conversa([oi, "2", "Cerro", "pix", juntos], false, cx, true)
+  ok("dados e agora juntos", a.ultimas[0].startsWith("Não temos para hoje, meu bem. O próximo horário disponível é"), a.ultimas)
+  ok("cerro não é nome", a.estado.nomeBonito === "Tainá da Silva Moura" && a.estado.nomeDele === "Bruno Rodrigues Caldas" && a.estado.nascimento === "2003-04-09", a.estado)
+  const op = [oi, "2", "pix", "não posso, tem outro horário?"]
+  const r = [["Agora amiga eu quero fazer"], ["quero hoje"], ["quero agora"]].flat().map((_, i, l) => conversa([...op, ...l.slice(0, i + 1)], false, cx, true).ultimas.join("|"))
+  ok("lista: quero agora não é sim", r[0].startsWith("Não temos para hoje") && r[1].startsWith("Eu entendo a tua frustração, meu bem, mas não tem para hoje.") && r[2].startsWith("Eu não consigo fazer encaixe") && r.every((x) => x.includes("amanhã, terça-feira, às 10h")), r)
+  const dados = conversa([oi, "1", "Joana Alves de Souza 01/03/1973\nAdemario Barbosa de Lima sempre confundo o dia nascimento 05 ou 06/10/1971 somos ficantes"], false, cx, true).estado
+  ok("nome dele no começo da frase", dados.nomeDele === "Ademario Barbosa de Lima" && dados.nascimentoDele === "1971-10-06", dados)
+  ok("motivo sem os dados", separarMotivo(dados).motivo === "somos ficantes" && separarMotivo(dados).conferir.length === 1, separarMotivo(dados))
+  const m = (relato: string, nomeDele: string) => separarMotivo({ passo: "fim", relato, nomeBonito: "Joana Alves de Souza", nomeDele }).motivo
+  for (const h of ["O Paulo me bloqueou no dia 10/11/2026 e sumiu, quero saber se volta", "Paulo me bloqueou ontem", "Somos crushs, a anos.\nEle me bloqueou em tudo."]) ok("história inteira: " + h, m(h, "Paulo") === h, m(h, "Paulo"))
+  ok("só dados: sem motivo", m("Joana Alves de Souza 01/03/1973\nPaulo Reis 10/02/1980", "Paulo Reis") === null)
+  for (const [h, v] of [["00:29", false], ["00:30", true], ["03:00", true], ["05:29", true], ["05:30", false], ["23:59", false]] as const) ok("madrugada " + h, ehMadrugada(d("2026-12-28T" + h)) === v)
 }
 
 console.log(falhas ? `\n${falhas} falha(s)` : "\nTudo certo")
