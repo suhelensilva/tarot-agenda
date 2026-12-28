@@ -938,6 +938,15 @@ ok("nunca oferece fora do expediente", livres.every((d) => { const b = new Date(
   const op = [oi, "2", "pix", "não posso, tem outro horário?"]
   const r = [["Agora amiga eu quero fazer"], ["quero hoje"], ["quero agora"]].flat().map((_, i, l) => conversa([...op, ...l.slice(0, i + 1)], false, cx, true).ultimas.join("|"))
   ok("lista: quero agora não é sim", r[0].startsWith("Não temos para hoje") && r[1].startsWith("Eu entendo a tua frustração, meu bem, mas não tem para hoje.") && r[2].startsWith("Eu não consigo fazer encaixe") && r.every((x) => x.includes("amanhã, terça-feira, às 10h")), r)
+  const af = (...f: string[]) => conversa([oi, "2", "pix", ...f], false, cx, true)
+  const ACOLHE = "Nossa, meu bem, eu super entendo o quanto isso é difícil para você.|Mas, infelizmente, eu realmente só tenho horário para amanhã, terça-feira, às 10h. Posso deixar para você?"
+  for (const f of ["quero para agora, estou ansiosa", "to com ansiedade", "estou desesperada", "tô desesperada, não tem hoje?", "não to bem", "eu quero agora, to muito nervosa"]) ok("acolhe: " + f, af(f).ultimas.join("|") === ACOLHE, af(f).ultimas)
+  ok("acolhe depois de insistir", af("quero agora", "quero hoje", "to com ansiedade").ultimas.join("|") === ACOLHE, af("quero agora", "quero hoje", "to com ansiedade").ultimas)
+  ok("acolhe uma vez só", !af("to ansiosa", "quero agora, to ansiosa").ultimas.join().includes("super entendo") && af("to ansiosa", "quero agora, to ansiosa").ultimas.join().includes("hoje"), af("to ansiosa", "quero agora, to ansiosa").ultimas)
+  ok("acolheu e ela aceitou", af("quero agora, to ansiosa", "sim").ultimas.includes("<CHAVE>"), af("quero agora, to ansiosa", "sim").ultimas)
+  ok("aceitou ansiosa", af("pode ser, to ansiosa").ultimas.includes("<CHAVE>"), af("pode ser, to ansiosa").ultimas)
+  { const r = conversa([oi, "quero para agora, estou ansiosa"], false, cx, true); ok("acolhe no começo", r.ultimas[0].startsWith("Nossa, meu bem, eu super entendo") && r.ultimas.at(-1)!.endsWith("?"), r.ultimas) }
+  { const r = conversa([oi, "1", "estou desesperada, ele sumiu faz um mês"], false, cx, true); ok("desespero no relato não vira horário", !r.ultimas.join().includes("horário"), r.ultimas) }
   const dados = conversa([oi, "1", "Joana Alves de Souza 01/03/1973\nAdemario Barbosa de Lima sempre confundo o dia nascimento 05 ou 06/10/1971 somos ficantes"], false, cx, true).estado
   ok("nome dele no começo da frase", dados.nomeDele === "Ademario Barbosa de Lima" && dados.nascimentoDele === "1971-10-06", dados)
   ok("motivo sem os dados", separarMotivo(dados).motivo === "somos ficantes" && separarMotivo(dados).conferir.length === 1, separarMotivo(dados))

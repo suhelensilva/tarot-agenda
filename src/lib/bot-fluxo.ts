@@ -33,6 +33,7 @@ export type Estado = {
   leitura?: LeituraId // sem nada = Além dos Sentimentos
   anuncio?: string // texto do anúncio em que ela clicou, quando veio junto da mensagem
   formato?: "Foto e áudio" | "Vídeo gravado"
+  acolheu?: boolean // já disse que entende a ansiedade dela (uma vez só)
   insistiu?: { dia: string; n: number } // quantas vezes pediu um dia que não tem horário
   soComprovante?: boolean // a Suhelen conversa, o bot só espera o comprovante para agendar
   corrigiuData?: boolean // corrigiu a data de nascimento: vai avisado na ficha
@@ -343,6 +344,14 @@ const PEDE_HOJE = /\b(pra|para|p|ainda) (hoje|agora)\b|\b(horario|vaga|agenda|at
 
 /** De 00h30 às 5h30 (Brasília) o bot fica quieto: ela não quer vender para quem chama de madrugada. */
 export const ehMadrugada = (d: Date) => { const x = bsb(d), min = x.getUTCHours() * 60 + x.getUTCMinutes(); return min >= 30 && min < 5 * 60 + 30 }
+
+/** "To com ansiedade", "estou desesperada": acolhe antes de dizer o horário. */
+const AFLITA = /\b(ansios\w+|ansiedade|desesper\w+|aflit\w+|afli[cs]\w+|angusti\w+|agoniad\w+|agonia|nervos[ao]|sofrendo|nao (to|estou|tou) (bem|aguentando)|nao aguento( mais)?|muito mal|surtando|chorando)\b/
+/** As palavras dela (28/12): entende, e diz o horário que tem de verdade. */
+function acolher(c: Contexto, d: Date): string[] {
+  const quando = falarHorario(d, c.agora, c.foraDoBrasil)
+  return ["Nossa, meu bem, eu super entendo o quanto isso é difícil para você.", diaBsb(d) === diaBsb(c.agora) ? `O mais cedo que eu tenho é ${quando}.` : `Mas, infelizmente, eu realmente só tenho horário para ${quando}.`]
+}
 
 /** Resposta honesta sobre hoje: o que ainda tem, ou o primeiro dia livre. */
 function sobreHoje(c: Contexto, livres = c.livres, oferecido: Date | null = null): { frase: string; d: Date } | null {
@@ -830,6 +839,7 @@ function interrupcao(t: string, estado: Estado, entradas: Entrada[], c: Contexto
     const h = sobreHoje(c)
     if (!h) return parar(de, "sem horário livre para oferecer")
     const quando = (d: Date) => falarHorario(d, c.agora, c.foraDoBrasil)
+    if (hoje && AFLITA.test(t) && !de.acolheu) { de.acolheu = true; return volta(acolher(c, h.d).join(" ")) }
     if (hoje) return volta(h.frase)
     if (certo) return volta(`Tenho sim, meu bem: ${quando(certo)}. Já combinamos direitinho.`)
     return volta(`${pref ? "Nesse eu não tenho, meu bem. " : ""}O primeiro horário que eu tenho é ${quando(h.d)}.`)
@@ -1631,6 +1641,13 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
     // "amanhã não dá mesmo?" é pergunta, não é recusa
     const perguntaDia = de.insistiu && t.includes("?") && t.length <= 60 && /\bnao (da|tem|consegue|rola|pode)\b/.test(t) ? lerPreferencia(t.replace(/\bnao\b/g, " ").replace(/\s+/g, " ").trim(), c.agora) : null
     const queria = perguntaDia ? diaPedido(perguntaDia, c.agora) : pref ? diaPedido(pref, c.agora) : querAgora(t) ? diaBsb(c.agora) : null
+    // Ansiosa, desesperada: uma vez só, e só se não estiver aceitando nem pedindo outro dia
+    const pediuJa = querAgora(t) || queria === diaBsb(c.agora)
+    if (base && c.livres[0] && !de.acolheu && !DATA.test(t) && AFLITA.test(t) && (pediuJa || (!pref && !SIM.test(t) && !NAO.test(t.replace(/\bnao (to|estou|tou|aguento)\b/g, " "))))) {
+      const d = pediuJa ? c.livres[0] : base
+      const [entendo, tenho] = acolher(c, d)
+      return { mensagens: [entendo, `${tenho} Posso deixar para você?`], estado: { ...de, acolheu: true, insistiu: pediuJa ? { dia: diaBsb(c.agora), n: Math.max(de.insistiu?.n ?? 0, 1) } : de.insistiu, horario: d.toISOString(), opcoes: undefined, tentativas: 0 } }
+    }
     if (base && queria && !DATA.test(t) && queria !== diaBsb(base) && !c.livres.some((d) => diaBsb(d) === queria)) {
       const n = de.insistiu?.dia === queria ? de.insistiu.n + 1 : 1
       de.insistiu = { dia: queria, n }
