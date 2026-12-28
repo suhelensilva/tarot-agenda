@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma"
 import { sendText, sendTyping } from "@/lib/evolution"
 import { intlPhone, localHour, randomBetween } from "@/lib/wa-queue"
 import { pausaMs } from "@/lib/expediente"
+import { normTag } from "@/lib/client-tag"
 import { jeitoDela, mesmaFrase } from "@/lib/bot-jeito"
 import { aindaMandar, ehMadrugada, separar, separarMotivo, esperaMs, pareceDados, concluir, faltaDados, diaBsb, diasCheios, doContexto, horariosLivres, lembrete, lerLeitura, MINUTOS_EXTRA, normalizar, responder, totalDe, type Contexto, type Entrada, type Estado, type LeituraId, type Saida } from "@/lib/bot-fluxo"
 import { fireCtwaPurchase } from "@/lib/meta-capi"
@@ -174,6 +175,8 @@ export async function receber(ev: EvoEvento): Promise<{ chatId: string; em: Date
 }
 
 const TITULO_TESTE = "TESTE BOT: "
+/** Etiqueta (lista do CRM) de quem compra cada leitura. É ela que decide o link de presente no Finalizar. */
+const ETIQUETA: Record<LeituraId, string> = { love: "Paga Pouco", alem: "Compradoras" }
 const ehTeste = (s: { testPhones: string[] }, phone: string) => s.testPhones.some((p) => chaveTelefone(p) === chaveTelefone(phone))
 
 type Config = { serviceId: string | null; payLink: string | null; payLinkPrice: number | null; leituras: unknown }
@@ -251,6 +254,14 @@ export async function agendar(chat: { userId: string; phone: string }, e: Estado
         ...(!cliente.person2Name && e.nomeDele ? { person2Name: e.nomeDele, person2BirthDate: meioDia(e.nascimentoDele) } : {}),
       }
       if (Object.keys(falta).length) await tx.client.update({ where: { id: cliente.id }, data: falta })
+    }
+
+    // Sem etiqueta nenhuma: ganha a da leitura. Quem já tem fica como a Suhelen deixou.
+    if (!teste && !(await tx.crmListMember.findFirst({ where: { clientId: cliente.id }, select: { id: true } }))) {
+      const listas = await tx.crmList.findMany({ where: { userId }, select: { id: true, name: true } })
+      const lista = listas.find((l) => normTag(l.name) === normTag(ETIQUETA[leitura]))
+      if (lista) await tx.crmListMember.create({ data: { listId: lista.id, clientId: cliente.id } })
+      else console.error("[bot] não existe a etiqueta", ETIQUETA[leitura])
     }
 
     const br = (ymd?: string) => (ymd ? ymd.split("-").reverse().join("/") : "não informado")
