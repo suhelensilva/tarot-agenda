@@ -23,7 +23,7 @@ export async function GET() {
   return NextResponse.json(await prisma.diaEspecial.findMany({
     where: { userId: session.user.id, date: { gte: hojeBR() } },
     orderBy: { date: "asc" },
-    select: { date: true, startTime: true, endTime: true, lunchStart: true, lunchEnd: true },
+    select: { date: true, startTime: true, endTime: true, lunchStart: true, lunchEnd: true, pausaMin: true },
   }))
 }
 

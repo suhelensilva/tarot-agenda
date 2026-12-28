@@ -24,6 +24,7 @@ import { usePlanFetch } from "@/components/upgrade-provider"
 import { ClientSearchSelect } from "@/components/client-search-select"
 import { AppointmentDuration } from "@/components/appointment-duration"
 import { durationLabel, endHourFor, formDuration, MAX_DURATION_MIN } from "@/lib/appointment-duration"
+import { sugestaoNoDia, turnosDoDia, type HorarioDoDia } from "@/lib/proximo-horario"
 
 type Client = { id: string; name: string; phone: string; tag: string | null }
 type Service = { id: string; name: string; price: number; duration: number }
@@ -317,6 +318,8 @@ export default function AgendaPage() {
     date: "",
     startHour: "09:00",
     endHour: "10:00",
+    diaPedido: "", // dia que ela abriu, enquanto o horário for o sugerido; vazio = hora escolhida por ela
+    diaFixo: false, // ela mesma escolheu a data: não troca o dia sozinho
     motivo: "",
     perguntas: "",
     person2Name: "",
@@ -359,6 +362,19 @@ export default function AgendaPage() {
   }
 
   useEffect(() => { fetchAppointments() }, [fetchAppointments])
+
+  // Expediente (com almoço) para sugerir só horário em que o atendimento cabe. null = ainda não carregou ou não configurou
+  const [expediente, setExpediente] = useState<{
+    semana: (HorarioDoDia & { dayOfWeek: number; active: boolean })[]
+    especiais: (HorarioDoDia & { date: string; pausaMin: number | null })[]
+  } | null>(null)
+  useEffect(() => {
+    Promise.all(["disponibilidade", "dias-especiais"].map((x) => fetch(`/api/configuracoes/${x}`).then((r) => r.json())))
+      .then(([semana, especiais]) => {
+        if (Array.isArray(semana) && semana.some((d) => d.active)) setExpediente({ semana, especiais: Array.isArray(especiais) ? especiais : [] })
+      })
+      .catch(() => {})
+  }, [])
 
   // Vindo da ficha da cliente (?apt=id&d=AAAA-MM-DD): abre o mês/dia e a edição do agendamento
   const aptToOpen = useRef<string | null>(null)
@@ -452,6 +468,59 @@ export default function AgendaPage() {
     return depoisDoUltimo
   }
 
+  /**
+   * Horário em que o atendimento cabe no dia (minutos), null se não cabe mais nada,
+   * ou undefined quando não dá para saber (dia que já passou, mês não carregado, sem expediente).
+   */
+  function cabeNoDia(ymd: string, duracao: number): number | null | undefined {
+    const [y, m, dd] = ymd.split("-").map(Number)
+    const d = new Date(y, m - 1, dd)
+    const agora = new Date()
+    const hoje = toLocalDateStr(agora)
+    if (!expediente || ymd < hoje || y !== currentDate.getFullYear() || m - 1 !== currentDate.getMonth()) return undefined
+    const especial = expediente.especiais.find((x) => x.date === ymd)
+    const turnos = turnosDoDia(especial ?? expediente.semana.find((x) => x.active && x.dayOfWeek === d.getDay()))
+    const pausa = especial?.pausaMin ?? 15
+    const [dayStart] = dayRange(d)
+    const minuto = (iso: string) => Math.min(Math.max(Math.floor((new Date(iso).getTime() - dayStart.getTime()) / 60_000), 0), 24 * 60)
+    // Atendimento e intervalo: a próxima começa 1 minuto depois. Trancado: já no fim dele.
+    const horarios = [
+      ...aptsForDay(d).filter((a) => a.status !== "CANCELLED").map((a) => ({ ini: minuto(a.startTime) - pausa, fim: minuto(a.endTime) + 1 })),
+      ...blocksForDay(d).filter((b) => b.kind === "INTERVALO").map((b) => ({ ini: minuto(b.startTime), fim: minuto(b.endTime) + 1 })),
+    ]
+    const trancados = blocksForDay(d).filter((b) => b.kind === "TRANCADO").map((b) => ({ ini: minuto(b.startTime), fim: minuto(b.endTime) }))
+    const ultimo = horarios.length > 0 ? Math.max(...horarios.map((h) => h.fim)) : null
+    return sugestaoNoDia(turnos, [...horarios, ...trancados], ultimo, ymd === hoje ? agora.getHours() * 60 + agora.getMinutes() : 0, duracao)
+  }
+
+  /** Primeiro dia depois de `ymd` (no mês aberto) em que o atendimento cabe. */
+  function proximoDiaLivre(ymd: string, duracao: number) {
+    const [y, m, dd] = ymd.split("-").map(Number)
+    for (let i = 1; i <= 31; i++) {
+      const date = toLocalDateStr(new Date(y, m - 1, dd + i))
+      const ini = cabeNoDia(date, duracao)
+      if (ini === undefined) return null
+      if (ini !== null) return { date, ...faixa(ini, duracao) }
+    }
+    return null
+  }
+
+  /** Data e horário para um agendamento novo. `pular`: se o dia não tem mais espaço, vai para o próximo que tem. */
+  function sugerirHorario(ymd: string, duracao: number, pular: boolean) {
+    const ini = ymd ? cabeNoDia(ymd, duracao) : undefined
+    if (typeof ini === "number") return { date: ymd, ...faixa(ini, duracao) }
+    const outro = ini === null && pular ? proximoDiaLivre(ymd, duracao) : null
+    if (outro) return outro
+    const antigo = inicioSugerido(ymd)
+    return antigo === null ? null : { date: ymd, ...faixa(antigo, duracao) }
+  }
+
+  /** Muda a duração. Se o horário ainda é o sugerido, procura de novo onde ela cabe; se ela digitou a hora, só o fim anda. */
+  function comDuracao(f: typeof form, duracao: number): typeof form {
+    const s = !editingId && f.diaPedido ? sugerirHorario(f.diaPedido, duracao, !f.diaFixo) : null
+    return s ? { ...f, ...s } : { ...f, endHour: endHourFor(f.startHour, duracao) }
+  }
+
   function sugestaoIntervalo(ymd: string, duracao = 15) {
     const ini = inicioSugerido(ymd)
     return ini === null ? null : faixa(ini, duracao)
@@ -461,11 +530,10 @@ export default function AgendaPage() {
     const d = day ?? selectedDay ?? today
     const dateStr = toLocalDateStr(d)
 
-    // Agendamento novo: 1 minuto depois do último agendamento/intervalo do dia, ou a hora atual se já passou.
-    const ini = inicioSugerido(dateStr)
-    const { startHour, endHour } = ini === null ? { startHour: "09:00", endHour: "10:00" } : faixa(ini, 60)
+    // Agendamento novo: depois do último horário do dia, no próximo em que o atendimento cabe
+    const { date, startHour, endHour } = sugerirHorario(dateStr, 60, true) ?? { date: dateStr, startHour: "09:00", endHour: "10:00" }
 
-    setForm({ clientId: "", serviceId: "", title: "", date: dateStr, startHour, endHour, motivo: "", perguntas: "", person2Name: "", person2BirthDate: "", notes: "", meetingLink: "", amountPaid: "", paymentStatus: "", deliveryFormat: "", extras: [] })
+    setForm({ clientId: "", serviceId: "", title: "", diaPedido: dateStr, diaFixo: false, date, startHour, endHour, motivo: "", perguntas: "", person2Name: "", person2BirthDate: "", notes: "", meetingLink: "", amountPaid: "", paymentStatus: "", deliveryFormat: "", extras: [] })
     setEditingId(null)
     setSelected(null)
     setShowNewClient(false)
@@ -484,6 +552,18 @@ export default function AgendaPage() {
     setBlockError(null)
     setShowForm(true)
   }
+
+  // Dia sem espaço: diz para onde o agendamento novo foi, ou oferece o próximo livre se ela escolheu a data
+  const avisoDia = (() => {
+    if (!showForm || editingId || formMode !== "agendamento" || !form.diaPedido) return null
+    const br = (ymd: string) => ymd.split("-").reverse().slice(0, 2).join("/")
+    if (form.date !== form.diaPedido) return { texto: `Dia ${br(form.diaPedido)} não tem mais espaço. Coloquei no próximo horário livre: ${br(form.date)} às ${form.startHour}.`, usar: null }
+    const dur = formDuration(form.startHour, form.endHour)
+    if (dur <= 0 || cabeNoDia(form.date, dur) !== null) return null
+    const p = proximoDiaLivre(form.date, dur)
+    if (!p) return { texto: "Esse atendimento não cabe mais nesse dia.", usar: null }
+    return { texto: `Esse atendimento não cabe mais nesse dia. O próximo horário livre é ${br(p.date)} às ${p.startHour}.`, usar: () => setForm((f) => ({ ...f, ...p, diaPedido: p.date })) }
+  })()
 
   function openEditBlock(b: Block) {
     const s = new Date(b.startTime)
@@ -809,6 +889,8 @@ export default function AgendaPage() {
       date: dateStr,
       startHour,
       endHour,
+      diaPedido: "",
+      diaFixo: false,
       motivo: apt.motivo ?? "",
       perguntas: "",
       person2Name: "",
@@ -908,13 +990,14 @@ export default function AgendaPage() {
     const svc = services.find((s) => s.id === r.servicoId)
     setForm((f) => {
       const date = r.data ?? f.date
-      // sem hora falada mas com outro dia: 1 minuto depois do último horário desse dia
-      const sug = !r.hora && r.data && r.data !== f.date ? inicioSugerido(r.data) : null
-      const startHour = r.hora ?? (sug !== null ? fmtMin(sug) : f.startHour)
       const durAtual = toMin(f.endHour) - toMin(f.startHour)
       const dur = svc && svc.duration > 0 ? svc.duration : durAtual > 0 ? durAtual : 60
+      // sem hora falada: o próximo horário em que cabe nesse dia
+      const comHora = r.hora
+        ? { ...f, date, startHour: r.hora, endHour: calcEndHour(r.hora, dur), diaPedido: "" }
+        : comDuracao(r.data && !editingId ? { ...f, date, diaPedido: date, diaFixo: true } : { ...f, date }, dur)
       return {
-        ...f, date, startHour, endHour: calcEndHour(startHour, dur),
+        ...comHora,
         ...(svc ? { serviceId: svc.id, title: `Agendamento ${svc.name}`, amountPaid: svc.price > 0 ? String(svc.price) : "" } : {}),
       }
     })
@@ -947,9 +1030,8 @@ export default function AgendaPage() {
       const dur = (service?.duration ?? 0) + extras.reduce((t, s) => t + (s.duration || 0), 0)
       const valor = (service?.price ?? 0) + extras.reduce((t, s) => t + (s.price || 0), 0)
       return {
-        ...f,
+        ...(dur > 0 ? comDuracao(f, dur) : f),
         serviceId,
-        endHour: dur > 0 ? calcEndHour(f.startHour, dur) : f.endHour,
         title: service || extras.length ? tituloCom("", serviceId, f.extras) : "",
         amountPaid: valor > 0 ? formatValor(valor) : "",
       }
@@ -964,9 +1046,8 @@ export default function AgendaPage() {
       const extras = [...f.extras, id]
       const dur = formDuration(f.startHour, f.endHour) + (s.duration || 0)
       return {
-        ...f,
+        ...(s.duration > 0 && f.startHour ? comDuracao(f, dur) : f),
         extras,
-        endHour: s.duration > 0 && f.startHour ? endHourFor(f.startHour, dur) : f.endHour,
         amountPaid: formatValor(lerValor(f.amountPaid) + (s.price || 0)),
         title: tituloCom(f.title, f.serviceId, extras, { nome: s.name }),
       }
@@ -981,9 +1062,8 @@ export default function AgendaPage() {
       const dur = formDuration(f.startHour, f.endHour) - (s.duration || 0)
       const valor = lerValor(f.amountPaid) - (s.price || 0)
       return {
-        ...f,
+        ...(s.duration > 0 && dur > 0 ? comDuracao(f, dur) : f),
         extras,
-        endHour: s.duration > 0 && dur > 0 ? endHourFor(f.startHour, dur) : f.endHour,
         amountPaid: valor > 0 ? formatValor(valor) : "",
         title: tituloCom(f.title, f.serviceId, extras, { nome: s.name, tirar: true }),
       }
@@ -2112,11 +2192,10 @@ export default function AgendaPage() {
                     onChange={(e) => {
                       const date = e.target.value
                       setForm((f) => {
-                        // Agendamento novo: ao trocar o dia, o início segue a regra do último horário desse dia (a duração continua)
+                        // Agendamento novo: ao trocar o dia, vai para o próximo horário em que cabe nele (a duração continua)
                         if (editingId) return { ...f, date }
                         const dur = toMin(f.endHour) - toMin(f.startHour)
-                        const ini = inicioSugerido(date)
-                        return ini === null ? { ...f, date } : { ...f, date, ...faixa(ini, dur > 0 ? dur : 60) }
+                        return { ...f, date, diaPedido: date, diaFixo: true, ...sugerirHorario(date, dur > 0 ? dur : 60, false) }
                       })
                     }}
                     className="w-full border border-gray-200 dark:border-[rgba(170,85,249,0.2)] dark:bg-[rgba(255,255,255,0.05)] rounded-lg px-3 py-2.5 text-sm text-gray-900 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-400 dark:focus:ring-[rgba(170,85,249,0.4)]"
@@ -2135,7 +2214,7 @@ export default function AgendaPage() {
                         const service = services.find((s) => s.id === f.serviceId)
                         const dur = formDuration(f.startHour, f.endHour) || (service && service.duration > 0 ? service.duration : 0)
                         const endHour = dur > 0 && startHour ? endHourFor(startHour, dur) : f.endHour
-                        return { ...f, startHour, endHour }
+                        return { ...f, startHour, endHour, diaPedido: "" }
                       })
                     }}
                     className="w-full border border-gray-200 dark:border-[rgba(170,85,249,0.2)] dark:bg-[rgba(255,255,255,0.05)] rounded-lg px-3 py-2.5 text-sm text-gray-900 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-400 dark:focus:ring-[rgba(170,85,249,0.4)]"
@@ -2147,13 +2226,22 @@ export default function AgendaPage() {
                     required
                     type="time"
                     value={form.endHour}
-                    onChange={(e) => setForm({ ...form, endHour: e.target.value })}
+                    onChange={(e) => setForm({ ...form, endHour: e.target.value, diaPedido: "" })}
                     className="w-full border border-gray-200 dark:border-[rgba(170,85,249,0.2)] dark:bg-[rgba(255,255,255,0.05)] rounded-lg px-3 py-2.5 text-sm text-gray-900 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-400 dark:focus:ring-[rgba(170,85,249,0.4)]"
                   />
                 </div>
               </div>
 
-              {/* Duração: muda o Fim mantendo o Início */}
+              {avisoDia && (
+                <p className="text-xs text-purple-700 dark:text-[#c084fc] -mt-1">
+                  {avisoDia.texto}
+                  {avisoDia.usar && (
+                    <button type="button" onClick={avisoDia.usar} className="ml-1.5 underline font-medium">Usar esse horário</button>
+                  )}
+                </p>
+              )}
+
+              {/* Duração: muda o Fim. O Início só muda se for o sugerido e a nova duração não couber nele */}
               <div className="flex flex-wrap items-center gap-2 -mt-1">
                 <label className="flex items-center gap-1.5 text-sm text-gray-700 dark:text-gray-300">
                   Duração
@@ -2165,7 +2253,7 @@ export default function AgendaPage() {
                     value={formDuration(form.startHour, form.endHour) || ""}
                     onChange={(e) => {
                       const v = parseInt(e.target.value, 10)
-                      if (v > 0) setForm((f) => ({ ...f, endHour: endHourFor(f.startHour, v) }))
+                      if (v > 0) setForm((f) => comDuracao(f, v))
                     }}
                     aria-label="Duração em minutos"
                     className="w-20 border border-gray-200 dark:border-[rgba(170,85,249,0.2)] dark:bg-[rgba(255,255,255,0.05)] rounded-lg px-2 py-1.5 text-sm text-right text-gray-900 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-400 dark:focus:ring-[rgba(170,85,249,0.4)]"
@@ -2180,7 +2268,7 @@ export default function AgendaPage() {
                     <button
                       key={s}
                       type="button"
-                      onClick={() => setForm((f) => ({ ...f, endHour: endHourFor(f.startHour, formDuration(f.startHour, f.endHour) + s) }))}
+                      onClick={() => setForm((f) => comDuracao(f, formDuration(f.startHour, f.endHour) + s))}
                       className="text-xs px-2 py-0.5 rounded-full border border-purple-200 dark:border-[rgba(170,85,249,0.3)] text-purple-700 dark:text-[#c084fc] hover:bg-purple-50 dark:hover:bg-[rgba(170,85,249,0.12)] transition-colors"
                     >
                       +{s} min
