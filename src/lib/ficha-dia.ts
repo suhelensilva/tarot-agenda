@@ -74,7 +74,8 @@ export async function guardarNaFichaDoDia(
     clientQuestions: juntar(alvo?.clientQuestions, o.perguntas),
   }
 
-  if (alvo) await db.ficha.update({ where: { id: alvo.id }, data })
+  // Ficha vazia que vira a do dia: o serviço passa a ser o deste atendimento
+  if (alvo) await db.ficha.update({ where: { id: alvo.id }, data: temTexto && emBranco(alvo) && o.serviceId ? { ...data, serviceId: o.serviceId } : data })
   else await db.ficha.create({ data: { ...data, userId: o.userId, clientId: o.clientId, serviceId: o.serviceId, type: "INTERNAL" } })
 }
 
