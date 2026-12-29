@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { z } from "zod"
-import { dateLabelBR, splitEntries, findEntry, entryText } from "@/lib/ficha-questions"
+import { dateLabelBR, splitEntries, findEntry, findEntryNaOrdem, entryText } from "@/lib/ficha-questions"
 import { fireCtwaPurchase } from "@/lib/meta-capi"
 import { recusarForaDoExpediente } from "@/lib/expediente"
 
@@ -57,12 +57,25 @@ async function hasFichaEntry(field: EntryField, userId: string, clientId: string
 }
 
 /** Entrada daquele dia; se houver mais de uma no mesmo dia, prefere a que tem o texto antigo. */
-function pickEntry(entries: string[], label: string, oldText: string | null) {
+function pickEntry(entries: string[], label: string, oldText: string | null, ordem = 0) {
   if (oldText) {
     const exact = entries.findIndex((e) => e.startsWith(`[${label}]`) && entryText(e).trim() === oldText)
     if (exact >= 0) return exact
   }
-  return findEntry(entries, label)
+  return findEntryNaOrdem(entries, label, ordem)
+}
+
+/** Quantos atendimentos da mesma cliente vêm antes deste no mesmo dia (0 = é o primeiro). */
+async function ordemNoDia(userId: string, apt: { id: string; clientId: string; startTime: Date }) {
+  const antes = await prisma.appointment.findMany({
+    where: {
+      userId, clientId: apt.clientId, id: { not: apt.id }, status: { not: "CANCELLED" },
+      startTime: { gte: new Date(apt.startTime.getTime() - 86_400_000), lt: apt.startTime },
+    },
+    select: { startTime: true },
+  })
+  const label = dateLabelBR(apt.startTime)
+  return antes.filter((a) => dateLabelBR(a.startTime) === label).length
 }
 
 /**
@@ -82,6 +95,7 @@ async function syncFichaEntry(
     oldText: string | null
     newText: string
     serviceId: string | null
+    ordem?: number // qual atendimento do dia, quando a cliente tem mais de um
   },
 ) {
   const sameClient = o.oldClientId === o.newClientId
@@ -90,7 +104,7 @@ async function syncFichaEntry(
 
   for (const f of oldFichas) {
     const entries = splitEntries(f[field])
-    const i = pickEntry(entries, o.oldLabel, o.oldText)
+    const i = pickEntry(entries, o.oldLabel, o.oldText, o.ordem)
     if (i < 0) continue
     if (entry && sameClient) entries[i] = entry
     else entries.splice(i, 1)
@@ -157,6 +171,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   if (!apt) return NextResponse.json({ error: "Agendamento não encontrado" }, { status: 404 })
 
   const label = dateLabelBR(apt.startTime)
+  const ordem = await ordemNoDia(session.user.id, { id, ...apt })
   const fichas = await prisma.ficha.findMany({
     where: { clientId: apt.clientId, userId: session.user.id, type: "INTERNAL" },
     orderBy: { createdAt: "desc" },
@@ -164,7 +179,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   })
   for (const f of fichas) {
     const entries = splitEntries(f.clientQuestions)
-    const i = findEntry(entries, label)
+    const i = findEntryNaOrdem(entries, label, ordem)
     if (i >= 0) return NextResponse.json({ perguntas: entryText(entries[i]) })
   }
   return NextResponse.json({ perguntas: "" })
@@ -274,7 +289,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 
     // Perguntas: substitui a entrada daquele dia na ficha (ou acrescenta, se não havia)
     if (data.perguntas !== undefined) {
-      await syncFichaEntry("clientQuestions", { ...sync, oldText: null, newText: data.perguntas?.trim() ?? "" })
+      await syncFichaEntry("clientQuestions", { ...sync, oldText: null, newText: data.perguntas?.trim() ?? "", ordem: await ordemNoDia(session.user.id, { id, ...before }) })
     }
 
     // Motivo: mesma regra, em "Assuntos abordados" (topicsAddressed). Só mexe na ficha se o

@@ -27,3 +27,12 @@ export function findEntry(entries: string[], label: string) {
 export function entryText(entry: string) {
   return entry.replace(ENTRY_START, "")
 }
+
+/**
+ * Cliente com mais de um atendimento no mesmo dia: cada um tem a sua entrada, na ordem dos horários.
+ * Com uma entrada só, vale para todos (como sempre foi).
+ */
+export function findEntryNaOrdem(entries: string[], label: string, ordem: number) {
+  const doDia = entries.flatMap((e, i) => (e.startsWith(`[${label}]`) ? [i] : []))
+  return doDia.length ? doDia[Math.min(ordem, doDia.length - 1)] : -1
+}
