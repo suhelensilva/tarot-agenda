@@ -360,6 +360,7 @@ model DiaEspecial {
   lunchStart String?
   lunchEnd   String?
   pausaMin   Int?    // descanso depois de cada atendimento só neste dia; vazio = 15
+  bot        Boolean @default(true) // false = só ela marca neste dia, o bot pula
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

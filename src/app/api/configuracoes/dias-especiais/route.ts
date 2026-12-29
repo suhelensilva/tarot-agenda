@@ -45,10 +45,10 @@ export async function POST(req: NextRequest) {
   }
 
   // A tela não mostra a pausa do dia: guarda a que já estava
-  const pausas = new Map((await prisma.diaEspecial.findMany({ where: { userId, date: { gte: hoje } }, select: { date: true, pausaMin: true } })).map((d) => [d.date, d.pausaMin]))
+  const antes = new Map((await prisma.diaEspecial.findMany({ where: { userId, date: { gte: hoje } }, select: { date: true, pausaMin: true, bot: true } })).map((d) => [d.date, d]))
   await prisma.$transaction([
     prisma.diaEspecial.deleteMany({ where: { userId, date: { gte: hoje } } }),
-    prisma.diaEspecial.createMany({ data: dias.map((d) => ({ userId, ...d, pausaMin: pausas.get(d.date) ?? null })) }),
+    prisma.diaEspecial.createMany({ data: dias.map((d) => ({ userId, ...d, pausaMin: antes.get(d.date)?.pausaMin ?? null, bot: antes.get(d.date)?.bot ?? true })) }),
   ])
   return NextResponse.json({ ok: true })
 }

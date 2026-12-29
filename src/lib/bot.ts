@@ -361,6 +361,7 @@ export async function contexto(userId: string, phone: string, s: Config & { pixK
   const duracao = (id: LeituraId) => servicos.find((x) => x.id === venda[id]?.serviceId)?.duration ?? 60
   const segurando = outras.map((o) => o.state as Estado).filter((e) => e.horario && (e.passo === "comprovante" || e.esperandoDados))
   const seguros = segurando.map((e) => ({ startTime: new Date(e.horario!), endTime: new Date(new Date(e.horario!).getTime() + (duracao(e.leitura ?? "alem") * (e.dupla ? 2 : 1) + (e.extras ?? 0) * MINUTOS_EXTRA) * 60_000) }))
+  const semBot = new Set(especiais.filter((d) => !d.bot).map((d) => d.date)) // dias em que só ela marca
   const leituras: NonNullable<Contexto["leituras"]> = {}
   for (const [id, v] of Object.entries(venda) as [LeituraId, Venda][]) {
     if (!servicos.some((x) => x.id === v.serviceId)) continue
@@ -375,7 +376,7 @@ export async function contexto(userId: string, phone: string, s: Config & { pixK
     ]
     const livresCom = (mais: number, dupla = false) => {
       const cheios = v.maxPorDia ? diasCheios(marcadas, v.maxPorDia, dupla ? 2 : 1) : new Set<string>()
-      return horariosLivres(expediente, [...atendimentos, ...blocos], duracao(id) * (dupla ? 2 : 1) + mais, agora, undefined, especiais).filter((d) => !cheios.has(diaBsb(d)))
+      return horariosLivres(expediente, [...atendimentos, ...blocos], duracao(id) * (dupla ? 2 : 1) + mais, agora, undefined, especiais).filter((d) => !cheios.has(diaBsb(d)) && !semBot.has(diaBsb(d)))
     }
     leituras[id] = {
       livres: livresCom(0),
