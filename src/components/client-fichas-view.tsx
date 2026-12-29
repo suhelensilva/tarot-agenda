@@ -16,6 +16,7 @@ import {
   type FichaServiceData,
   type FichaClientData,
 } from "@/components/ficha-preview"
+import { chaveDoDia, dateLabelBR, diasDaFicha } from "@/lib/ficha-questions"
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -205,7 +206,7 @@ export default function ClientFichasView({
 
   const activeServices = activeServicesAZ(services)
   const sortedFichas = [...fichas].sort(
-    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    (a, b) => ordemDaFicha(b).localeCompare(ordemDaFicha(a))
   )
   const internalFichas = sortedFichas.filter((f) => f.type === "INTERNAL")
   const reportFichas = sortedFichas.filter((f) => f.type === "REPORT")
@@ -1102,6 +1103,25 @@ function FontColorRow({
 
 // ─── FichaSection sub-component ───────────────────────────────────────────────
 
+/** Ordena pelo dia do atendimento (não pelo dia em que a ficha foi criada). */
+function ordemDaFicha(f: SavedFicha) {
+  const dia = diasDaFicha(f).at(-1) ?? dateLabelBR(new Date(f.createdAt))
+  return `${chaveDoDia(dia)} ${f.createdAt}`
+}
+
+/** "29/12/2026", ou "24/12/2026 a 27/12/2026" nas fichas antigas com vários dias. */
+function dataDaFicha(f: SavedFicha) {
+  const dias = diasDaFicha(f)
+  if (!dias.length) return dateLabelBR(new Date(f.createdAt))
+  return dias.length === 1 ? dias[0] : `${dias[0]} a ${dias.at(-1)}`
+}
+
+/** Mais de uma ficha na mesma data: "1ª do dia", "2ª do dia" (a lista vem da mais nova para a mais antiga). */
+function posicaoNoDia(f: SavedFicha, lista: SavedFicha[]) {
+  const iguais = lista.filter((x) => dataDaFicha(x) === dataDaFicha(f))
+  return iguais.length > 1 ? `${iguais.length - iguais.indexOf(f)}ª do dia` : null
+}
+
 function FichaSection({
   title,
   badgeCls,
@@ -1161,12 +1181,14 @@ function FichaSection({
                   <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${badgeCls}`}>
                     {f.type === "INTERNAL" ? "Ficha Interna" : "Relatório"}
                   </span>
+                  <span className="text-sm font-semibold text-gray-900 dark:text-gray-100">{dataDaFicha(f)}</span>
+                  {posicaoNoDia(f, fichas) && <span className="text-xs text-gray-500 dark:text-gray-400">{posicaoNoDia(f, fichas)}</span>}
                 </div>
-                <p className="text-sm text-gray-600 truncate">
-                  {f.mainSubject && <span>{f.mainSubject} · </span>}
-                  {f.productName && <span className="text-gray-400">{f.productName} · </span>}
-                  <span className="text-gray-400">{new Date(f.createdAt).toLocaleDateString("pt-BR")}</span>
-                </p>
+                {(f.mainSubject || f.productName) && (
+                  <p className="text-sm text-gray-600 dark:text-gray-400 truncate">
+                    {[f.mainSubject, f.productName].filter(Boolean).join(" · ")}
+                  </p>
+                )}
               </div>
             </div>
           ))}

@@ -4,7 +4,8 @@ import { prisma } from "@/lib/prisma"
 import { z } from "zod"
 import { fbcIsFresh, fireCtwaPurchase } from "@/lib/meta-capi"
 import { TAG_MEMBERSHIP_INCLUDE, withTag } from "@/lib/client-tag"
-import { fitsOnePage } from "@/lib/ficha-fit"
+import { guardarNaFichaDoDia } from "@/lib/ficha-dia"
+import { dateLabelBR } from "@/lib/ficha-questions"
 import { recusarForaDoExpediente } from "@/lib/expediente"
 
 const schema = z.object({
@@ -80,7 +81,7 @@ export async function POST(req: NextRequest) {
     })
     const fbcHerdado = fbcIsFresh(lastWithFbc?.fbc) ? lastWithFbc?.fbc ?? null : null
 
-    const [appointment, client, fichaExistente] = await Promise.all([
+    const [appointment, client, temFicha] = await Promise.all([
       prisma.appointment.create({
         data: {
           userId: session.user.id,
@@ -108,19 +109,18 @@ export async function POST(req: NextRequest) {
       }),
       prisma.ficha.findFirst({
         where: { clientId: data.clientId, userId: session.user.id, type: "INTERNAL" },
-        orderBy: { createdAt: "desc" },
+        select: { id: true },
       }),
     ])
 
-    const startDate = new Date(data.startTime)
-    const dateLabel = startDate.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "America/Sao_Paulo" })
+    const dateLabel = dateLabelBR(new Date(data.startTime))
     // Pessoa adicional: prioridade para o que veio no form; fallback para cadastro da cliente
     const p2Name = data.person2Name || client?.person2Name || null
     const p2Birth = data.person2BirthDate || client?.person2BirthDate?.toISOString().slice(0, 10) || null
     const involvedPeople = p2Name ? [{ name: p2Name, birthDate: p2Birth ?? "", relation: "" }] : []
 
-    if (!fichaExistente) {
-      // Não tem ficha: cria, populando dados da cliente
+    if (!temFicha) {
+      // Cliente sem ficha nenhuma: cria, mesmo sem motivo, com os dados dela
       await prisma.ficha.create({
         data: {
           userId: session.user.id,
@@ -133,61 +133,16 @@ export async function POST(req: NextRequest) {
         },
       })
     } else if (data.motivo || data.perguntas || data.person2Name) {
-      // Tem ficha: acrescenta motivo, perguntas e/ou pessoa adicional
-      const motivoEntry = data.motivo ? `[${dateLabel}] ${data.motivo}` : null
-      const perguntasEntry = data.perguntas ? `[${dateLabel}] ${data.perguntas}` : null
-
-      // Pessoa adicional entra na lista de envolvidos (sem duplicar por nome)
-      type Person = { name: string; birthDate: string; relation: string }
-      let people = Array.isArray(fichaExistente.involvedPeople) ? fichaExistente.involvedPeople as Person[] : []
-      if (data.person2Name && !people.some((p) => p.name?.toLowerCase() === data.person2Name!.toLowerCase())) {
-        people = [...people, { name: data.person2Name, birthDate: data.person2BirthDate ?? "", relation: "" }]
-      }
-
-      const updated = {
-        ...fichaExistente,
-        involvedPeople: people,
-        topicsAddressed: motivoEntry
-          ? (fichaExistente.topicsAddressed ? `${fichaExistente.topicsAddressed}\n${motivoEntry}` : motivoEntry)
-          : fichaExistente.topicsAddressed,
-        clientQuestions: perguntasEntry
-          ? (fichaExistente.clientQuestions ? `${fichaExistente.clientQuestions}\n${perguntasEntry}` : perguntasEntry)
-          : fichaExistente.clientQuestions,
-      }
-
-      // Uma ficha = uma folha. Se o atendimento novo não couber INTEIRO na folha atual,
-      // começa uma ficha nova com os dados da cliente (pessoas envolvidas, pacote) e só ele.
-      const isNewSession = Boolean(motivoEntry || perguntasEntry)
-      if (isNewSession && !fitsOnePage(updated, client?.name ?? "")) {
-        // Contexto da continuação: motivos das leituras anteriores (o contexto que a
-        // ficha anterior já trazia + os motivos registrados nela), com as datas.
-        const context = [fichaExistente.context, fichaExistente.topicsAddressed]
-          .map((t) => t?.trim())
-          .filter(Boolean)
-          .join("\n") || null
-        await prisma.ficha.create({
-          data: {
-            userId: session.user.id,
-            clientId: data.clientId,
-            serviceId: data.serviceId || fichaExistente.serviceId || null,
-            productName: fichaExistente.productName,
-            type: "INTERNAL",
-            context,
-            topicsAddressed: motivoEntry,
-            clientQuestions: perguntasEntry,
-            involvedPeople: people,
-          },
-        })
-      } else {
-        await prisma.ficha.update({
-          where: { id: fichaExistente.id },
-          data: {
-            involvedPeople: people,
-            topicsAddressed: updated.topicsAddressed,
-            clientQuestions: updated.clientQuestions,
-          },
-        })
-      }
+      // Uma ficha por dia: entra na do dia do atendimento, ou abre uma nova
+      await guardarNaFichaDoDia(prisma, {
+        userId: session.user.id,
+        clientId: data.clientId,
+        label: dateLabel,
+        serviceId: data.serviceId || null,
+        motivo: data.motivo,
+        perguntas: data.perguntas,
+        pessoas: data.person2Name ? [{ name: data.person2Name, birthDate: data.person2BirthDate ?? "", relation: "" }] : [],
+      })
     }
 
     // CAPI CTWA: quando a venda já é CRIADA como Paga (fluxo comum dela, cadastra a venda

@@ -18,21 +18,20 @@ export function splitEntries(text: string | null | undefined): string[] {
   return entries
 }
 
-/** Índice da entrada daquele dia, ou -1. */
-export function findEntry(entries: string[], label: string) {
-  return entries.findIndex((e) => e.startsWith(`[${label}]`))
-}
-
 /** Texto da entrada sem a data na frente. */
 export function entryText(entry: string) {
   return entry.replace(ENTRY_START, "")
 }
 
-/**
- * Cliente com mais de um atendimento no mesmo dia: cada um tem a sua entrada, na ordem dos horários.
- * Com uma entrada só, vale para todos (como sempre foi).
- */
-export function findEntryNaOrdem(entries: string[], label: string, ordem: number) {
-  const doDia = entries.flatMap((e, i) => (e.startsWith(`[${label}]`) ? [i] : []))
-  return doDia.length ? doDia[Math.min(ordem, doDia.length - 1)] : -1
+/** Dias que aparecem na ficha (motivo e perguntas), do mais antigo para o mais novo. */
+export function diasDaFicha(f: { clientQuestions?: string | null; topicsAddressed?: string | null }): string[] {
+  const dias = [f.clientQuestions, f.topicsAddressed]
+    .flatMap(splitEntries)
+    .flatMap((e) => (ENTRY_START.test(e) ? [e.slice(1, 11)] : []))
+  return [...new Set(dias)].sort((a, b) => chaveDoDia(a).localeCompare(chaveDoDia(b)))
+}
+
+/** "29/12/2026" -> "2026-12-29", para ordenar. */
+export function chaveDoDia(label: string) {
+  return label.split("/").reverse().join("-")
 }

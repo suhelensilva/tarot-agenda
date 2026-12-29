@@ -6,6 +6,8 @@ import { normTag } from "@/lib/client-tag"
 import { jeitoDela, mesmaFrase } from "@/lib/bot-jeito"
 import { aindaMandar, ehMadrugada, separar, separarMotivo, esperaMs, pareceDados, concluir, faltaDados, diaBsb, diasCheios, doContexto, horariosLivres, lembrete, lerLeitura, MINUTOS_EXTRA, normalizar, responder, totalDe, type Contexto, type Entrada, type Estado, type LeituraId, type Saida } from "@/lib/bot-fluxo"
 import { fireCtwaPurchase } from "@/lib/meta-capi"
+import { guardarNaFichaDoDia } from "@/lib/ficha-dia"
+import { dateLabelBR } from "@/lib/ficha-questions"
 
 // Liga as regras da conversa (bot-fluxo) ao WhatsApp e à agenda.
 // testPhones: começa com "testar bot". Os outros números só são atendidos com "aoVivo" ligado, e
@@ -309,12 +311,9 @@ export async function agendar(chat: { userId: string; phone: string }, e: Estado
           involvedPeople: pessoas,
         },
       })
-    } else if (!teste && pessoas.length) {
-      // Já tinha ficha: acrescenta só quem ainda não está lá
-      const ficha = await tx.ficha.findFirst({ where: { userId, clientId: cliente.id, type: "INTERNAL" }, orderBy: { createdAt: "desc" } })
-      const tem = (Array.isArray(ficha?.involvedPeople) ? ficha.involvedPeople : []) as typeof pessoas
-      const novas = pessoas.filter((p) => !tem.some((x) => normalizar(x.name ?? "") === normalizar(p.name)))
-      if (ficha && novas.length) await tx.ficha.update({ where: { id: ficha.id }, data: { involvedPeople: [...tem, ...novas] } })
+    } else if (!teste && (motivo || pessoas.length)) {
+      // Já tinha ficha: uma ficha por dia, então o atendimento entra na do dia dele
+      await guardarNaFichaDoDia(tx, { userId, clientId: cliente.id, label: dateLabelBR(inicio), serviceId: servico.id, motivo, pessoas })
     }
     return apt.id
   }, { timeout: 15_000 })

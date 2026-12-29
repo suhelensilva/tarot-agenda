@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { z } from "zod"
-import { dateLabelBR, splitEntries, findEntry, findEntryNaOrdem, entryText } from "@/lib/ficha-questions"
+import { dateLabelBR, splitEntries } from "@/lib/ficha-questions"
+import { type CampoFicha, ehSoDoDia, entradasDoDia, fichasInternas, guardarNaFichaDoDia } from "@/lib/ficha-dia"
 import { fireCtwaPurchase } from "@/lib/meta-capi"
 import { recusarForaDoExpediente } from "@/lib/expediente"
 
@@ -36,33 +37,13 @@ const editSchema = z.object({
   foraDoHorario: z.boolean().optional(),
 })
 
-// Perguntas (clientQuestions) e motivo (topicsAddressed) ficam na ficha interna da
-// cliente, uma entrada por atendimento: "[dd/mm/aaaa] texto".
-type EntryField = "clientQuestions" | "topicsAddressed"
-
-const fieldData = (field: EntryField, value: string | null) =>
+// Perguntas (clientQuestions) e motivo (topicsAddressed) ficam na ficha interna do dia,
+// uma entrada por atendimento: "[dd/mm/aaaa] texto".
+const fieldData = (field: CampoFicha, value: string | null) =>
   field === "clientQuestions" ? { clientQuestions: value } : { topicsAddressed: value }
 
-function internalFichas(userId: string, clientId: string) {
-  return prisma.ficha.findMany({
-    where: { clientId, userId, type: "INTERNAL" },
-    orderBy: { createdAt: "desc" },
-    select: { id: true, clientQuestions: true, topicsAddressed: true },
-  })
-}
-
-async function hasFichaEntry(field: EntryField, userId: string, clientId: string, label: string) {
-  const fichas = await internalFichas(userId, clientId)
-  return fichas.some((f) => findEntry(splitEntries(f[field]), label) >= 0)
-}
-
-/** Entrada daquele dia; se houver mais de uma no mesmo dia, prefere a que tem o texto antigo. */
-function pickEntry(entries: string[], label: string, oldText: string | null, ordem = 0) {
-  if (oldText) {
-    const exact = entries.findIndex((e) => e.startsWith(`[${label}]`) && entryText(e).trim() === oldText)
-    if (exact >= 0) return exact
-  }
-  return findEntryNaOrdem(entries, label, ordem)
+async function hasFichaEntry(field: CampoFicha, userId: string, clientId: string, label: string) {
+  return entradasDoDia(await fichasInternas(prisma, userId, clientId), field, label).length > 0
 }
 
 /** Quantos atendimentos da mesma cliente vêm antes deste no mesmo dia (0 = é o primeiro). */
@@ -78,14 +59,44 @@ async function ordemNoDia(userId: string, apt: { id: string; clientId: string; s
   return antes.filter((a) => dateLabelBR(a.startTime) === label).length
 }
 
+/** A cliente tem outro atendimento (sem ser este) no mesmo dia? */
+async function temOutroNoDia(userId: string, apt: { id: string; clientId: string; startTime: Date }) {
+  const perto = await prisma.appointment.findMany({
+    where: {
+      userId, clientId: apt.clientId, id: { not: apt.id }, status: { not: "CANCELLED" },
+      startTime: { gte: new Date(apt.startTime.getTime() - 86_400_000), lte: new Date(apt.startTime.getTime() + 86_400_000) },
+    },
+    select: { startTime: true },
+  })
+  const label = dateLabelBR(apt.startTime)
+  return perto.some((a) => dateLabelBR(a.startTime) === label)
+}
+
 /**
- * Leva a mudança do agendamento para a ficha: troca a entrada do dia antigo pela do dia novo,
- * apaga se o texto ficou vazio, acrescenta na ficha mais recente se não havia entrada
- * (cria a ficha se a cliente não tiver nenhuma). Se a cliente do agendamento mudou,
- * a entrada sai da ficha da antiga e vai para a da nova.
+ * Atendimento mudou de dia: se a ficha do dia antigo é só dele e o dia novo não tem ficha,
+ * a ficha inteira passa para a data nova. Devolve false quando não dá (aí vai entrada por entrada).
+ */
+async function mudarFichaDeDia(userId: string, apt: { id: string; clientId: string; startTime: Date }, newLabel: string) {
+  const oldLabel = dateLabelBR(apt.startTime)
+  const fichas = await fichasInternas(prisma, userId, apt.clientId)
+  const doDia = fichas.filter((f) => ehSoDoDia(f, oldLabel))
+  if (doDia.length !== 1 || fichas.some((f) => ehSoDoDia(f, newLabel)) || (await temOutroNoDia(userId, apt))) return false
+  const trocar = (t: string | null) =>
+    t && splitEntries(t).map((e) => (e.startsWith(`[${oldLabel}]`) ? `[${newLabel}]${e.slice(oldLabel.length + 2)}` : e)).join("\n")
+  await prisma.ficha.update({
+    where: { id: doDia[0].id },
+    data: { clientQuestions: trocar(doDia[0].clientQuestions), topicsAddressed: trocar(doDia[0].topicsAddressed) },
+  })
+  return true
+}
+
+/**
+ * Leva a mudança do agendamento para a ficha: troca o texto no lugar, apaga se ficou vazio,
+ * e guarda na ficha do dia se não havia. Se mudou o dia ou a cliente, sai da ficha antiga
+ * e vai para a do dia novo.
  */
 async function syncFichaEntry(
-  field: EntryField,
+  field: CampoFicha,
   o: {
     userId: string
     oldClientId: string
@@ -98,34 +109,30 @@ async function syncFichaEntry(
     ordem?: number // qual atendimento do dia, quando a cliente tem mais de um
   },
 ) {
-  const sameClient = o.oldClientId === o.newClientId
-  const entry = o.newText ? `[${o.newLabel}] ${o.newText}` : null
-  const oldFichas = await internalFichas(o.userId, o.oldClientId)
+  const noLugar = o.oldClientId === o.newClientId && o.oldLabel === o.newLabel
+  const doDia = entradasDoDia(await fichasInternas(prisma, o.userId, o.oldClientId), field, o.oldLabel)
+  // Com o texto antigo, acha a entrada exata; sem ele, vai pela ordem dos atendimentos do dia.
+  // Motivo que estava vazio não tem entrada: pela ordem, apagaria o motivo do outro atendimento.
+  const achada =
+    doDia.find((e) => o.oldText && e.texto.trim() === o.oldText) ??
+    (field === "topicsAddressed" && !o.oldText ? undefined : doDia[Math.min(o.ordem ?? 0, doDia.length - 1)])
 
-  for (const f of oldFichas) {
-    const entries = splitEntries(f[field])
-    const i = pickEntry(entries, o.oldLabel, o.oldText, o.ordem)
-    if (i < 0) continue
-    if (entry && sameClient) entries[i] = entry
-    else entries.splice(i, 1)
-    await prisma.ficha.update({ where: { id: f.id }, data: fieldData(field, entries.join("\n") || null) })
-    if (!entry || sameClient) return
-    break
+  if (achada) {
+    const entries = splitEntries(achada.ficha[field])
+    if (noLugar && o.newText) entries[achada.i] = `[${o.newLabel}] ${o.newText}`
+    else entries.splice(achada.i, 1)
+    await prisma.ficha.update({ where: { id: achada.ficha.id }, data: fieldData(field, entries.join("\n") || null) })
+    if (noLugar) return
   }
-
-  if (!entry) return
-  const target = sameClient ? oldFichas[0] : (await internalFichas(o.userId, o.newClientId))[0]
-  if (target) {
-    const cur = target[field]
-    await prisma.ficha.update({ where: { id: target.id }, data: fieldData(field, cur ? `${cur}\n${entry}` : entry) })
-  } else {
-    await prisma.ficha.create({
-      data: { userId: o.userId, clientId: o.newClientId, serviceId: o.serviceId, type: "INTERNAL", ...fieldData(field, entry) },
-    })
-  }
+  if (!o.newText) return
+  await guardarNaFichaDoDia(prisma, {
+    userId: o.userId, clientId: o.newClientId, label: o.newLabel, serviceId: o.serviceId,
+    ordem: noLugar ? o.ordem : undefined,
+    ...(field === "clientQuestions" ? { perguntas: o.newText } : { motivo: o.newText }),
+  })
 }
 
-/** Agendamento mudou de dia (arrastado): as perguntas e o motivo dele na ficha passam para a data nova. */
+/** Agendamento mudou de dia (arrastado): as perguntas e o motivo dele passam para a data nova. */
 async function moveFichaDay(
   userId: string,
   apt: { id: string; clientId: string; serviceId: string | null; startTime: Date; motivo: string | null },
@@ -133,29 +140,16 @@ async function moveFichaDay(
 ) {
   const oldLabel = dateLabelBR(apt.startTime)
   const newLabel = dateLabelBR(newStart)
-  if (oldLabel === newLabel) return
+  if (oldLabel === newLabel || (await mudarFichaDeDia(userId, apt, newLabel))) return
   const base = { userId, oldClientId: apt.clientId, newClientId: apt.clientId, oldLabel, newLabel, serviceId: apt.serviceId }
 
   const motivo = apt.motivo?.trim()
   if (motivo) await syncFichaEntry("topicsAddressed", { ...base, oldText: motivo, newText: motivo })
 
   // Com outro atendimento da mesma cliente no dia antigo não dá para saber de quem são as perguntas: ficam onde estão
-  const perto = await prisma.appointment.findMany({
-    where: {
-      userId, clientId: apt.clientId, id: { not: apt.id }, status: { not: "CANCELLED" },
-      startTime: { gte: new Date(apt.startTime.getTime() - 86_400_000), lte: new Date(apt.startTime.getTime() + 86_400_000) },
-    },
-    select: { startTime: true },
-  })
-  if (perto.some((a) => dateLabelBR(a.startTime) === oldLabel)) return
-  for (const f of await internalFichas(userId, apt.clientId)) {
-    const entries = splitEntries(f.clientQuestions)
-    const i = findEntry(entries, oldLabel)
-    if (i < 0) continue
-    const text = entryText(entries[i]).trim()
-    if (text) await syncFichaEntry("clientQuestions", { ...base, oldText: text, newText: text })
-    return
-  }
+  if (await temOutroNoDia(userId, apt)) return
+  const texto = entradasDoDia(await fichasInternas(prisma, userId, apt.clientId), "clientQuestions", oldLabel)[0]?.texto.trim()
+  if (texto) await syncFichaEntry("clientQuestions", { ...base, oldText: texto, newText: texto })
 }
 
 /** Perguntas que estão na ficha para o dia deste agendamento. */
@@ -172,17 +166,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 
   const label = dateLabelBR(apt.startTime)
   const ordem = await ordemNoDia(session.user.id, { id, ...apt })
-  const fichas = await prisma.ficha.findMany({
-    where: { clientId: apt.clientId, userId: session.user.id, type: "INTERNAL" },
-    orderBy: { createdAt: "desc" },
-    select: { clientQuestions: true },
-  })
-  for (const f of fichas) {
-    const entries = splitEntries(f.clientQuestions)
-    const i = findEntryNaOrdem(entries, label, ordem)
-    if (i >= 0) return NextResponse.json({ perguntas: entryText(entries[i]) })
-  }
-  return NextResponse.json({ perguntas: "" })
+  const doDia = entradasDoDia(await fichasInternas(prisma, session.user.id, apt.clientId), "clientQuestions", label)
+  return NextResponse.json({ perguntas: doDia[Math.min(ordem, doDia.length - 1)]?.texto ?? "" })
 }
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -276,8 +261,12 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       if (recusa) return recusa
     }
 
-    const oldLabel = dateLabelBR(before.startTime)
-    const newLabel = dateLabelBR(new Date(data.startTime))
+    const newLabel = dateLabelBR(inicio)
+    const ordem = await ordemNoDia(session.user.id, { id, ...before })
+    let oldLabel = dateLabelBR(before.startTime)
+    const mudouDia = oldLabel !== newLabel
+    // Ficha só dele: passa inteira para o dia novo, e daqui em diante é edição no lugar
+    if (mudouDia && before.clientId === data.clientId && (await mudarFichaDeDia(session.user.id, { id, ...before }, newLabel))) oldLabel = newLabel
     const sync = {
       userId: session.user.id,
       oldClientId: before.clientId,
@@ -285,11 +274,12 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       oldLabel,
       newLabel,
       serviceId: data.serviceId ?? null,
+      ordem,
     }
 
-    // Perguntas: substitui a entrada daquele dia na ficha (ou acrescenta, se não havia)
+    // Perguntas: substitui a entrada deste atendimento na ficha do dia (ou acrescenta, se não havia)
     if (data.perguntas !== undefined) {
-      await syncFichaEntry("clientQuestions", { ...sync, oldText: null, newText: data.perguntas?.trim() ?? "", ordem: await ordemNoDia(session.user.id, { id, ...before }) })
+      await syncFichaEntry("clientQuestions", { ...sync, oldText: null, newText: data.perguntas?.trim() ?? "" })
     }
 
     // Motivo: mesma regra, em "Assuntos abordados" (topicsAddressed). Só mexe na ficha se o

@@ -1,5 +1,6 @@
 "use client"
 
+import { diasDaFicha } from "@/lib/ficha-questions"
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react"
 import { Download, Pencil, X } from "lucide-react"
 import { formatDate, formatCurrency } from "@/lib/utils"
@@ -243,7 +244,8 @@ export function FichaInternaPreview({
   scale?: number
   divRef?: RefObject<HTMLDivElement | null>
 }) {
-  const today = new Date().toLocaleDateString("pt-BR")
+  // Data do atendimento; ficha sem atendimento datado mostra o dia de hoje
+  const today = diasDaFicha(data).at(-1) ?? new Date().toLocaleDateString("pt-BR")
   const cards = (data.sessionCards ?? []).filter((c) => c.card)
   const people = (data.involvedPeople ?? []).filter((p) => p.name)
   const links = (data.links ?? []).filter((l) => l.url)
