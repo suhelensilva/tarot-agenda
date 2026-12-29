@@ -71,7 +71,8 @@ async function criar(clientId: string, n: Novo) {
   return prisma.appointment.create({
     data: {
       userId: USER, clientId, serviceId: s.id, title: `Agendamento ${s.name}`, startTime: inicio, endTime: fim,
-      motivo: n.motivo || null, amountPaid: n.valor ?? s.price, paymentStatus: n.pago ? "Pago" : "Pendente", paidAt: n.pago ? new Date() : null,
+      motivo: n.motivo || null, amountPaid: n.valor ?? s.price, // Quando ela organiza as perguntas a cliente já pagou: só fica pendente se ela disser
+      paymentStatus: n.pago === false ? "Pendente" : "Pago", paidAt: n.pago === false ? null : new Date(),
       deliveryFormat: n.formato || null, foraDoHorario: Boolean(n.foraDoHorario),
     },
   })
