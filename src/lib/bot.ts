@@ -55,7 +55,7 @@ function textoEditado(m: unknown): string | null {
   return null
 }
 
-function lerEntrada(m: EvoMsg["message"]): Entrada | null {
+export function lerEntrada(m: EvoMsg["message"]): Entrada | null {
   if (!m) return null
   const texto = m.conversation ?? m.extendedTextMessage?.text
   if (texto) return { texto, tipo: "texto" }

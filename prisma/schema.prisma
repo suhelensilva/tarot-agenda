@@ -426,6 +426,7 @@ model Ficha {
   sessionCards            Json      @default("[]")  // [{card, interpretation}]
   topicsAddressed         String?
   clientQuestions         String?
+  perguntasOriginais      String?   // como a cliente escreveu, antes de arrumar
   energeticObservations   String?
   therapeuticSuggestions  String?
   returnSchedule          String?
@@ -755,6 +756,21 @@ model WaBotSettings {
 }
 
 // Uma conversa do bot. Não guarda o histórico: só onde parou e o que ainda falta ler.
+/// Segundo bot, que só escuta: mensagens de quem já é cliente, guardadas por 7 dias
+model WaEscuta {
+  id       String   @id // id da mensagem no WhatsApp
+  userId   String
+  clientId String
+  fromMe   Boolean
+  tipo     String
+  texto    String   @default("")
+  em       DateTime
+
+  @@index([clientId, em], map: "wa_escuta_client_em")
+  @@index([em], map: "wa_escuta_em")
+  @@map("wa_escuta")
+}
+
 model WaBotChat {
   id            String    @id @default(cuid())
   userId        String

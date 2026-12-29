@@ -56,6 +56,7 @@ type SavedFicha = {
   complaintText: string | null
   topicsAddressed: string | null
   clientQuestions: string | null
+  perguntasOriginais?: string | null
   energeticObservations: string | null
   therapeuticSuggestions: string | null
   returnSchedule: string | null
@@ -754,6 +755,12 @@ export default function ClientFichasView({
                     className={TEXTAREA_CLS}
                     placeholder={"Ex:\n1. Pergunta 1\n2. Pergunta 2"}
                   />
+                  {editId && fichas.find((f) => f.id === editId)?.perguntasOriginais && (
+                    <details className="mt-2 text-sm text-gray-600 dark:text-gray-400">
+                      <summary className="cursor-pointer">Como a cliente escreveu</summary>
+                      <p className="mt-2 whitespace-pre-line">{fichas.find((f) => f.id === editId)?.perguntasOriginais}</p>
+                    </details>
+                  )}
                 </div>
 
                 <div>
