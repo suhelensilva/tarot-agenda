@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og"
 import { NextRequest } from "next/server"
+import sharp from "sharp"
 
 // Imagem de aniversário personalizada: arte base (public/aniversario-base.jpg, 1333x2000)
 // + primeiro nome da cliente escrito na fonte Allura no espaço abaixo de "Parabéns".
@@ -88,7 +89,7 @@ export async function GET(req: NextRequest) {
   const width = (measure?.(nome) ?? 0) * BASE_SIZE
   const size = width > MAX_WIDTH ? Math.floor((BASE_SIZE * MAX_WIDTH) / width) : BASE_SIZE
 
-  return new ImageResponse(
+  const png = new ImageResponse(
     (
       <div style={{ width: W, height: H, display: "flex", position: "relative" }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -119,4 +120,12 @@ export async function GET(req: NextRequest) {
       headers: { "Cache-Control": "public, max-age=86400" },
     }
   )
+  if (req.nextUrl.searchParams.get("leve") !== "1") return png
+
+  // Envio automático: JPEG leve e entregue inteiro (com tamanho), para o WhatsApp não receber
+  // a imagem cortada. O PNG tem 3 MB e sai aos pedaços.
+  const jpg = await sharp(Buffer.from(await png.arrayBuffer())).jpeg({ quality: 88 }).toBuffer()
+  return new Response(new Uint8Array(jpg), {
+    headers: { "Content-Type": "image/jpeg", "Content-Length": String(jpg.length), "Cache-Control": "public, max-age=86400" },
+  })
 }

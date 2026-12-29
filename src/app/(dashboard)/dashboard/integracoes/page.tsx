@@ -124,8 +124,11 @@ export default function IntegracoesPage() {
   async function testBirthdayNow() {
     setTestingBirthday(true)
     try {
-      await fetch("/api/automations/birthday", { method: "POST" })
-      alert("Disparo de teste executado! Verifique o WhatsApp do número de teste.")
+      const res = await fetch("/api/automations/birthday", { method: "POST" })
+      const d = await res.json().catch(() => ({}))
+      alert(res.ok
+        ? "Cartão de exemplo na fila! Chega no número de teste em alguns minutos (das 9h às 20h)."
+        : d.error ?? "Não consegui mandar o teste.")
     } catch {
       alert("Erro ao disparar teste.")
     } finally {
@@ -354,7 +357,7 @@ export default function IntegracoesPage() {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm font-semibold text-gray-800 dark:text-white">Mensagem de Aniversário</p>
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Enviada automaticamente no aniversário de cada cliente</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">O cartão com o nome dela e esta mensagem vão sozinhos no dia do aniversário</p>
             </div>
             <label className="relative inline-flex items-center cursor-pointer">
               <input
