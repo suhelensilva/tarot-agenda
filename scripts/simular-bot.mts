@@ -797,7 +797,7 @@ ok("nunca oferece fora do expediente", livres.every((d) => { const b = new Date(
   campo("leitura para a filha: ele", "nomeDele", "Kevin Souza", "é pra minha filha, posso?", "2", "o nome dela é Julia Martins 03/04/2001 e ele Kevin Souza 05/06/2000")
   tem("caro oferece a de 39", "R$ 39", "tá caro")
   campo("caro aceita a de 39", "leitura", "love", "tá caro", "quero")
-  tem("caro recusa a de 39", "Gratidão", "tá caro", "não")
+  tem("caro recusa a de 39", "fico à disposição", "tá caro", "não")
   tem("voltou", "Que bom que você voltou", "vou pensar", "oi, voltei, quero fazer")
   tem("não é de graça", "Não, meu bem", "é de graça?")
   tem("tira pergunta", "Intenções do Love", "2", "quero só 3 perguntas")
@@ -917,7 +917,7 @@ ok("nunca oferece fora do expediente", livres.every((d) => { const b = new Date(
       const r = s(...f); ok("insiste: sempre não, sem repetir, no mesmo horário: " + f[0], new Set(r.m).size === 3 && r.m.every((x) => x.includes("29/12") && !x.includes("28/12") && !x.includes("Tem certeza") && !x.includes("Hoje")) && r.e.horario === h("2026-12-29T10:30").toISOString(), r.m)
       ok("insistiu 4 vezes: quieto: " + f[0], s(...f, "e amanhã?").u === "", s(...f, "e amanhã?").u)
       ok("depois de insistir, aceita: " + f[0], s(...f, "tá bom, pode ser").u.includes("<CHAVE>"), s(...f, "tá bom, pode ser").u)
-      ok("depois de insistir, desiste: " + f[0], s(...f, "então deixa").u === "Tudo bem, meu bem! Gratidão pelo carinho, fico à disposição 💜", s(...f, "então deixa").u)
+      ok("depois de insistir, desiste: " + f[0], s(...f, "então deixa").u === "Claro, meu bem, fico à disposição, tá? Qualquer coisa é só chamar 💜", s(...f, "então deixa").u)
     }
     { const r = s("não posso terça"); ok("não posso terça: vai para quarta", r.u.includes("30/12") && !r.u.includes("29/12"), r.u) }
     { const r = s("não tem para hoje?", "nem hoje mais tarde?"); ok("insiste em hoje", r.u.includes("mas não tem para hoje"), r.m) }
@@ -1028,7 +1028,7 @@ ok("nunca oferece fora do expediente", livres.every((d) => { const b = new Date(
 
 // Agradeceu, recusou ou só queria para hoje: agradece também e encerra, sem insistir
 {
-  const TCHAU = "Tudo bem, meu bem! Gratidão pelo carinho, fico à disposição 💜"
+  const TCHAU = "Claro, meu bem, fico à disposição, tá? Qualquer coisa é só chamar 💜"
   const noite = new Date("2026-12-28T20:40:00-03:00")
   const semHoje: Contexto = { ...c, agora: noite, horaLocal: 20, livres: horariosLivres(exp, ocupados, 60, noite) }
   const s = (...f: string[]) => conversa([...ate, "pix", ...f], false, semHoje)

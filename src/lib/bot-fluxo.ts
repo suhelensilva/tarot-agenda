@@ -706,7 +706,7 @@ const parar = (estado: Estado, motivo: string, mensagens: string[] = []): Saida 
 })
 
 const CARO = /\b(muito caro|caro|sem dinheiro|sem condicoes)\b/
-const pausar = (e: Estado, motivo = "não quis agora"): Saida => ({ mensagens: ["Tudo bem, meu bem! Gratidão pelo carinho, fico à disposição 💜"], estado: { ...e, pausou: true, motivo } })
+const pausar = (e: Estado, motivo = "não quis agora"): Saida => ({ mensagens: ["Claro, meu bem, fico à disposição, tá? Qualquer coisa é só chamar 💜"], estado: { ...e, pausou: true, motivo } })
 
 const AGRADECE = /\b(obrigad[ao]|obg|brigad[ao]|gratidao|agradeco|agradecid[ao]|valeu|vlw)\b/
 const AGRADECE_E_SAI = /\b(obrigad[ao]|obg|brigad[ao]|gratidao|agradeco|valeu)( mesmo)? (pel[ao]s?|por|a) (\w+ )?(informac\w+|atenc\w+|retorno|explica\w+|atendimento|responder)\b/

@@ -27,7 +27,7 @@ export const mesmaFrase = (a: string, b: string) => {
 }
 
 const TRATO = /\bmeu (bem|amor)\b/i
-const SEM_MEXER = /\b188\b|^Nossa, |https?:/
+const SEM_MEXER = /\b188\b|^Nossa, |^Claro, meu bem, fico à disposição|https?:/
 const ABRE = ["Perfeito", "Certinho", "Tá bom"]
 
 export function jeitoDela(r: Saida, anterior: Estado): Saida {
