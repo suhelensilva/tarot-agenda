@@ -797,7 +797,7 @@ ok("nunca oferece fora do expediente", livres.every((d) => { const b = new Date(
   campo("leitura para a filha: ele", "nomeDele", "Kevin Souza", "é pra minha filha, posso?", "2", "o nome dela é Julia Martins 03/04/2001 e ele Kevin Souza 05/06/2000")
   tem("caro oferece a de 39", "R$ 39", "tá caro")
   campo("caro aceita a de 39", "leitura", "love", "tá caro", "quero")
-  tem("caro recusa a de 39", "Quando quiser", "tá caro", "não")
+  tem("caro recusa a de 39", "Gratidão", "tá caro", "não")
   tem("voltou", "Que bom que você voltou", "vou pensar", "oi, voltei, quero fazer")
   tem("não é de graça", "Não, meu bem", "é de graça?")
   tem("tira pergunta", "Intenções do Love", "2", "quero só 3 perguntas")
@@ -917,7 +917,7 @@ ok("nunca oferece fora do expediente", livres.every((d) => { const b = new Date(
       const r = s(...f); ok("insiste: sempre não, sem repetir, no mesmo horário: " + f[0], new Set(r.m).size === 3 && r.m.every((x) => x.includes("29/12") && !x.includes("28/12") && !x.includes("Tem certeza") && !x.includes("Hoje")) && r.e.horario === h("2026-12-29T10:30").toISOString(), r.m)
       ok("insistiu 4 vezes: quieto: " + f[0], s(...f, "e amanhã?").u === "", s(...f, "e amanhã?").u)
       ok("depois de insistir, aceita: " + f[0], s(...f, "tá bom, pode ser").u.includes("<CHAVE>"), s(...f, "tá bom, pode ser").u)
-      ok("depois de insistir, desiste: " + f[0], s(...f, "então deixa").u === "Tudo bem, meu amor! Qualquer coisa é só me chamar 😘", s(...f, "então deixa").u)
+      ok("depois de insistir, desiste: " + f[0], s(...f, "então deixa").u === "Tudo bem, meu bem! Gratidão pelo carinho, fico à disposição 💜", s(...f, "então deixa").u)
     }
     { const r = s("não posso terça"); ok("não posso terça: vai para quarta", r.u.includes("30/12") && !r.u.includes("29/12"), r.u) }
     { const r = s("não tem para hoje?", "nem hoje mais tarde?"); ok("insiste em hoje", r.u.includes("mas não tem para hoje"), r.m) }
@@ -1024,6 +1024,25 @@ ok("nunca oferece fora do expediente", livres.every((d) => { const b = new Date(
   ]) ok("confirma: " + f, v(f).join("|").includes(r), v(f))
   ok("aguardo só uma vez", v("é essa chave mesmo?", "são 6 perguntas né?").length === 1, v("é essa chave mesmo?", "são 6 perguntas né?"))
   for (const f of ["vc é a Suelen?", "a chave não funcionou, é essa mesmo?", "ele vai voltar né?"]) ok("não confirma à toa: " + f, !/Isso( mesmo)?, meu bem|Sim, meu bem/.test(v(f).join()), v(f))
+}
+
+// Agradeceu, recusou ou só queria para hoje: agradece também e encerra, sem insistir
+{
+  const TCHAU = "Tudo bem, meu bem! Gratidão pelo carinho, fico à disposição 💜"
+  const noite = new Date("2026-12-28T20:40:00-03:00")
+  const semHoje: Contexto = { ...c, agora: noite, horaLocal: 20, livres: horariosLivres(exp, ocupados, 60, noite) }
+  const s = (...f: string[]) => conversa([...ate, "pix", ...f], false, semHoje)
+  const fim = (r: ReturnType<typeof s>) => r.ultimas.join("|") === TCHAU && Boolean(r.estado.pausou)
+  for (const f of ["Queria hoje, mas obrigada", "eu queria pra hoje. Obrigada!", "não, eu queria hoje", "Ah não, queria pra hoje mesmo", "Ah queria hoje, então deixa", "queria agora, obrigada", "Obrigada", "muito obrigada", "não posso amanhã, obrigada", "não posso amanhã, mas obrigada", "gratidão", "eu não vou querer", "não vou querer, obrigada", "obrigada pela atenção", "não, obrigada"]) {
+    const r = s(f); ok("agradece e encerra: " + f, fim(r), r.ultimas)
+    for (const d of ["obrigada", "muito obrigada", "gratidão"]) ok("depois fica quieto: " + f + " / " + d, s(f, d).ultimas.length === 0, s(f, d).ultimas)
+  }
+  for (const f of ["queria hoje", "é que eu queria hoje mesmo"]) { const r = s("tem pra hoje?", f); ok("já disse que não tem e ela só queria hoje: " + f, fim(r), r.ultimas); ok("não repete a despedida: " + f, s("tem pra hoje?", f, "eu queria hoje").ultimas.length === 0) }
+  for (const f of ["tem pra hoje?", "queria pra hoje", "não tem hoje?", "não posso amanhã, tem quinta? obrigada", "não posso de manhã, só à tarde, obrigada", "pode ser, obrigada", "tá bom, obrigada", "sim, obrigada", "pode ser sim, não tem problema, obrigada", "obrigada, pode ser às 16h", "tem mais tarde? obrigada", "não, prefiro mais tarde, obrigada"]) { const r = s(f); ok("não encerra: " + f, !r.estado.pausou && r.ultimas.length > 0, [r.ultimas, r.estado.motivo]) }
+  const volta = s("queria hoje, obrigada", "pode ser amanhã então"); ok("mudou de ideia: continua", !volta.estado.pausou && volta.ultimas.length > 0, volta.ultimas)
+  ok("com vaga hoje oferece", !conversa([...ate, "pix", "queria hoje, obrigada"]).estado.pausou)
+  ok("cumprimento não encerra", !conversa([oi, "tudo bem, obrigada"], false, semHoje).estado.pausou)
+  const inf = conversa([oi, "obrigada pela informação"], false, semHoje); ok("obrigada pela informação encerra", inf.ultimas.join() === TCHAU, inf.ultimas)
 }
 
 console.log(falhas ? `\n${falhas} falha(s)` : "\nTudo certo")

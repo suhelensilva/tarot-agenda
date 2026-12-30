@@ -706,12 +706,44 @@ const parar = (estado: Estado, motivo: string, mensagens: string[] = []): Saida 
 })
 
 const CARO = /\b(muito caro|caro|sem dinheiro|sem condicoes)\b/
-const pausar = (e: Estado): Saida => ({ mensagens: ["Tudo bem, meu bem! Quando quiser, é só me chamar 💜"], estado: { ...e, pausou: true, motivo: "não quis agora" } })
+const pausar = (e: Estado, motivo = "não quis agora"): Saida => ({ mensagens: ["Tudo bem, meu bem! Gratidão pelo carinho, fico à disposição 💜"], estado: { ...e, pausou: true, motivo } })
+
+const AGRADECE = /\b(obrigad[ao]|obg|brigad[ao]|gratidao|agradeco|agradecid[ao]|valeu|vlw)\b/
+const AGRADECE_E_SAI = /\b(obrigad[ao]|obg|brigad[ao]|gratidao|agradeco|valeu)( mesmo)? (pel[ao]s?|por|a) (\w+ )?(informac\w+|atenc\w+|retorno|explica\w+|atendimento|responder)\b/
+const LARGA = /\b(deixa|esquece|fica (pra|para) (a )?proxima|nao vou querer|nao quero mais|desisto|desisti)\b/
+const SO_HOJE = /\b(queria|quero|precisava|preciso|gostaria|era|seria|so)\b[^.!?]{0,25}\b(hoje|agora)\b/
+/** Agradeceu, largou, ou só queria para hoje e não tem: agradece também e encerra, sem insistir no horário. */
+function encerrou(t: string, e: Estado, c: Contexto): Saida | null {
+  if (!t || t.length > 140 || e.recebeu) return null
+  if (["formato", "dados"].includes(e.passo)) return t.length <= 80 && AGRADECE_E_SAI.test(t) && !t.includes("?") && !SIM.test(t) && !lerFormato(t) && !PIX.test(t) && !LINK.test(t) && !DATA.test(t) ? pausar(e) : null
+  if (e.passo !== "horario" || e.esperandoDados || e.horarioAntes || DATA.test(t) || PIX.test(t) || LINK.test(t) || lerFormato(t)) return null
+  const pref = lerPreferencia(t, c.agora)
+  const hoje = diaBsb(c.agora)
+  const semHoje = (querAgora(t) || pref?.dia === hoje) && !c.livres.some((d) => diaBsb(d) === hoje)
+  const jaDisse = e.insistiu?.dia === hoje
+  const pergunta = t.includes("?")
+  const saiu = AGRADECE.test(t) || LARGA.test(t)
+  if (semHoje) {
+    if (saiu && (!pergunta || jaDisse)) return pausar(e, "só queria para hoje")
+    // "não, eu queria hoje": é recusa. "queria para hoje" sozinho ainda recebe a resposta, uma vez
+    const recusa = !pergunta && SO_HOJE.test(t) && (jaDisse || /^(ah+,? |poxa,? |puxa,? )*(nao|n|nn|que pena|pena)\b/.test(t))
+    return recusa && !(AFLITA.test(t) && !e.acolheu) ? pausar(e, "só queria para hoje") : null
+  }
+  if (pergunta || !AGRADECE.test(t)) return null
+  const limpo = t.replace(/\bnao (tem|ha) (nenhum )?problema\b|\bnao precisa\b|\bnao me importo\b/g, " ").replace(/\bmas\b(?=,? (muito )?(obrigad|obg|brigad|gratidao|agradeco|valeu))/g, " ")
+  if (NAO.test(limpo)) {
+    const naoPode = /\bnao (posso|consigo|da|vai dar|quero|dou conta)\b/.test(limpo) && !/\b(so|mas|prefiro|queria|tem|pode ser|depois|antes|melhor|outro|outra)\b/.test(limpo)
+    return naoPode || (!pref && !/\b(outro|outra|mais tarde|mais cedo|tem depois)\b/.test(limpo)) ? pausar(e) : null
+  }
+  return !pref && !SIM.test(limpo) ? pausar(e) : null
+}
 
 /** Voltou depois de ter dito que não queria: continua de onde parou. */
 function voltou(t: string, e: Estado, entradas: Entrada[], c: Contexto): Saida {
   const limpo = t.replace(/[^a-z ]/g, " ").trim()
-  if (!t || !limpo || DESISTE.test(t) || /^(ok|ta( bom| bem| certo)?|certo|beleza|blz|sim|obrigad[ao]|obg|valeu|vlw|igualmente|amem|combinado|pode deixar|tchau|ate( mais| logo)?|bjs?|beijos?|boa noite|bom dia|boa tarde|eu( te)? (chamo|aviso)|(te )?(chamo|aviso))( (ok|obrigad[ao]|obg|meu bem|amor|querida|viu|ta|bom|boa noite|voce|por|enquanto|sim|te|aviso|chamo|sim))*$/.test(limpo)) return { mensagens: [], estado: e }
+  if (!t || !limpo || DESISTE.test(t) || /^(ok|ta( bom| bem| certo)?|certo|beleza|blz|sim|(muito )?obrigad[ao]|obg|gratidao|agradeco|valeu|vlw|igualmente|amem|combinado|pode deixar|tchau|ate( mais| logo)?|bjs?|beijos?|boa noite|bom dia|boa tarde|eu( te)? (chamo|aviso)|(te )?(chamo|aviso))( (ok|obrigad[ao]|obg|meu bem|amor|querida|viu|ta|bom|boa noite|voce|por|enquanto|sim|te|aviso|chamo|sim))*$/.test(limpo)) return { mensagens: [], estado: e }
+  // Já se despediu e ela só repete que queria hoje ("é que eu queria hoje mesmo"): não começa de novo
+  if (e.motivo === "só queria para hoje" && !t.includes("?") && t.length <= 80 && (querAgora(t) || lerPreferencia(t, c.agora)?.dia === diaBsb(c.agora)) && !c.livres.some((d) => diaBsb(d) === diaBsb(c.agora))) return { mensagens: [], estado: e }
   const de: Estado = { ...e, pausou: undefined, motivo: undefined }
   const volta: Saida = { mensagens: ["Que bom que você voltou, meu bem!", retomar(de, c)], estado: de, retoma: true }
   if (/^(oi+|ola|voltei|oi voltei|pensei|decidi|mudei de ideia)\b/.test(limpo) && t.length <= 60 && !lerLeitura(t) && !lerFormato(t) && !PIX.test(t) && !LINK.test(t)) return volta
@@ -1439,7 +1471,7 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
   }
   // Queria um dia lotado e desistiu: sem insistir
   if (estado.passo === "horario" && estado.insistiu && /^(ah+,? |ta,? |ok,? |entao,? |nao,? |tudo bem,? )*(deixa|deixa (pra|para) la|deixa quieto|nao vai dar|nao da|nao consigo)( entao| obrigad[ao]| meu bem)*[.! ]*$/.test(t)) {
-    return { mensagens: ["Tudo bem, meu amor! Qualquer coisa é só me chamar 😘"], estado: { ...estado, pausou: true, motivo: "queria um dia que não tem horário" } }
+    return pausar(estado, "queria um dia que não tem horário")
   }
   // Seguiu sem escolher o formato: pega a escolha quando ela falar
   if (!estado.formato && ["dados", "horario", "comprovante"].includes(estado.passo) && (/\b(audios?|videos?)\b/.test(t) || /^(em |por |pode ser |prefiro |quero )*fotos?[.! ]*$/.test(t))) {
@@ -1465,7 +1497,7 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
     return { mensagens: ["Meu bem, agora eu não consigo ouvir áudio. Consegue me escrever por aqui?"], estado: { ...estado, avisouAudio: true } }
   }
   if (estado.passo !== "inicio" && !antes && !arquivo) {
-    const r = duasLeituras(t, estado, c) ?? perguntaSolta(t, estado, c) ?? perguntasAMais(t, estado, c) ?? perguntasDela(t, estado, entradas, c) ?? naoPrecisaOnline(t, estado, entradas, c)
+    const r = encerrou(t, estado, c) ?? duasLeituras(t, estado, c) ?? perguntaSolta(t, estado, c) ?? perguntasAMais(t, estado, c) ?? perguntasDela(t, estado, entradas, c) ?? naoPrecisaOnline(t, estado, entradas, c)
     if (r) return r
   }
 
