@@ -4,7 +4,7 @@ import { intlPhone, localHour, randomBetween } from "@/lib/wa-queue"
 import { pausaMs } from "@/lib/expediente"
 import { normTag } from "@/lib/client-tag"
 import { jeitoDela, mesmaFrase, semRepetir } from "@/lib/bot-jeito"
-import { aindaMandar, ehMadrugada, separar, separarMotivo, esperaMs, pareceDados, concluir, faltaDados, diaBsb, diasCheios, doContexto, horariosLivres, lembrete, lerLeitura, MINUTOS_EXTRA, normalizar, responder, totalDe, type Contexto, type Entrada, type Estado, type LeituraId, type Saida, juntarPerguntas, perguntasDaLeitura, soEscutar } from "@/lib/bot-fluxo"
+import { perguntasEscolhidas, aindaMandar, ehMadrugada, separar, separarMotivo, esperaMs, pareceDados, concluir, faltaDados, diaBsb, diasCheios, doContexto, horariosLivres, lembrete, lerLeitura, MINUTOS_EXTRA, normalizar, responder, totalDe, type Contexto, type Entrada, type Estado, type LeituraId, type Saida, juntarPerguntas, soEscutar } from "@/lib/bot-fluxo"
 import { fireCtwaPurchase } from "@/lib/meta-capi"
 import { entradasDoDia, fichasInternas, guardarNaFichaDoDia, ordemNoDia, syncFichaEntry } from "@/lib/ficha-dia"
 import { dateLabelBR } from "@/lib/ficha-questions"
@@ -167,7 +167,11 @@ export async function receber(ev: EvoEvento): Promise<{ chatId: string; em: Date
       chat = await prisma.waBotChat.findUnique({ where: onde })
     }
   }
-  if (chat && !deTeste && entrada.texto && (chat.state as Estado).agendado) await anotarDepois(cfg.userId, chat.state as Estado, entrada.texto).catch((e) => console.error("[bot] perguntas", String(e).slice(0, 200)))
+  // Já agendada e escolhendo as perguntas: segue só até a hora da leitura
+  const noFim = chat?.state as Estado | undefined
+  const escolhendo = noFim?.passo === "fim" && (noFim.escolhe === "esperando" || noFim.escolhe === "dela") && Boolean(noFim.horario && new Date(noFim.horario) > new Date())
+  // Escolhendo, quem anota é o "processar", com tudo o que ela mandou junto
+  if (chat && !deTeste && entrada.texto && (chat.state as Estado).agendado && !(escolhendo && !pausado && !ehMadrugada(new Date()))) await anotarDepois(cfg.userId, chat.state as Estado, entrada.texto).catch((e) => console.error("[bot] perguntas", String(e).slice(0, 200)))
   if (chat && (chat.state as Estado).passo === "humano" && entrada.texto && Date.now() - chat.createdAt.getTime() < 2 * 86400_000) {
     // Duas mensagens juntas: quem perdeu a vez lê de novo e tenta outra vez
     for (let i = 0; i < 4 && chat && (chat.state as Estado).passo === "humano"; i++) {
@@ -176,7 +180,7 @@ export async function receber(ev: EvoEvento): Promise<{ chatId: string; em: Date
       chat = await prisma.waBotChat.findUnique({ where: onde })
     }
   }
-  if (!chat || ["humano", "fim"].includes((chat.state as Estado).passo)) return null
+  if (!chat || (["humano", "fim"].includes((chat.state as Estado).passo) && !escolhendo)) return null
   // Num comando só, para duas mensagens juntas não se atropelarem
   const gravou = await prisma.$executeRaw`
     update wa_bot_chats set
@@ -191,7 +195,7 @@ const numerar = (l: string[]) => l.map((x, i) => `${i + 1}. ${x.replace(/\s+/g, 
 
 /** Já agendada e mandou mais perguntas antes do atendimento: entram na ficha do dia, sem responder nada. */
 async function anotarDepois(userId: string, e: Estado, texto: string) {
-  const novas = perguntasDaLeitura(texto)
+  const novas = perguntasEscolhidas(texto, e)
   if (!novas.length) return
   const apt = await prisma.appointment.findFirst({ where: { id: e.agendado, userId, status: { not: "CANCELLED" }, startTime: { gt: new Date() } }, select: { id: true, clientId: true, startTime: true, serviceId: true } })
   if (!apt) return
@@ -514,7 +518,8 @@ export async function processar(chatId: string, em?: Date) {
       const lidas = inbox.map((e) => ({ ...e, antes: Boolean(estado.perguntouEm && e.em && e.em < estado.perguntouEm) }))
       const ctx = await contexto(chat.userId, chat.phone, s)
       const r = semRepetir(jeitoDela(responder(estado, lidas, ctx), estado), chat.outbox, ctx.chavePix)
-      await enviar(chat, r.estado.passo === "fim" ? await confirmar(chat, r, s) : r, doContexto(r.estado, ctx), lidas.some((x) => x.texto.includes("?")))
+      if (estado.passo === "fim" && estado.agendado && !ehTeste(s, chat.phone)) await anotarDepois(chat.userId, estado, lidas.map((x) => x.texto).join("\n"))
+      await enviar(chat, r.estado.passo === "fim" && estado.passo !== "fim" ? await confirmar(chat, r, s) : r, doContexto(r.estado, ctx), lidas.some((x) => x.texto.includes("?")))
     }
   } catch (e) {
     // Não tenta de novo sozinho: melhor ela assumir do que a pessoa receber em dobro

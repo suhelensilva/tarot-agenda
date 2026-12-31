@@ -25,6 +25,8 @@ export type Estado = {
   confirmaTroca?: string // perguntou se quer mesmo trocar o horário; guarda o que a pessoa tinha pedido
   esperaPerguntas?: boolean // vai mandar perguntas dela (trocadas ou a mais)
   perguntasDela?: string[]
+  escolhe?: "esperando" | "dela" | "anotou" // já agendada: perguntou se quer as do folder; dela = vai mandar as próprias
+  despediu?: boolean // já mandou a última mensagem, sem ela ter escolhido as perguntas
   extras?: number // perguntas a mais, R$ 20 cada
   extraPergunta?: number // perguntou se quer essas a mais; 0 = perguntou quantas
   dupla?: boolean // leva duas Intenções do Love (duas pessoas) num atendimento só: dobro do valor e do tempo
@@ -160,6 +162,7 @@ export function saudacao(hora: number) {
 }
 
 const RISCO = /\b(suicid\w*|me matar|tirar minha vida|tirar a minha vida|nao quero mais viver|acabar com a minha vida|me cortar)\b/
+const CVV = "Meu bem, li o que você escreveu e quero falar com você com calma. Se você estiver pensando em se machucar, liga agora para o CVV, no 188. É de graça e atende 24 horas 💜"
 const DELICADO = /\b(faleceu|falecid[oa]|morreu|luto|enterro|estupr\w*|me bate|me bateu|me agrediu|medida protetiva|aborto)\b/
 const ROBO = /\b(robo|bot|chatbot|inteligencia artificial|chatgpt|gpt|resposta automatica|mensagem automatica|falando com uma pessoa|pessoa de verdade|pessoa real)\b|\b(voce|vc|atendimento|atendente) (e )?humano\b|\b(uma|e|por|com) ia\s*([?!.]|$)|(?<!\b(eu|ele|ela|que|gente) )\bnao (e )?ia ?(ne ?)?\?|(?<!\b(ele|ela) )\be uma pessoa (mesmo|tirando|lendo|jogando|respondendo|que (tira|le|joga|responde))\b/
 const RECLAMA = /\b(reembolso|estorno|dinheiro de volta|golpe|procon|reclamacao|(nao|nunca) recebi (a |minha |meu |o )?(leitura|video|audio|foto|resposta|atendimento))\b/
@@ -485,6 +488,7 @@ const ESPERA_LONGA = 30_000
 /** Quanto silêncio esperar antes de responder: mais, quando ela está no meio dos dados. */
 export function esperaMs(e: Estado, entradas: Entrada[]): number {
   const ultima = entradas.at(-1)
+  if (e.passo === "fim" && e.escolhe && ultima?.tipo === "texto") return ESPERA_LONGA // manda uma pergunta de cada vez
   if (!ultima || ultima.tipo !== "texto" || !["formato", "dados", "horario", "comprovante"].includes(e.passo)) return ESPERA_CURTA
   if (pareceDados(ultima.texto)) return ESPERA_LONGA
   const t = normalizar(ultima.texto)
@@ -973,12 +977,71 @@ function pedirDadosDepois(e: Estado): { pergunta: string; muda: Partial<Estado> 
   return null
 }
 
+const ATE_LOGO = "Assim que eu iniciar o seu atendimento, eu te aviso por aqui 😘"
+const FOLDER_OU_SUAS = "Deixa eu te perguntar, você quer fazer as perguntas do folder mesmo ou prefere mandar as suas?"
+
+/** Já agendada, respondendo se quer as perguntas do folder ou as próprias. As próprias vão para a ficha (bot.ts). */
+function escolherPerguntas(e: Estado, entradas: Entrada[]): Saida {
+  const texto = entradas.map((x) => x.texto).filter(Boolean).join("\n")
+  const t = normalizar(texto)
+  const quieto: Saida = { mensagens: [], estado: e }
+  if (RISCO.test(t)) return parar(e, "URGENTE: falou em se machucar", [CVV])
+  if (ROBO.test(t)) return parar(e, "perguntou se é robô")
+  if (RECLAMA.test(t)) return parar(e, "reclamação")
+  if (!t) {
+    if (!entradas.some((x) => x.tipo === "audio") || e.avisouAudio) return quieto
+    return { mensagens: ["Meu bem, agora eu não consigo ouvir áudio. Consegue me escrever por aqui?"], estado: { ...e, avisouAudio: true } }
+  }
+  const fechar = (antes: string): Saida => ({
+    mensagens: e.despediu ? (antes ? [`${antes} 😘`] : []) : [...(antes ? [antes] : []), ATE_LOGO],
+    estado: { ...e, escolhe: undefined, despediu: true },
+  })
+  const novas = perguntasEscolhidas(texto, e)
+  if (novas.length) {
+    const r = fechar("Anotado, meu bem!")
+    return { ...r, estado: { ...r.estado, escolhe: "anotou", perguntasDela: juntarPerguntas(e.perguntasDela ?? [], novas) } }
+  }
+  if (DELICADO.test(t)) return parar(e, "assunto delicado")
+  if (t.length <= 100 && (/\b(quais|qual|que) (sao |e |as |sao as |eram )*(6 |seis |3 |tres )?(perguntas|folder)\b|\bnao (vi|lembro|sei|recebi)\b.*\b(folder|perguntas|quais)\b|\b(ver|mostra|manda) (as perguntas|o folder)\b|^(quais|que folder|como assim)[? ]*$/.test(t))) {
+    return { mensagens: [listaPerguntas(e), "Quer essas mesmo ou prefere mandar as suas?"], estado: e }
+  }
+  const mandar = (): Saida => {
+    if (e.escolhe === "dela") return quieto // já disse que pode mandar: espera
+    const n = L(e).qtd * (e.dupla ? 2 : 1) + (e.extras ?? 0)
+    return { mensagens: [`Pode mandar, meu bem! São ${n} perguntas, tá?`], estado: { ...e, escolhe: "dela" } }
+  }
+  const naoTem = /\bnao (tenho|quero|sei|precisa|vou|pensei)\b/.test(t)
+  if (!naoTem && /\b(minhas?|propri[ao]s?|personalizadas?|mando|envio|escrevo|(mudar|trocar) (as|de) perguntas?)\b/.test(t)) return mandar()
+  if (t.length <= 100 && ((!t.includes("?") && /\bmesm[ao]s?\b/.test(t)) || /\b(fold\w*|anuncio|essas|suas|del[ae]s|padrao|tanto faz|qualquer|primeiras?)\b|\b(da|na) (leitura|tiragem|imagem|foto)\b|\b(voce|vc) (que )?(sabe|escolhe)\b/.test(t) || (naoTem && !t.includes("?")))) return fechar("Perfeito, meu bem!")
+  if (!naoTem && /\b(mandar|enviar|escrever|mando|envio|escrevo|elaborar|segunda|outras)\b/.test(t) && !t.includes("?")) return mandar()
+  if (e.escolhe !== "dela" && t.length <= 60 && !t.includes("?") && (SIM.test(t) || soCumprimento(t) || /\bobrigad[ao]\b|^(pode ser|ok|ta|certo|combinado|blz|beleza)\b/.test(t))) return fechar("")
+  return quieto // outro assunto: quem responde é a Suhelen
+}
+
+/** Escolhendo as perguntas, vale também trabalho, família, casa; não só as que falam dele. */
+export function perguntasEscolhidas(texto: string, e: Estado): string[] {
+  const certas = perguntasDaLeitura(texto)
+  if (!e.escolhe) return certas
+  return texto.split(/\n+|(?<=\?)\s+/).map((x) => x.trim()).filter((x) => x.length >= 10 && x.length <= 300).filter((x) => {
+    const semNumero = x.replace(/^\d{1,2}\s*[-.)]\s*/, "")
+    if (certas.includes(semNumero)) return true
+    const n = normalizar(semNumero)
+    // Antes de dizer que vai mandar as dela, "vai demorar?" não é pergunta da leitura
+    const pergunta = e.escolhe === "dela" ? E_PERGUNTA.test(n) : E_PERGUNTA.test(n.replace(/\?/g, "")) || (n.includes("?") && /\b(vou|vamos|minhas?|meus?)\b/.test(n))
+    return (semNumero !== x || pergunta || /^sobre /.test(n)) && !DATA.test(n) && !NAO_E_DA_LEITURA.test(n)
+      && !/\b(que horas|voce|vc|folder|posso|pode ser|assim|quantas|mandar|enviar|demorar|receber|mudar o|remarcar|atender|atendimento|avis\w+)\b/.test(n)
+  }).map((x) => x.replace(/^\d{1,2}\s*[-.)]\s*/, ""))
+}
+
 /** Última do bot. Confirma o agendamento, não o pagamento: o Pix quem confere é ela. */
 export function concluir(e: Estado, c: Contexto): Saida {
   const conferirDados = Boolean(faltaDados(e))
+  // Já mandou as perguntas dela, ou é a Suhelen quem está conversando: não pergunta
+  const pergunta = !e.perguntasDela?.length && !e.soComprovante && !e.agendado
   return {
-    mensagens: [confirmado(e, c), "Assim que eu iniciar o seu atendimento, eu te aviso por aqui 😘"],
-    estado: { ...e, passo: "fim", conferirDados, aguardaDados: false, motivo: conferirDados ? "comprovante para conferir, e conferir nome e nascimento dela" : "comprovante para conferir" },
+    mensagens: [confirmado(e, c), pergunta ? FOLDER_OU_SUAS : ATE_LOGO],
+    ...(pergunta ? { lembrarEmMin: 20 } : {}),
+    estado: { ...e, passo: "fim", ...(pergunta ? { escolhe: "esperando" as const } : {}), conferirDados, aguardaDados: false, motivo: conferirDados ? "comprovante para conferir, e conferir nome e nascimento dela" : "comprovante para conferir" },
   }
 }
 
@@ -1388,6 +1451,7 @@ function avisarOnline(antes: Estado, r: Saida, entradas: Entrada[], c: Contexto)
 }
 
 export function responder(antes: Estado, chegaram: Entrada[], c: Contexto): Saida {
+  if (antes.passo === "fim") return antes.escolhe === "esperando" || antes.escolhe === "dela" ? escolherPerguntas(antes, chegaram) : { mensagens: [], estado: antes }
   // "Tá" sozinho, respondendo ao horário, é sim
   const recebidas = chegaram.map((e) => ({ ...e, texto: antes.passo === "horario" && antes.horario && /^t[aá]+[.! ]*$/i.test(e.texto.trim()) ? "sim" : desesticar(e.texto) }))
   const parceira = lerParceira(normalizar(recebidas.map((e) => e.texto).join(" ")))
@@ -1555,7 +1619,7 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
   // Travas que valem em qualquer ponto da conversa
   if (RISCO.test(t)) {
     return parar(estado, "URGENTE: falou em se machucar", [
-      "Meu bem, li o que você escreveu e quero falar com você com calma. Se você estiver pensando em se machucar, liga agora para o CVV, no 188. É de graça e atende 24 horas 💜",
+      CVV,
     ])
   }
   if (ROBO.test(t)) return parar(estado, "perguntou se é robô") // sem resposta: ela mesma responde
@@ -2102,6 +2166,8 @@ export function separar(m: string): string[] {
 }
 
 export function lembrete(estado: Estado): Saida {
+  // Agendou e não disse quais perguntas quer: fecha a conversa sem insistir
+  if (estado.passo === "fim") return estado.escolhe === "esperando" && !estado.despediu ? { mensagens: [ATE_LOGO], estado: { ...estado, despediu: true } } : { mensagens: [], estado }
   if (estado.passo === "formato" && !estado.lembrouFormato && !estado.pausou) {
     const recebeu = estado.nome || estado.temData || estado.relato || estado.foto === "tem"
     return { mensagens: [recebeu ? "Recebi, meu bem! E você prefere foto e áudio ou vídeos?" : "Foto e áudio ou vídeos, meu bem?"], estado: { ...estado, lembrouFormato: true } }
