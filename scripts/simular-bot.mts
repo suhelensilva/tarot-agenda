@@ -233,7 +233,13 @@ ok("valor de cara", conversa(["Oi, qual o valor da Além dos Sentimentos?"]).ult
   const h = tudo("quero pagar no pix", "1", "Bruna Souza 10/05/1990")
   ok("pix antes da hora não pergunta de novo", h.ultimas[0].includes("hoje às 11h30") && vezes(h, "Qual forma") === 0, h.tudo.slice(4))
   ok("dados pela metade no formato", tudo("2, Bruna 10/05/1990").ultimas[0].includes("também do seu sobrenome"), tudo("2, Bruna 10/05/1990").ultimas)
-  ok("dados completos cobra o pagamento", conversa([...ate, "<3min>"]).ultimas[0].endsWith("Pix ou link de pagamento?"))
+  const cobra = conversa([...ate, "<3min>"])
+  ok("dados completos cobra o pagamento", cobra.ultimas[0] === "Meu bem, deixa eu te perguntar, qual forma de pagamento você prefere?\nLink de pagamento ou Pix?", cobra.ultimas)
+  ok("lembrete: no jeito dela sai igual", jeitoDela({ mensagens: cobra.ultimas, estado: cobra.estado }, cobra.estado).mensagens[0] === cobra.ultimas[0])
+  for (const [f, quer] of [["1", "link"], ["o primeiro", "link"], ["2", "pix"], ["pix", "pix"], ["link", "link"], ["pode ser", "pix"]]) {
+    const x = conversa([...ate, "<3min>", f])
+    ok("depois do lembrete " + f + " é " + quer, quer === "pix" ? x.estado.pagamento === "pix" : x.ultimas[0].startsWith("Claro, meu bem! No link"), [x.estado.pagamento, ...x.ultimas])
+  }
   ok("resposta do valor", tudo("valor?").ultimas[0].startsWith("Claro, meu bem! Hoje ela está saindo com 20% de desconto"))
   for (const f of ["ele quer mais jogos e menos amor", "ele tem outras mulheres", "ela fez outros jogos com ele por muito tempo e ele acreditou nela"]) ok("relato não é outra leitura: " + f, tudo("1", f).ultimas.length === 0, tudo("1", f).ultimas)
   // toda interrupção termina com pergunta
