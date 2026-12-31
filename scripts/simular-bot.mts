@@ -1,7 +1,7 @@
 // @ts-nocheck
 // Simula conversas do bot sem WhatsApp nem banco: node --experimental-strip-types scripts/simular-bot.mts
-import { jeitoDela, mesmaFrase } from "../src/lib/bot-jeito.ts"
-import { perguntasDaLeitura, desesticar, lerParceira, separarMotivo, ehMadrugada, valorPerguntado, aindaMandar, separar, esperaMs, arrumarData, normalizar, diaBsb, diasCheios, responder, lembrete, horariosLivres, totalDe, type Estado, type Entrada, type Contexto } from "../src/lib/bot-fluxo.ts"
+import { jeitoDela, mesmaFrase, semRepetir } from "../src/lib/bot-jeito.ts"
+import { soEscutar, perguntasDaLeitura, desesticar, lerParceira, separarMotivo, ehMadrugada, valorPerguntado, aindaMandar, separar, esperaMs, arrumarData, normalizar, diaBsb, diasCheios, responder, lembrete, horariosLivres, totalDe, type Estado, type Entrada, type Contexto } from "../src/lib/bot-fluxo.ts"
 
 const exp = [0, 1, 2, 3, 4, 5, 6].map((d) => d === 0
   ? { dayOfWeek: 0, startTime: "14:00", endTime: "18:30", active: true, lunchStart: null, lunchEnd: null }
@@ -991,11 +991,11 @@ ok("nunca oferece fora do expediente", livres.every((d) => { const b = new Date(
   for (const f of ["Mas é uma pessoa tirando ne? Nao IA? Pq cai numa dessas esses dias", "nao é ia né?", "é uma pessoa mesmo?"]) { const q = conversa([oi, "2", f]); ok("pergunta de IA é da Suelen: " + f, q.estado.passo === "humano" && !q.ultimas.length, [q.ultimas, q.estado.passo]) }
   for (const f of ["eu nao ia?", "ele é uma pessoa que tira tudo de mim"]) ok("não é pergunta de IA: " + f, conversa([oi, "2", f]).estado.passo !== "humano", "")
 }
-{ // 28/12: ela assumiu, o bot só ouve; pagou sem os dados: pede uma vez, espera e só agenda com eles
+{ // 28/12: ela assumiu, o bot só ouve; pagou sem os dados: espera calado (31/12) e só agenda com eles
   let e: Estado = { passo: "comprovante", leitura: "love", formato: "Vídeo gravado", pagamento: "pix", horario: c.livres[0].toISOString(), soComprovante: true, parceira: true, mandouChave: true, enviado: "<CHAVE>", aguardaDados: true, pediuDados: 1 }
   const diz = (texto: string, tipo: "texto" | "imagem" = "texto") => { const r = responder(e, [{ texto, tipo }], c); e = r.estado; return r }
   ok("ouve: quieto", !diz("Vou fazer o pix aquii").mensagens.length, "")
-  const p = diz("", "imagem"); ok("ouve: pagou, pede os dados uma vez", p.mensagens.length === 1 && /^Recebi, amiga! Agora só tô precisando dos seus dados, tá\? .*nome dela\.$/.test(p.mensagens[0]) && e.passo === "comprovante", p.mensagens)
+  const p = diz("", "imagem"); ok("ouve: pagou sem os dados, guarda e fica quieto", !p.mensagens.length && e.recebeu === true && e.passo === "comprovante", p.mensagens)
   for (const f of ["Hahaha taaa", "obrigada", "ja te mando", "to no trabalho"]) { const r = diz(f); ok("ouve: não cobra: " + f, !r.mensagens.length && e.passo === "comprovante", r.mensagens) }
   const d = diz("Clara Nunes Dias 10/10/1990"); ok("ouve: espera o nome dela", !d.mensagens.length && d.lembrarEmMin === 3 && e.passo === "comprovante", [d.mensagens, e])
   const f = diz("Bia Leal 11/11/1991"); ok("ouve: com os dados, agenda", e.passo === "fim" && f.mensagens[0].startsWith("Tá bom, meu bem, ficou para") && e.nomeBonito === "Clara Nunes Dias" && e.nomeDele === "Bia Leal", [f.mensagens, e.nomeBonito, e.nomeDele])
@@ -1080,6 +1080,35 @@ ok("nunca oferece fora do expediente", livres.every((d) => { const b = new Date(
     ok("anota em " + nome, e.perguntasDela?.join("|") === "será que ele volta pra mim?" && !e.duvidas, [e.perguntasDela, e.duvidas])
   }
   ok("chega até o agendamento", conversa([...ate, "ele tem outra?", "pix", "pode ser", img]).estado.perguntasDela?.join() === "ele tem outra?")
+}
+
+{ // 31/12: nada de falar a mesma coisa com outras palavras
+  const roda = (falas: (string | Entrada)[], ctx = c) => {
+    let e: Estado = { passo: "inicio" }, ultimas: string[] = []
+    const ditas: string[] = []
+    for (const f of falas) { const r = semRepetir(jeitoDela(responder(e, [typeof f === "string" ? { texto: f, tipo: "texto" } : f], ctx), e), ditas, "<CHAVE>"); e = r.estado; ultimas = r.mensagens; ditas.push(...r.mensagens.flatMap(separar)) }
+    return { ditas, ultimas, estado: e }
+  }
+  const pedidos = (d: string[]) => d.filter((m) => /(me manda|precisando|vou precisar d|só falta).*(seu nome completo|seu sobrenome|sua data de nascimento|seus dados)/i.test(m)).length
+  const um = roda([oi, "1", "pix", "queria pra agora"])
+  ok("não oferece de novo o mesmo horário", um.ultimas.join() === "É o mais cedo que eu consigo, meu bem.", um.ultimas)
+  const chave = roda([oi, "1", "pix", "pode ser"])
+  ok("com a chave não pede os dados de novo", chave.ultimas.at(-1) === "<CHAVE>" && pedidos(chave.ditas) === 1, chave.ultimas)
+  const pagou = roda([oi, "1", "pix", "pode ser", img])
+  ok("depois do comprovante pede o que falta, uma vez", pagou.estado.passo === "comprovante" && pagou.ultimas.join().includes("nome completo"), pagou.ultimas)
+  const fechou = roda([oi, "1", "pix", "pode ser", img, "Bruna Souza 10/05/1990"]); ok("e fecha com os dados", fechou.estado.passo === "fim", [fechou.ultimas, fechou.estado.passo])
+  ok("quem já mandou os dados não ouve de novo", pedidos(roda([oi, "1", "Bruna Souza 10/05/1990", "pix", "pode ser", img]).ditas) === 1)
+  const duvida = roda([oi, "é confiável?"]); ok("dúvida não traz a pergunta de volta", duvida.ultimas.length === 1 && !duvida.ultimas[0].includes("vídeo"), duvida.ultimas)
+  ok("outro horário continua saindo", roda([oi, "1", "pix", "só na quarta"]).ultimas.join().includes("quarta"))
+  ok("a chave nunca some", roda([oi, "1", "Bruna Souza 10/05/1990", "pix", "sim"]).ditas.includes("<CHAVE>"))
+  // Ela assumiu: o bot lê calado
+  let e: Estado = { ...roda([oi, "1", "pix", "pode ser"]).estado, passo: "humano", motivo: "a Suhelen assumiu" }
+  for (const f of ["Bruna Souza 10/05/1990", "será que ele volta?"]) e = soEscutar(e, { texto: f, tipo: "texto" })
+  ok("lê os dados calado", e.passo === "humano" && Boolean(e.nomeCompleto && e.temData) && e.perguntasDela?.length === 1, e)
+  const volta = responder({ ...e, passo: "comprovante" }, [img], c); ok("voltou e não pede de novo", volta.estado.passo === "fim", volta.mensagens)
+  const soEla: Estado = { ...chave.estado, soComprovante: true }
+  const r1 = responder(soEla, [img], c); ok("ela na conversa: comprovante sem dados fica quieto", !r1.mensagens.length && r1.estado.recebeu === true, r1.mensagens)
+  ok("e agenda quando os dados chegam", responder(r1.estado, [{ texto: "Bruna Souza 10/05/1990, ele Carlos", tipo: "texto" }], c).estado.passo === "fim")
 }
 
 console.log(falhas ? `\n${falhas} falha(s)` : "\nTudo certo")

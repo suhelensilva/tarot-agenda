@@ -66,3 +66,43 @@ export function jeitoDela(r: Saida, anterior: Estado): Saida {
   })
   return { ...r, mensagens, estado: { ...r.estado, trato: tratou, aberturas } }
 }
+
+// 31/12: cliente percebe que é robô quando a mesma coisa volta com outras palavras.
+const DIA_HORA = "((?:hoje|amanhã|segunda|terça|quarta|quinta|sexta|sábado|domingo|dia)[^.?!\\n]*?\\d{1,2}h(?:\\d{2})?)"
+const OFERTA = new RegExp(`(?:Tenho(?: horário)?(?: para)?|mais cedo que eu tenho é|mais próximo é esse mesmo,|próximo que eu tenho é|próximo horário disponível é|Posso deixar|só tenho horário para) ${DIA_HORA}`)
+const PEDE_DADOS = /\b(me manda|me mandar|precisando d|vou precisar d|só falta)[^?]*\b(seu nome completo|seu sobrenome|sua data de nascimento|seus dados)\b/i
+const PERGUNTAS: [string, RegExp][] = [
+  ["formato", /\b(foto e áudio|foto) ou (em )?vídeos?( gravados)?[?,]|\bQual dessas você prefere\?/i],
+  ["pagamento", /\bforma de pagamento\b|\bPix ou link\b/i],
+  ["lista", /\bfica melhor para você\b/i],
+]
+const pergunta = (m: string) => PERGUNTAS.find(([, r]) => r.test(m))?.[0] ?? null
+const oferta = (m: string) => m.match(OFERTA)?.[1]?.replace(/-feira/g, "").replace(/amanhã, \S+ às/, "amanhã às") ?? null
+
+/** Tira da resposta o que ele já disse nesta conversa. "ditas" são as mensagens que já saíram, na ordem. */
+export function semRepetir(r: Saida, ditas: string[], chave?: string): Saida {
+  if (!r.mensagens.length || !ditas.length || r.estado.passo === "fim") return r
+  const ultimaOferta = ditas.map(oferta).findLast(Boolean) ?? null
+  const ultima = ditas.at(-1) ?? ""
+  const jaPediu = ditas.some((m) => PEDE_DADOS.test(m))
+  const comChave = r.mensagens.some((m) => m === chave || /https?:\/\//.test(m))
+  const mensagens = r.mensagens.flatMap((m, i) => {
+    // Mandou a chave: os dados já foram pedidos lá em cima, deixa ela pagar
+    if (comChave && jaPediu && PEDE_DADOS.test(m)) return []
+    // "Que bom que você voltou!" não responde nada: a pergunta que vem junto precisa ficar
+    const sozinha = r.mensagens.every((x, j) => j === i || /^(Que bom que você voltou|Claro|Sem problema|Perfeito|Certinho|Tá bom)(, meu bem)?!$/.test(x))
+    const o = oferta(m)
+    if (o && o === ultimaOferta) {
+      const nova = /^Posso deixar /.test(m) ? (sozinha ? "Posso deixar esse horário para você?" : null)
+        : /^Hoje não/.test(m) ? "Hoje eu não consigo mesmo, meu bem. O mais cedo é esse que eu te falei."
+        : /mais cedo que eu tenho/.test(m) ? "É o mais cedo que eu consigo, meu bem."
+        : m.replace(/ Posso deixar [^?]*para você\?$/, "")
+      return nova === null || (nova !== m && ditas.some((d) => mesmaFrase(d, nova))) ? [] : [nova]
+    }
+    // Respondeu a dúvida: a pergunta que ficou em aberto é a última mensagem, não precisa voltar
+    const q = pergunta(m)
+    if (q && !sozinha && i === r.mensagens.length - 1 && (pergunta(ultima) === q || ditas.filter((d) => pergunta(d) === q).length >= 2)) return []
+    return [m]
+  })
+  return { ...r, mensagens }
+}

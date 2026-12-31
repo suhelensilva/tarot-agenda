@@ -3,8 +3,8 @@ import { sendText, sendTyping } from "@/lib/evolution"
 import { intlPhone, localHour, randomBetween } from "@/lib/wa-queue"
 import { pausaMs } from "@/lib/expediente"
 import { normTag } from "@/lib/client-tag"
-import { jeitoDela, mesmaFrase } from "@/lib/bot-jeito"
-import { aindaMandar, ehMadrugada, separar, separarMotivo, esperaMs, pareceDados, concluir, faltaDados, diaBsb, diasCheios, doContexto, horariosLivres, lembrete, lerLeitura, MINUTOS_EXTRA, normalizar, responder, totalDe, type Contexto, type Entrada, type Estado, type LeituraId, type Saida, juntarPerguntas, perguntasDaLeitura } from "@/lib/bot-fluxo"
+import { jeitoDela, mesmaFrase, semRepetir } from "@/lib/bot-jeito"
+import { aindaMandar, ehMadrugada, separar, separarMotivo, esperaMs, pareceDados, concluir, faltaDados, diaBsb, diasCheios, doContexto, horariosLivres, lembrete, lerLeitura, MINUTOS_EXTRA, normalizar, responder, totalDe, type Contexto, type Entrada, type Estado, type LeituraId, type Saida, juntarPerguntas, perguntasDaLeitura, soEscutar } from "@/lib/bot-fluxo"
 import { fireCtwaPurchase } from "@/lib/meta-capi"
 import { entradasDoDia, fichasInternas, guardarNaFichaDoDia, ordemNoDia, syncFichaEntry } from "@/lib/ficha-dia"
 import { dateLabelBR } from "@/lib/ficha-questions"
@@ -109,8 +109,9 @@ export async function receber(ev: EvoEvento): Promise<{ chatId: string; em: Date
   const settings = await prisma.waBotSettings.findUnique({ where: { userId: cfg.userId } })
   if (!settings?.enabled) return null
   const deTeste = ehTeste(settings, phone)
-  // Desligado para clientes, só anota com quem ELA fala, para o bot não entrar nessas conversas depois
-  if (!deTeste && !settings.aoVivo && !key.fromMe) return null
+  // Pausado: não responde nem abre conversa, mas guarda o que chega nas que já estavam abertas, para
+  // continuar do ponto certo quando ela ligar de novo. E anota com quem ELA fala.
+  const pausado = !deTeste && !settings.aoVivo
 
   // Mensagem velha entregue numa reconexão não deve abrir conversa
   if (messageTimestamp && Date.now() - Number(messageTimestamp) * 1000 > 5 * 60_000) return null
@@ -156,7 +157,8 @@ export async function receber(ev: EvoEvento): Promise<{ chatId: string; em: Date
     const e = chat?.state as Estado | undefined
     // Não quis da outra vez, sem ela ter entrado na conversa, e agora clicou em outro anúncio
     const voltou = Boolean(chat && anuncio && e && (e.passo === "humano" || e.pausou) && e.motivo !== ELA_ASSUMIU && Date.now() - chat.updatedAt.getTime() > 86400_000)
-    if (!chat || voltou) {
+    if (pausado && !chat) return null
+    if (!pausado && (!chat || voltou)) {
       if (!(await podeAtender(cfg.userId, phone, entrada.texto, anuncio))) return null
       const state = { passo: "inicio", ...(anuncio ? { anuncio } : {}) }
       if (voltou) await prisma.waBotChat.deleteMany({ where: { id: chat!.id } })
@@ -166,6 +168,14 @@ export async function receber(ev: EvoEvento): Promise<{ chatId: string; em: Date
     }
   }
   if (chat && !deTeste && entrada.texto && (chat.state as Estado).agendado) await anotarDepois(cfg.userId, chat.state as Estado, entrada.texto).catch((e) => console.error("[bot] perguntas", String(e).slice(0, 200)))
+  if (chat && (chat.state as Estado).passo === "humano" && entrada.texto && Date.now() - chat.createdAt.getTime() < 2 * 86400_000) {
+    // Duas mensagens juntas: quem perdeu a vez lê de novo e tenta outra vez
+    for (let i = 0; i < 4 && chat && (chat.state as Estado).passo === "humano"; i++) {
+      const antes = chat.state as Estado, novo = soEscutar(antes, entrada)
+      if (novo === antes || (await prisma.waBotChat.updateMany({ where: { id: chat.id, updatedAt: chat.updatedAt }, data: { state: novo } })).count) break
+      chat = await prisma.waBotChat.findUnique({ where: onde })
+    }
+  }
   if (!chat || ["humano", "fim"].includes((chat.state as Estado).passo)) return null
   // Num comando só, para duas mensagens juntas não se atropelarem
   const gravou = await prisma.$executeRaw`
@@ -174,7 +184,7 @@ export async function receber(ev: EvoEvento): Promise<{ chatId: string; em: Date
       "seenIds" = (array_append("seenIds", ${id}::text))[greatest(1, cardinality("seenIds") - 28):],
       "lastInboundAt" = ${em}, "remindAt" = null, "updatedAt" = ${em}
     where "id" = ${chat.id} and not (${id}::text = any("seenIds"))`
-  return gravou ? { chatId: chat.id, em } : null
+  return gravou && !pausado ? { chatId: chat.id, em } : null
 }
 
 const numerar = (l: string[]) => l.map((x, i) => `${i + 1}. ${x.replace(/\s+/g, " ").trim()}`).join("\n")
@@ -489,7 +499,7 @@ export async function processar(chatId: string, em?: Date) {
       const inbox = (chat?.inbox ?? []) as (Entrada & { em?: string })[]
       if (!chat || !inbox.length) return
       const s = await prisma.waBotSettings.findUnique({ where: { userId: chat.userId } })
-      if (s && ehMadrugada(new Date()) && !ehTeste(s, chat.phone)) return // fica guardado na caixa
+      if (s && (ehMadrugada(new Date()) || !s.aoVivo) && !ehTeste(s, chat.phone)) return // fica guardado na caixa
       // Mandando os dados: espera mais, para não falar por cima
       const espera = esperaMs(chat.state as Estado, inbox)
       const quieta = Date.now() - (chat.lastInboundAt?.getTime() ?? 0)
@@ -503,7 +513,7 @@ export async function processar(chatId: string, em?: Date) {
       const estado = chat.state as Estado
       const lidas = inbox.map((e) => ({ ...e, antes: Boolean(estado.perguntouEm && e.em && e.em < estado.perguntouEm) }))
       const ctx = await contexto(chat.userId, chat.phone, s)
-      const r = jeitoDela(responder(estado, lidas, ctx), estado)
+      const r = semRepetir(jeitoDela(responder(estado, lidas, ctx), estado), chat.outbox, ctx.chavePix)
       await enviar(chat, r.estado.passo === "fim" ? await confirmar(chat, r, s) : r, doContexto(r.estado, ctx), lidas.some((x) => x.texto.includes("?")))
     }
   } catch (e) {
@@ -553,6 +563,8 @@ export async function botPendencias() {
 
   const lembrar = await prisma.waBotChat.findMany({ where: { userId, remindAt: { lte: agora } }, take: 3 })
   for (const chat of lembrar) {
+    const s = await prisma.waBotSettings.findUnique({ where: { userId: chat.userId } })
+    if (!s || (!s.aoVivo && !ehTeste(s, chat.phone))) continue // pausado: o lembrete espera
     // Reserva: se ela escreveu agora, remindAt já virou null e não manda
     const r = await prisma.waBotChat.updateMany({ where: { id: chat.id, remindAt: chat.remindAt }, data: { remindAt: null } })
     if (r.count) await lembrarOuConfirmar(chat).catch((e) => console.error("[bot] lembrete", String(e).slice(0, 200)))
@@ -560,7 +572,7 @@ export async function botPendencias() {
 
   // Conversa que ficou com mensagem sem ler (função caiu ou bateu no limite)
   const paradas = await prisma.$queryRaw<{ id: string }[]>`
-    select c."id" from wa_bot_chats c join wa_bot_settings s on s."userId" = c."userId" and s."enabled"
+    select c."id" from wa_bot_chats c join wa_bot_settings s on s."userId" = c."userId" and s."enabled" and (s."aoVivo" or right(c."phone", 8) in (select right(p, 8) from unnest(s."testPhones") p))
     where c."inbox" <> '[]'::jsonb and c."lastInboundAt" < now() at time zone 'utc' - interval '40 seconds'
       -- quem chamou de madrugada só é respondido se escrever de novo; comprovante, a partir das 5h30
       and (not ((c."lastInboundAt" - interval '3 hours')::time >= '00:30' and (c."lastInboundAt" - interval '3 hours')::time < '05:30')

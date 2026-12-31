@@ -1404,6 +1404,15 @@ const SOBRE_ELES = /\b(ele|ela|dele|dela|nos|gente|nossa|nosso|relacao|relaciona
 const E_PERGUNTA = /\?|^(sera( que)?|quero saber|queria saber|gostaria de saber|saber|se (ele|ela|a gente|nos|vou|vamos)|o que (ele|ela)|por ?que (ele|ela)|quando (ele|ela|a gente|nos|vamos)|como (ele|ela)|quem|qual)\b/
 const NAO_E_DA_LEITURA = /\b(leituras?|tiragem|per+guntas?|fotos?|nome|nascimento|data|pix|link|valor|preco|quanto (e|custa|fica|sai)|custa|horarios?|precisa|online|comprovante|cartas?|pag\w+|videos?|audios?|chave|agend\w+|marcar|desconto|descubra|responde|(fica|ficar|sai|ta|esta) pronta|demora|sabendo|descobrir)\b/
 
+/** Ela assumiu a conversa: não responde, mas lê. Se o bot voltar, não pede o que a cliente já mandou. */
+export function soEscutar(e: Estado, entrada: Entrada): Estado {
+  if (!entrada.texto || e.agendado) return e
+  const lida = { ...entrada, texto: arrumarData(entrada.texto) }
+  const de = anotar({ ...e, passo: "dados" }, [lida])
+  const novas = perguntasDaLeitura(entrada.texto)
+  return { ...de, passo: e.passo, ...(novas.length ? { perguntasDela: juntarPerguntas(e.perguntasDela ?? [], novas) } : {}) }
+}
+
 /** As perguntas que a pessoa quer na leitura, como ela escreveu: "será que ele volta?", "1. ele me ama". */
 export function perguntasDaLeitura(texto: string): string[] {
   const linhas = texto.split(/\n+|(?<=\?)\s+/).map((x) => x.trim()).filter((x) => x.length >= 6 && x.length <= 300)
@@ -1526,6 +1535,8 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
   const antes = entradas.length > 0 && entradas.every((e) => e.antes)
 
   if (estado.passo === "humano" || estado.passo === "fim") return { mensagens: [], estado }
+  // A Suhelen está na conversa: chegou o comprovante e falta dado, guarda e espera. Quem pede é ela
+  if (estado.soComprovante && arquivo && !estado.recebeu && faltaDados(estado)) return { mensagens: [], estado: { ...estado, recebeu: true } }
   if (estado.soComprovante && !arquivo) {
     // Já pagou: escuta até ter os dados dela, sem cobrar. Falta só o nome da pessoa amada: espera 3 minutos por ele
     if (!estado.recebeu || faltaDados(estado)) return { mensagens: [], estado }
