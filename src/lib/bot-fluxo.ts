@@ -782,7 +782,7 @@ const OUTRAS = /\b(outr[oa]s?|mais|quais|que|todas as|todos os|link d[aeo]s?|cat
 
 // Respostas que já estão nas perguntas frequentes do site dela
 const SITE: [RegExp, string][] = [
-  [/\b(quanto tempo (demora|leva|para|pra|ate)|demora (muito|quanto|pra|para)|(quando|que horas) (eu )?(recebo|vou receber|fica pront[ao]|chega)|qual (e )?o prazo|prazo de entrega|fica pronta quando)\b/, "Na maioria das vezes a leitura fica pronta em até 3 horas, meu bem."],
+  [/\b(quanto tempo (demora|leva|para|pra|ate)|demora (muito|quanto|pra|para)|(quando|que horas) (eu )?(recebo|vou receber|fica pront[ao]|chega)|qual (e )?o prazo|prazo de entrega|fica pronta quando)\b/, "Eu começo no horário que a gente marcar, meu bem, e te aviso por aqui assim que iniciar."],
   [/\b(e|eh) (seguro|confiavel|serio|golpe|verdade|de verdade)\b|\b(posso|da pra|da para) confiar\b|\b(nao e|tenho medo de|medo de ser) golpe\b/, "Pode ficar tranquila, meu bem. O atendimento é todo por aqui comigo, e o que você conta fica entre nós."],
   [/\b(sigilo|sigilos[oa]|confidencial|alguem (vai )?(saber|ver|descobrir)|fica entre (nos|a gente))\b/, "Sigilo total, meu bem. O que você conta fica entre nós."],
   [/\b((duvida|perguntar|pergunta)s? depois|depois (da leitura )?(posso|da pra) (perguntar|tirar))\b/, "Você tem até 7 dias para tirar dúvidas sobre a sua leitura, meu bem."],
@@ -1131,7 +1131,7 @@ function confirmacao(t: string, e: Estado, c: Contexto): Saida | null {
   if (/\b(depois|assim) (que|de) (eu )?(pag\w+|mandar|enviar|fizer)\b.{0,40}\b(acontece|agendad\w+|marcad\w+|confirmad\w+|garantid\w+|faco|como (e|fica|funciona))\b/.test(t)) return soDizer("Assim que você me mandar o comprovante, eu confirmo o seu horário, meu bem. Aí é só esperar eu iniciar o seu atendimento.", e)
   if (pagando && /\bvou (pagar|fazer)( o pix)?( agora| ja)?,? ta\b/.test(t)) return soDizer("Tá bom, meu bem! Te espero por aqui.", e)
   if (/\b(me (avisa|chama|chamar|avisar)|vai me (avisar|chamar))\b/.test(t)) return diz("Aviso sim, meu bem! Assim que eu iniciar o seu atendimento, eu te chamo por aqui.")
-  if (/^(e |mas )?(demora|(eu )?(recebo|vou receber|sai|fica pront[ao]) (hoje|no mesmo dia))[ ?]*$/.test(t)) return diz("Na maioria das vezes a leitura fica pronta em até 3 horas, meu bem.")
+  if (/^(e |mas )?(demora|(eu )?(recebo|vou receber|sai|fica pront[ao]) (hoje|no mesmo dia))[ ?]*$/.test(t)) return diz("Eu começo no horário que a gente marcar, meu bem, e te aviso por aqui assim que iniciar.")
   // A leitura
   const n = L(e).qtd * (e.dupla ? 2 : 1) + (e.extras ?? 0)
   const qtd = t.match(/^(?:entao |mas )?(?:e|eh|sao|da|vem|tem)( com)?( so)?( as)? (\d{1,2}|tres|seis) perguntas\b/)?.[4]

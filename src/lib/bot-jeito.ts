@@ -23,7 +23,6 @@ const TROCAS: [RegExp, string | ((...m: string[]) => string)][] = [
   [/Para confirmar o seu agendamento, só preciso que você me mande também /, "Agora só falta você me mandar "],
   [/, para eu confirmar o seu agendamento\.$/, ", aí eu já confirmo o seu horário."],
   [/Eu entendo a tua frustração, meu bem, mas (?:para hoje não tem mesmo|não tem para hoje)\./, "Eu sei, meu bem, mas para hoje não tem mesmo."],
-  [/Na maioria das vezes a leitura fica pronta em até 3 horas/, "Geralmente em até 3 horas já tá pronta"],
   [/Eu te explico tudo de forma clara, e você tem até 7 dias para tirar dúvidas da sua leitura/, "Eu explico tudo bem certinho, e você tem até 7 dias para tirar dúvida"],
   [/Meu bem, esse horário acabou de ser preenchido\./, "Meu bem, acabaram de pegar esse horário."],
   [/No link de pagamento você paga com cartão, meu bem, e as opções aparecem na tela\./, "No link é no cartão, meu bem, as opções aparecem ali na hora."],
