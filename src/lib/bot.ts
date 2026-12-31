@@ -4,9 +4,9 @@ import { intlPhone, localHour, randomBetween } from "@/lib/wa-queue"
 import { pausaMs } from "@/lib/expediente"
 import { normTag } from "@/lib/client-tag"
 import { jeitoDela, mesmaFrase } from "@/lib/bot-jeito"
-import { aindaMandar, ehMadrugada, separar, separarMotivo, esperaMs, pareceDados, concluir, faltaDados, diaBsb, diasCheios, doContexto, horariosLivres, lembrete, lerLeitura, MINUTOS_EXTRA, normalizar, responder, totalDe, type Contexto, type Entrada, type Estado, type LeituraId, type Saida } from "@/lib/bot-fluxo"
+import { aindaMandar, ehMadrugada, separar, separarMotivo, esperaMs, pareceDados, concluir, faltaDados, diaBsb, diasCheios, doContexto, horariosLivres, lembrete, lerLeitura, MINUTOS_EXTRA, normalizar, responder, totalDe, type Contexto, type Entrada, type Estado, type LeituraId, type Saida, juntarPerguntas, perguntasDaLeitura } from "@/lib/bot-fluxo"
 import { fireCtwaPurchase } from "@/lib/meta-capi"
-import { guardarNaFichaDoDia } from "@/lib/ficha-dia"
+import { entradasDoDia, fichasInternas, guardarNaFichaDoDia, ordemNoDia, syncFichaEntry } from "@/lib/ficha-dia"
 import { dateLabelBR } from "@/lib/ficha-questions"
 
 // Liga as regras da conversa (bot-fluxo) ao WhatsApp e à agenda.
@@ -165,6 +165,7 @@ export async function receber(ev: EvoEvento): Promise<{ chatId: string; em: Date
       chat = await prisma.waBotChat.findUnique({ where: onde })
     }
   }
+  if (chat && !deTeste && entrada.texto && (chat.state as Estado).agendado) await anotarDepois(cfg.userId, chat.state as Estado, entrada.texto).catch((e) => console.error("[bot] perguntas", String(e).slice(0, 200)))
   if (!chat || ["humano", "fim"].includes((chat.state as Estado).passo)) return null
   // Num comando só, para duas mensagens juntas não se atropelarem
   const gravou = await prisma.$executeRaw`
@@ -174,6 +175,26 @@ export async function receber(ev: EvoEvento): Promise<{ chatId: string; em: Date
       "lastInboundAt" = ${em}, "remindAt" = null, "updatedAt" = ${em}
     where "id" = ${chat.id} and not (${id}::text = any("seenIds"))`
   return gravou ? { chatId: chat.id, em } : null
+}
+
+const numerar = (l: string[]) => l.map((x, i) => `${i + 1}. ${x.replace(/\s+/g, " ").trim()}`).join("\n")
+
+/** Já agendada e mandou mais perguntas antes do atendimento: entram na ficha do dia, sem responder nada. */
+async function anotarDepois(userId: string, e: Estado, texto: string) {
+  const novas = perguntasDaLeitura(texto)
+  if (!novas.length) return
+  const apt = await prisma.appointment.findFirst({ where: { id: e.agendado, userId, status: { not: "CANCELLED" }, startTime: { gt: new Date() } }, select: { id: true, clientId: true, startTime: true, serviceId: true } })
+  if (!apt) return
+  const label = dateLabelBR(apt.startTime)
+  const ordem = await ordemNoDia(userId, apt)
+  const doDia = entradasDoDia(await fichasInternas(prisma, userId, apt.clientId), "clientQuestions", label)
+  const atual = doDia[Math.min(ordem, doDia.length - 1)]
+  if (atual?.ficha.perguntasOriginais) return // a Suhelen já arrumou as perguntas: não mexe
+  if (!atual) return guardarNaFichaDoDia(prisma, { userId, clientId: apt.clientId, label, serviceId: apt.serviceId, perguntas: numerar(novas), ordem })
+  const antes = atual.texto.split("\n").map((x) => x.replace(/^\d+\. /, "").trim()).filter(Boolean)
+  const todas = juntarPerguntas(antes, novas)
+  if (todas.length === antes.length) return
+  await syncFichaEntry("clientQuestions", { userId, oldClientId: apt.clientId, newClientId: apt.clientId, oldLabel: label, newLabel: label, oldText: atual.texto, newText: numerar(todas), serviceId: apt.serviceId, ordem })
 }
 
 const TITULO_TESTE = "TESTE BOT: "
@@ -298,6 +319,7 @@ export async function agendar(chat: { userId: string; phone: string }, e: Estado
       },
       select: { id: true },
     })
+    const perguntas = e.perguntasDela?.length ? numerar(e.perguntasDela) : null
     const pessoas = [
       ...(e.nomeDele ? [{ name: e.nomeDele, birthDate: e.nascimentoDele ?? "", relation: "" }] : []),
       ...(e.dupla && e.nomeOutro ? [{ name: e.nomeOutro, birthDate: "", relation: "" }] : []),
@@ -308,12 +330,13 @@ export async function agendar(chat: { userId: string; phone: string }, e: Estado
         data: {
           userId, clientId: cliente.id, serviceId: servico.id, type: "INTERNAL",
           topicsAddressed: motivo ? `[${dia}] ${motivo}` : null,
+          clientQuestions: perguntas ? `[${dia}] ${perguntas}` : null,
           involvedPeople: pessoas,
         },
       })
-    } else if (!teste && (motivo || pessoas.length)) {
+    } else if (!teste && (motivo || perguntas || pessoas.length)) {
       // Já tinha ficha: uma ficha por dia, então o atendimento entra na do dia dele
-      await guardarNaFichaDoDia(tx, { userId, clientId: cliente.id, label: dateLabelBR(inicio), serviceId: servico.id, motivo, pessoas })
+      await guardarNaFichaDoDia(tx, { userId, clientId: cliente.id, label: dateLabelBR(inicio), serviceId: servico.id, motivo, perguntas, pessoas })
     }
     return apt.id
   }, { timeout: 15_000 })

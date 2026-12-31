@@ -1392,12 +1392,44 @@ export function responder(antes: Estado, chegaram: Entrada[], c: Contexto): Said
   const recebidas = chegaram.map((e) => ({ ...e, texto: antes.passo === "horario" && antes.horario && /^t[aá]+[.! ]*$/i.test(e.texto.trim()) ? "sim" : desesticar(e.texto) }))
   const parceira = lerParceira(normalizar(recebidas.map((e) => e.texto).join(" ")))
   const anterior = parceira === null ? antes : { ...antes, parceira }
-  const r = responderTexto(anterior, recebidas, c)
+  const r = anotarPerguntas(anterior, recebidas, responderTexto(anterior, recebidas, c))
   // Só corrigiu "é ela, não ele": mostra que entendeu, sem repetir pergunta
   if (parceira !== null && parceira !== Boolean(antes.parceira) && !r.mensagens.length && !["inicio", "humano", "fim"].includes(r.estado.passo) && !r.estado.soComprovante) {
     return { ...r, mensagens: [parceira ? "Claro, amiga, sem problema nenhum! Me conta dela então 🥰" : "Ah, entendi, meu bem! É ele então."] }
   }
   return r
+}
+
+const SOBRE_ELES = /\b(ele|ela|dele|dela|nos|gente|nossa|nosso|relacao|relacionamento|casamento|namoro|meu (ex|marido|namorado)|minha (ex|esposa|namorada))\b/
+const E_PERGUNTA = /\?|^(sera( que)?|quero saber|queria saber|gostaria de saber|saber|se (ele|ela|a gente|nos|vou|vamos)|o que (ele|ela)|por ?que (ele|ela)|quando (ele|ela|a gente|nos|vamos)|como (ele|ela)|quem|qual)\b/
+const NAO_E_DA_LEITURA = /\b(leituras?|tiragem|per+guntas?|fotos?|nome|nascimento|data|pix|link|valor|preco|quanto (e|custa|fica|sai)|custa|horarios?|precisa|online|comprovante|cartas?|pag\w+|videos?|audios?|chave|agend\w+|marcar|desconto|descubra|responde|(fica|ficar|sai|ta|esta) pronta|demora|sabendo|descobrir)\b/
+
+/** As perguntas que a pessoa quer na leitura, como ela escreveu: "será que ele volta?", "1. ele me ama". */
+export function perguntasDaLeitura(texto: string): string[] {
+  const linhas = texto.split(/\n+|(?<=\?)\s+/).map((x) => x.trim()).filter((x) => x.length >= 6 && x.length <= 300)
+  const numeradas = linhas.filter((x) => /^\d{1,2}\s*[-.)]\s*[a-zà-ú]/i.test(x)).length
+  return linhas.filter((x) => {
+    const n = normalizar(x.replace(/^\d{1,2}\s*[-.)]\s*/, "")).replace(/^((oi+e?|ola|e|ai|entao|mas|tipo|amor|amiga|bom dia|boa (tarde|noite))[ ,!.]+)+/, "")
+    const numerada = numeradas >= 2 && /^\d{1,2}\s*[-.)]/.test(x)
+    return !DATA.test(n) && (SOBRE_ELES.test(n) || /\b(sera que|quando) (eu )?(vou|vamos)\b/.test(n)) && (numerada || E_PERGUNTA.test(n)) && !NAO_E_DA_LEITURA.test(n)
+  }).map((x) => x.replace(/^\d{1,2}\s*[-.)]\s*/, ""))
+}
+
+/** Junta as novas, sem repetir o que já estava anotado. */
+export function juntarPerguntas(antes: string[], novas: string[]): string[] {
+  const limpa = (x: string) => normalizar(x).replace(/[^a-z0-9 ]/g, "").trim()
+  const r = [...antes]
+  for (const x of novas) if (!r.some((y) => limpa(y).includes(limpa(x)))) r.push(x)
+  return r.slice(-20)
+}
+
+/** Qualquer pergunta sobre eles, em qualquer ponto da conversa, fica anotada para a ficha. Não muda a resposta. */
+function anotarPerguntas(anterior: Estado, recebidas: Entrada[], r: Saida): Saida {
+  if (["inicio", "humano", "fim"].includes(anterior.passo)) return r
+  const novas = recebidas.flatMap((x) => perguntasDaLeitura(x.texto))
+  if (!novas.length) return r
+  const duvidas = r.estado.duvidas?.filter((d) => !perguntasDaLeitura(d).length)
+  return { ...r, estado: { ...r.estado, perguntasDela: juntarPerguntas(r.estado.perguntasDela ?? [], novas), duvidas: duvidas?.length ? duvidas : undefined } }
 }
 
 function responderTexto(anterior: Estado, recebidas: Entrada[], c: Contexto): Saida {

@@ -1,7 +1,7 @@
 // @ts-nocheck
 // Simula conversas do bot sem WhatsApp nem banco: node --experimental-strip-types scripts/simular-bot.mts
 import { jeitoDela, mesmaFrase } from "../src/lib/bot-jeito.ts"
-import { desesticar, lerParceira, separarMotivo, ehMadrugada, valorPerguntado, aindaMandar, separar, esperaMs, arrumarData, normalizar, diaBsb, diasCheios, responder, lembrete, horariosLivres, totalDe, type Estado, type Entrada, type Contexto } from "../src/lib/bot-fluxo.ts"
+import { perguntasDaLeitura, desesticar, lerParceira, separarMotivo, ehMadrugada, valorPerguntado, aindaMandar, separar, esperaMs, arrumarData, normalizar, diaBsb, diasCheios, responder, lembrete, horariosLivres, totalDe, type Estado, type Entrada, type Contexto } from "../src/lib/bot-fluxo.ts"
 
 const exp = [0, 1, 2, 3, 4, 5, 6].map((d) => d === 0
   ? { dayOfWeek: 0, startTime: "14:00", endTime: "18:30", active: true, lunchStart: null, lunchEnd: null }
@@ -1067,6 +1067,19 @@ ok("nunca oferece fora do expediente", livres.every((d) => { const b = new Date(
   }
   ok("é agora? depois da chave", conversa([...etapas.comprovante, "é agora?"]).ultimas.join() === E)
   ok("pix agora ou na hora já segue no pix", conversa([...ate, "faço o pix agora ou na hora?"]).estado.passo === "horario" && conversa([...ate, "faço o pix agora ou na hora?", "pode ser"]).ultimas.includes("<CHAVE>"))
+}
+
+{ // 31/12: toda pergunta personalizada fica anotada, em qualquer etapa
+  const q = (x: string) => perguntasDaLeitura(x)
+  for (const f of ["Será que ele volta?", "quero saber se ele me ama", "ele tá com outra?", "o que ele sente por mim", "A gente vai casar?", "quando ele vai me procurar?", "Bom dia, ele pensa em mim?", "será que vou casar?"]) ok("é pergunta: " + f, q(f).length === 1, q(f))
+  for (const f of ["quanto custa?", "ela é por vídeo?", "e o nome dele precisa?", "ele vai ficar sabendo?", "tem horário hoje?", "somos casados", "ele sumiu faz 2 meses", "é agora ou na hora?", "quando ela fica pronta?", "Carlos 03/02/1988", "ela demora?", "faço o pix pra ele?", "quem é flávia?"]) ok("não é pergunta da leitura: " + f, q(f).length === 0, q(f))
+  ok("lista numerada", q("1- ele me ama\n2- ele tem outra pessoa\n3) a gente volta").join("|") === "ele me ama|ele tem outra pessoa|a gente volta", q("1- ele me ama\n2- ele tem outra pessoa\n3) a gente volta"))
+  ok("duas na mesma linha", q("ele me ama? ele vai voltar?").length === 2)
+  for (const [nome, p] of Object.entries({ formato: [oi], dados: [oi, "1"], horario: [...ate, "pix"], comprovante: [...ate, "pix", "pode ser"] })) {
+    const e = conversa([...p, "será que ele volta pra mim?", "será que ele volta pra mim?"]).estado
+    ok("anota em " + nome, e.perguntasDela?.join("|") === "será que ele volta pra mim?" && !e.duvidas, [e.perguntasDela, e.duvidas])
+  }
+  ok("chega até o agendamento", conversa([...ate, "ele tem outra?", "pix", "pode ser", img]).estado.perguntasDela?.join() === "ele tem outra?")
 }
 
 console.log(falhas ? `\n${falhas} falha(s)` : "\nTudo certo")
