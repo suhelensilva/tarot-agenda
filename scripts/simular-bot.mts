@@ -234,7 +234,7 @@ ok("valor de cara", conversa(["Oi, qual o valor da Além dos Sentimentos?"]).ult
   ok("pix antes da hora não pergunta de novo", h.ultimas[0].includes("hoje às 11h30") && vezes(h, "Qual forma") === 0, h.tudo.slice(4))
   ok("dados pela metade no formato", tudo("2, Bruna 10/05/1990").ultimas[0].includes("também do seu sobrenome"), tudo("2, Bruna 10/05/1990").ultimas)
   const cobra = conversa([...ate, "<3min>"])
-  ok("dados completos cobra o pagamento", cobra.ultimas[0] === "Meu bem, deixa eu te perguntar, qual forma de pagamento você prefere?\nLink de pagamento ou Pix?", cobra.ultimas)
+  ok("dados completos cobra o pagamento", cobra.ultimas[0] === "Entendi, meu bem. Só faltou a forma de pagamento. Qual você prefere, link de pagamento ou Pix?", cobra.ultimas)
   ok("lembrete: no jeito dela sai igual", jeitoDela({ mensagens: cobra.ultimas, estado: cobra.estado }, cobra.estado).mensagens[0] === cobra.ultimas[0])
   for (const [f, quer] of [["1", "link"], ["o primeiro", "link"], ["2", "pix"], ["pix", "pix"], ["link", "link"], ["pode ser", "pix"]]) {
     const x = conversa([...ate, "<3min>", f])
@@ -1002,10 +1002,16 @@ ok("nunca oferece fora do expediente", livres.every((d) => { const b = new Date(
 }
 { // 28/12: o jeito dela. A frase muda, a regra não
   const j = (ms: string[], e = {}) => jeitoDela({ mensagens: ms, estado: { passo: "formato" } }, { passo: "formato", ...e })
-  ok("jeito: hoje não", j(["Não temos para hoje, meu bem. O próximo horário disponível é amanhã, terça-feira, às 15h30.", "Você prefere foto e áudio ou vídeos?"]).mensagens.join("|") === "Hoje não, meu bem. Tenho para amanhã às 15h30.|Se der para você, me diz qual dos dois formatos prefere, que a gente já deixa reservado, tá?", j(["Não temos para hoje, meu bem. O próximo horário disponível é amanhã, terça-feira, às 15h30."]).mensagens)
+  ok("jeito: hoje não", j(["Não temos para hoje, meu bem. O próximo horário disponível é amanhã, terça-feira, às 15h30.", "Você prefere foto e áudio ou vídeos?"]).mensagens.join("|") === "Hoje não, meu bem. Tenho para amanhã às 15h30.|Se der para você, me diz se prefere foto e áudio ou vídeo, que a gente já deixa reservado, tá?", j(["Não temos para hoje, meu bem. O próximo horário disponível é amanhã, terça-feira, às 15h30."]).mensagens)
   ok("jeito: data curta", j(["Tenho sexta-feira, dia 01/01, às 14h e domingo, dia 03/01, às 15h."]).mensagens[0] === "Tenho sexta, dia 1º, às 14h e domingo, dia 3, às 15h.", j(["Tenho sexta-feira, dia 01/01, às 14h e domingo, dia 03/01, às 15h."]).mensagens)
   ok("jeito: meu bem uma vez sim, outra não", j(["Claro, meu bem!", "Sim, meu bem!"]).mensagens.join() === "Claro, meu bem!,Sim!" && j(["Claro, meu bem!"], { trato: true }).mensagens[0] === "Claro!", j(["Claro, meu bem!", "Sim, meu bem!"]).mensagens)
   const cvv = "Meu bem, li o que você escreveu, meu bem. CVV, no 188."; ok("jeito: não mexe no CVV", j([cvv], { trato: true }).mensagens[0] === cvv, "")
+  {
+    const fonte = ["Me conta: você quer seguir com a Além dos Sentimentos ou gostou mais de outra?", "Enquanto isso, me diz: você prefere foto e áudio ou vídeos?", "Para confirmar o seu agendamento, só preciso que você me mande também o seu nome completo, tá bom? E me diz também: você prefere foto e áudio ou vídeos?", "Enquanto isso, me conta: o que vocês são hoje? Namorados, casados?", "Só falta o seu nome completo, meu bem, para eu confirmar o seu agendamento.", "Eu entendo a tua frustração, meu bem, mas para hoje não tem mesmo.", "Na maioria das vezes a leitura fica pronta em até 3 horas, meu bem.", "Meu bem, esse horário acabou de ser preenchido. ", "Tem certeza que deseja trocar o horário para mais tarde?", "Você prefere foto e áudio ou vídeos?"]
+    for (const f of fonte) { const m = j([f]).mensagens[0]; ok("jeito: sem cara de robô: " + f, m !== f && !/(me conta|me diz|me diz também): |formatos|frustração|agendamento|preenchido|deseja/.test(m), m) }
+    const pede = "Entendi, meu bem. Só faltou a forma de pagamento. Qual você prefere, link de pagamento ou Pix?"
+    ok("jeito: frase do pagamento intacta", j([pede], { trato: true }).mensagens[0] === pede, "")
+  }
   ok("jeito: chave intacta", j(["43655746000146"]).mensagens[0] === "43655746000146", "")
   ok("jeito: mesma frase", mesmaFrase("O mais cedo que eu tenho é hoje às 17h, meu bem.", "O mais cedo que eu tenho é hoje às 17h.") && mesmaFrase("Perfeito, meu bem! Já anotei.", "Tá bom! Já anotei.") && !mesmaFrase("Tenho às 14h.", "Tenho às 15h."), "")
 }

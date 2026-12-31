@@ -2041,8 +2041,10 @@ export function lembrete(estado: Estado): Saida {
   if (!estado.pagamento && (estado.nome || estado.temData) && faltaDados(estado) && !estado.pediuDados) {
     return { mensagens: [`Me manda ${faltaDados(estado)}, meu bem?`], estado: { ...estado, pediuDados: 1 } }
   }
+  // As palavras dela (30/12). Com os dados na mão, responde a eles em vez de perguntar do nada
+  const cobra = estado.nome || estado.temData ? "Entendi, meu bem. Só faltou a forma de pagamento. Qual você prefere, link de pagamento ou Pix?" : `Meu bem, deixa eu te perguntar, ${FORMA_LEMBRETE.replace("Qual", "qual")}`
   return {
-    mensagens: [estado.pagamento && faltaDados(estado) ? `Me manda ${faltaDados(estado)}, meu bem?` : `Meu bem, deixa eu te perguntar, ${FORMA_LEMBRETE.replace("Qual", "qual")}`],
+    mensagens: [estado.pagamento && faltaDados(estado) ? `Me manda ${faltaDados(estado)}, meu bem?` : cobra],
     estado: { ...estado, lembrou: true },
   }
 }
