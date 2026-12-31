@@ -1149,6 +1149,31 @@ function confirmacao(t: string, e: Estado, c: Contexto): Saida | null {
 const QUANDO_PAGA = "(amanha|depois|mais tarde|outro dia|dia \\d{1,2}|segunda|terca|quarta|quinta|sexta|sabado|domingo|semana que vem|mes que vem|quando (eu )?receber|a noite|no fim do dia)"
 const PAGA_DEPOIS = new RegExp(`\\b(pago|pagar|pagaria|pagamento|faco o pix|fazer o pix|mando o pix)\\b.{0,20}\\b${QUANDO_PAGA}\\b|\\b(so )?(recebo|vou receber|entra dinheiro|cai (o )?(meu )?(salario|pagamento))\\b.{0,15}\\b${QUANDO_PAGA}\\b|\\bquando (eu )?receber\\b.{0,20}\\b(pago|faco|chamo|volto)\\b|\\b(amanha|depois|mais tarde|a noite) (eu )?(pago|faco o pix|te pago)\\b`)
 
+// "aí faço o pix agora ou na hora?", "é agora ou na hora do agendamento?", "tenho que pagar agora?"
+const PAGAR = /\b(pago|paga|pagar|pagaria|pagamento|pix|deposit\w+|transfiro|transferir|transferencia)\b/
+const NA_HORA = "(?:na hora|no dia|no horario|no momento|quando (?:for|chegar|voce|vc|tu|comecar))"
+const AGORA_OU_NA_HORA = new RegExp(`\\b(?:agora|ja|antes|hoje)\\b.{0,15}\\bou\\b.{0,20}\\b${NA_HORA}\\b|\\b${NA_HORA}\\b.{0,25}\\bou\\b.{0,15}\\b(?:agora|ja|antes|hoje)\\b`)
+const SO_AGORA_OU_NA_HORA = new RegExp(`^(?:mas |ai |entao |e )*(?:(?:e|eh|seria|tem que ser|tenho que fazer|faco|mando|envio) )?(?:isso )?(?:(?:pra|para) )?(?:agora|ja)( mesmo)?,? ou (?:so |e )?${NA_HORA}\\b`)
+const PAGAR_QUANDO = new RegExp(`\\b(?:agora|adiantado|antecipado|${NA_HORA})\\b`)
+
+/** Quer saber se paga agora ou só na hora do atendimento: é agora, porque o comprovante é que reserva. */
+function quandoPaga(t: string, e: Estado, c: Contexto): Saida | null {
+  if (t.length > 110 || e.recebeu || /\b(ele|ela|dele|dela|paguei)\b/.test(t)) return null
+  const pagar = PAGAR.test(t)
+  const duvida = (pagar && AGORA_OU_NA_HORA.test(t)) || SO_AGORA_OU_NA_HORA.test(t) || (e.passo === "comprovante" && /^(mas |ai |entao |e )*(e |eh )?(pra |para )?(agora|ja)( mesmo)? ?\?+$/.test(t))
+  const pergunta = t.includes("?") || /\b(tenho que|tem que|preciso|precisa|posso)\b/.test(t)
+  if (!duvida && !(pagar && pergunta && PAGAR_QUANDO.test(t))) return null
+  const msg = !duvida && /\b(posso|pode|da (pra|para))\b.{0,25}\bagora\b/.test(t)
+    ? "Pode sim, meu bem! É com o comprovante que eu reservo o seu horário."
+    : "É agora, meu bem, porque eu preciso do comprovante para reservar o seu horário, tá?"
+  // Já disse que é no Pix: responde e segue daí, sem perguntar de novo a forma de pagamento
+  if (PIX.test(t) && (e.pagamento === "link" || (!e.pagamento && (e.passo === "formato" || e.passo === "dados")))) {
+    const r = decidir(e, [{ texto: "pix", tipo: "texto" }], c)
+    if (r.estado.passo !== "humano") return { ...r, mensagens: [msg, ...r.mensagens.map((m, i) => i ? m : m.replace(/^Perfeito(, meu bem)?! (Pode ser no Pix, sim\. )?/, ""))] }
+  }
+  return e.passo === "comprovante" ? soDizer(msg, e) : dizerEVoltar(msg, e, c)
+}
+
 const cap = (x: string) => x[0].toUpperCase() + x.slice(1)
 
 /** Perguntas que aparecem em qualquer ponto e não mudam o roteiro. */
@@ -1161,6 +1186,8 @@ function perguntaSolta(t: string, e: Estado, c: Contexto): Saida | null {
       : "Na foto e áudio, eu te mando a foto das cartas e explico tudo por áudio. Nos vídeos, você vê as cartas enquanto eu explico."
     return dizerEVoltar(`Sim, amor! Sou eu que respondo as ${L(e).qtd * (e.dupla ? 2 : 1) + (e.extras ?? 0)} perguntas. ${comoVem}`, e, c)
   }
+  const quando = quandoPaga(t, e, c)
+  if (quando) return quando
   const sim = confirmacao(t, e, c)
   if (sim) return sim
   // Nome que aparece no Pix

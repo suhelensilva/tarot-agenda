@@ -1057,6 +1057,18 @@ ok("nunca oferece fora do expediente", livres.every((d) => { const b = new Date(
   const inf = conversa([oi, "obrigada pela informação"], false, semHoje); ok("obrigada pela informação encerra", inf.ultimas.join() === TCHAU, inf.ultimas)
 }
 
+{ // 31/12: "faço o pix agora ou na hora?" recebia o horário de novo, ou ficava sem resposta
+  const E = "É agora, meu bem, porque eu preciso do comprovante para reservar o seu horário, tá?"
+  const etapas = { formato: [oi], dados: ate, horario: [...ate, "pix"], comprovante: [...ate, "pix", "pode ser"] }
+  for (const [nome, p] of Object.entries(etapas)) {
+    for (const f of ["ai faco o pix agora ou na hora ?", "é agora ou na hora do agendamento?", "pago agora ou no dia?", "o pagamento é na hora do agendamento?", "tenho que pagar agora", "posso pagar na hora?", "é pra pagar agora ou na hora da leitura", "na hora ou já faço o pix?"]) { const r = conversa([...p, f]); ok(`${nome}: quando paga: ${f}`, r.ultimas[0] === E && r.estado.passo !== "humano" && (nome === "comprovante" ? r.ultimas.length === 1 : r.ultimas.length === 2), [r.ultimas, r.estado.passo]) }
+    const g = conversa([...p, "posso pagar agora?"]); ok(nome + ": posso pagar agora", g.ultimas[0].startsWith("Pode sim, meu bem!"), g.ultimas)
+    for (const f of ["vou pagar agora", "faço o pix agora", "a leitura é agora ou na hora marcada?", "ele pagou na hora?", "quero agora", "paguei agora"]) { const r = conversa([...p, f]); ok(`${nome}: não é dúvida de quando paga: ${f}`, r.ultimas[0] !== E, r.ultimas) }
+  }
+  ok("é agora? depois da chave", conversa([...etapas.comprovante, "é agora?"]).ultimas.join() === E)
+  ok("pix agora ou na hora já segue no pix", conversa([...ate, "faço o pix agora ou na hora?"]).estado.passo === "horario" && conversa([...ate, "faço o pix agora ou na hora?", "pode ser"]).ultimas.includes("<CHAVE>"))
+}
+
 console.log(falhas ? `\n${falhas} falha(s)` : "\nTudo certo")
 console.log("SITUACOES: " + total)
 process.exit(falhas ? 1 : 0)
