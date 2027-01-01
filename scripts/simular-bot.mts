@@ -42,6 +42,9 @@ const oi = "Oi, posso saber mais informações sobre a Além dos Sentimentos?"
 // Conversa inteira, impressa para ler
 conversa([oi, "foto e áudio", "Bruna Souza 10/05/1990", "ele é Carlos, 03/02/1988. somos namorados", "<3min>", "pix", "não posso, tem de tarde?", "pode ser", img], true)
 
+// Botões da página dos mapas do site: é com ela
+for (const m of ["Mapa Numerológico Completo", "Mapa Astral 2027", "Mapa Astral Completo"]) ok("mapa: " + m, conversa([`Oi, Suelen! Quero o *${m}* 💖`]).estado.motivo === "quer outra leitura")
+
 // Escolha do formato
 for (const f of ["1", "Foto e áudio", "foto e audio", "fotos", "áudio", "a primeira", "o um", "pode ser o 1", "não quero vídeo"]) ok("foto: " + f, conversa([oi, f]).estado.formato === "Foto e áudio")
 for (const f of ["2", "Vídeos", "video", "vidio", "o de vídeo", "segunda", "pode ser o 2", "prefiro vídeo gravado", "uma leitura em vídeo"]) ok("video: " + f, conversa([oi, f]).estado.formato === "Vídeo gravado")

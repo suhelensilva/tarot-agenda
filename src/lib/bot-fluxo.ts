@@ -799,7 +799,7 @@ export function lerLeitura(texto: string): LeituraId | "outra" | null {
   const achou = [
     /\balem d[oe]s? sentimentos?\b|\b(a|leitura|tiragem) d(os|as|e) sentimentos?\b|\b(6|seis) perguntas\b|\b(a|leitura|tiragem) de (r\$ ?)?97\b/.test(t) && "alem",
     /\bintenc(oes|ao) d[oea] (love|amor)\b|\blove\b|\b(3|tres) perguntas\b|\b(a|leitura|tiragem) de (r\$ ?)?(49|39|29)([,.]90)?\b/.test(t) && "love",
-    /\bsintonia d[oe] amor\b|\bmapa (do amor|astral)\b/.test(t) && "outra",
+    /\bsintonia d[oe] amor\b|\bmapa (do amor|astral|numerologico)\b/.test(t) && "outra",
   ].filter(Boolean) as (LeituraId | "outra")[]
   return achou.length === 1 ? achou[0] : null
 }
