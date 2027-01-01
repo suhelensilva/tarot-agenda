@@ -2,10 +2,10 @@
 
 export const LOYALTY_TOTAL = 10
 /**
- * Carimbo em que a cliente está -> % de desconto na próxima leitura.
- * Os mesmos números estão desenhados nas imagens (5ª e 10ª bolinha): mudou aqui, trocar as artes no Perfil.
+ * Carimbo em que a cliente está -> bônus na próxima leitura (01/01/2027: o do 5º deixou de ser 20% e virou pergunta extra).
+ * Os mesmos bônus estão desenhados nas imagens (5ª e 10ª bolinha): mudou aqui, trocar as artes no Perfil.
  */
-export const LOYALTY_DISCOUNTS: Record<number, number> = { 4: 20, 9: 30 }
+export const LOYALTY_BONUS: Record<number, string> = { 4: "1 pergunta extra", 9: "30% de desconto" }
 
 // Texto pedido por ela (06/12): sem nome da cliente e sem "obrigada pela leitura"
 export const DEFAULT_LOYALTY_MESSAGE = "Aqui, meu bem 🌹"
@@ -37,8 +37,8 @@ export function loyaltyCaption(
 ) {
   const first = clientName.trim().split(/\s+/)[0] ?? ""
   let text = (opts.message?.trim() || DEFAULT_LOYALTY_MESSAGE)
-  const discount = LOYALTY_DISCOUNTS[position]
-  if (discount) text += `\nNa sua próxima leitura você ganha ${discount}% de desconto!`
+  const bonus = LOYALTY_BONUS[position]
+  if (bonus) text += `\nNa sua próxima leitura você ganha ${bonus}!`
   const extra10 = opts.message10?.trim() || DEFAULT_LOYALTY_MESSAGE_10
   if (position === LOYALTY_TOTAL && extra10) text += "\n" + extra10
   return text

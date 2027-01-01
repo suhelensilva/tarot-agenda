@@ -4,7 +4,7 @@ import { useMemo, useState } from "react"
 import Link from "next/link"
 import { ChevronDown, Search, Stamp, X } from "lucide-react"
 import { matchesName, normName } from "@/lib/name-search"
-import { LOYALTY_DISCOUNTS } from "@/lib/loyalty"
+import { LOYALTY_BONUS } from "@/lib/loyalty"
 
 export type LoyaltyClient = { id: string; name: string; position: number; thisMonth: boolean }
 
@@ -24,7 +24,7 @@ function shortNames(clients: LoyaltyClient[]) {
 }
 
 function Badge({ position }: { position: number }) {
-  const off = position in LOYALTY_DISCOUNTS
+  const off = position in LOYALTY_BONUS
   return (
     <span className={`w-8 h-8 shrink-0 rounded-lg flex items-center justify-center text-base font-bold ${
       off
@@ -45,9 +45,9 @@ export function LoyaltySummary({ clients }: { clients: LoyaltyClient[] }) {
     const names = shortNames(month)
     const byPosition = new Map<number, LoyaltyClient[]>()
     for (const c of month) byPosition.set(c.position, [...(byPosition.get(c.position) ?? []), c])
-    // Quem tem desconto vem primeiro; depois do cartão mais cheio ao mais vazio
+    // Quem tem bônus vem primeiro; depois do cartão mais cheio ao mais vazio
     const groups = [...byPosition.entries()].sort(([a], [b]) =>
-      Number(b in LOYALTY_DISCOUNTS) - Number(a in LOYALTY_DISCOUNTS) || b - a)
+      Number(b in LOYALTY_BONUS) - Number(a in LOYALTY_BONUS) || b - a)
     return { groups, names, ones: byPosition.get(1)?.length ?? 0 }
   }, [clients])
 
@@ -88,8 +88,8 @@ export function LoyaltySummary({ clients }: { clients: LoyaltyClient[] }) {
               <Badge position={c.position} />
               <span className="min-w-0">
                 <span className="block text-sm text-gray-900 dark:text-white truncate">{c.name}</span>
-                {c.position in LOYALTY_DISCOUNTS && (
-                  <span className="block text-xs font-semibold text-green-600 dark:text-green-400">{LOYALTY_DISCOUNTS[c.position]}% de desconto na próxima leitura</span>
+                {c.position in LOYALTY_BONUS && (
+                  <span className="block text-xs font-semibold text-green-600 dark:text-green-400">{LOYALTY_BONUS[c.position]} na próxima leitura</span>
                 )}
               </span>
             </Link>
@@ -110,8 +110,8 @@ export function LoyaltySummary({ clients }: { clients: LoyaltyClient[] }) {
                       </span>
                     ))}
                   </p>
-                  {position in LOYALTY_DISCOUNTS && (
-                    <p className="text-xs font-semibold text-green-600 dark:text-green-400">{LOYALTY_DISCOUNTS[position]}% de desconto na próxima leitura</p>
+                  {position in LOYALTY_BONUS && (
+                    <p className="text-xs font-semibold text-green-600 dark:text-green-400">{LOYALTY_BONUS[position]} na próxima leitura</p>
                   )}
                 </div>
               </div>
