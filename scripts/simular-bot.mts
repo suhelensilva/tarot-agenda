@@ -201,7 +201,7 @@ ok("troca o horário", conversa([...pago, "posso trocar pra amanhã às 15h?"]).
 ok("quer remarcar", conversa([...pago, "preciso mudar o horário", "amanhã às 16h"]).ultimas[0] === "Perfeito, meu bem! Então fica amanhã, terça-feira, às 16h.", conversa([...pago, "preciso mudar o horário", "amanhã às 16h"]).ultimas)
 ok("paguei agora", conversa([...pago, "paguei agora"]).ultimas[0].includes("comprovante"))
 // qual leitura
-const love = "Com a leitura Intenções do Love, você explora os sentimentos. 3 perguntas por apenas R$ 39,90"
+const love = "Com a leitura Intenções do Love, você explora os sentimentos. 3 perguntas por apenas R$ 49"
 const alem = "Na leitura Além dos Sentimentos, utilizo Tarot e Baralho Cigano. De R$120 por apenas R$97."
 const isso = "Quero saber mais sobre isso"
 ok("isso + anúncio Além", conversa([isso], false, { ...c, anuncio: alem }).ultimas.length === 4)
@@ -446,21 +446,21 @@ ok("não troca ao dizer quando paga", conversa([...ate, "pix", "sim", "pago aman
 }
 
 { // as duas leituras
-  const l39 = { livres: livres.slice(2), link: { url: "<LINK39>", valor: 42 } }
+  const l39 = { livres: livres.slice(2), link: { url: "<LINK39>", valor: 55 } }
   const cd: Contexto = { ...c, leituras: { alem: { livres, link: { url: "<LINK97>", valor: 102 } }, love: l39 } }
   const k = (...f: (string | Entrada)[]) => conversa(f, false, cd, true)
   const love = "Oi, quero saber da Intenções do Love", dados = "Bruna Souza 10/05/1990\nnome dele: José Roberto 03/02/1988\nsomos casados"
   const a = k(love)
   ok("love: explica com 3 perguntas", a.tudo[1].includes("Intenções do Love") && a.tudo[1].includes("3 perguntas") && a.estado.leitura === "love" && a.tudo.length === 4, a.tudo)
-  ok("love: valor", k(love, "quanto custa?").ultimas[0] === "Claro, meu bem! Hoje ela está saindo com 40% de desconto, de R$ 60 por R$ 39, as 3 perguntinhas.", k(love, "quanto custa?").ultimas)
-  ok("love: comprovante e desconto juntos", k(love, "1").tudo.some((m) => m.startsWith("Vou precisar também do comprovante de pagamento para estar confirmando seu agendamento.\nEla está saindo com 40% de desconto, de R$ 60 por R$ 39, as 3 perguntinhas.\n")), k(love, "1").tudo)
+  ok("love: valor", k(love, "quanto custa?").ultimas[0] === "Claro, meu bem! Hoje ela está saindo com 25% de desconto, de R$ 66 por R$ 49, as 3 perguntinhas.", k(love, "quanto custa?").ultimas)
+  ok("love: comprovante e desconto juntos", k(love, "1").tudo.some((m) => m.startsWith("Vou precisar também do comprovante de pagamento para estar confirmando seu agendamento.\nEla está saindo com 25% de desconto, de R$ 66 por R$ 49, as 3 perguntinhas.\n")), k(love, "1").tudo)
   ok("love: nunca fala 97 nem 6 perguntas", !/97|6 perguntas|102|120/.test(k(love, "quais são as perguntas?", "como funciona?", "qual a diferença entre foto e vídeo?", "2", dados, "link", "tá caro", "não", "sim", "manda o link de novo", img).tudo.join(" ")), k(love, "quais são as perguntas?", "como funciona?", "2", dados, "link", "tá caro", "não", "sim").tudo)
-  ok("love: link certo", k(love, "1", dados, "link", "sim").ultimas[1] === "<LINK39>" && k(love, "1", dados, "link").ultimas[0].includes("R$ 42"), k(love, "1", dados, "link", "sim").ultimas)
+  ok("love: link certo", k(love, "1", dados, "link", "sim").ultimas[1] === "<LINK39>" && k(love, "1", dados, "link").ultimas[0].includes("R$ 55"), k(love, "1", dados, "link", "sim").ultimas)
   ok("love: pix até o fim", k(love, "1", dados, "pix", "sim", img).estado.passo === "fim")
-  ok("love: caro oferece 39", k(love, "1", dados, "link", "tá caro").ultimas[0].includes("R$ 39"))
+  ok("love: caro oferece 39", k(love, "1", dados, "link", "tá caro").ultimas[0].includes("R$ 49"))
   ok("love: usa os horários dela", new Date(k(love, "1", dados, "pix").estado.horario!).getTime() === l39.livres[0].getTime())
   ok("alem: link certo", k(oi, "1", dados, "link", "sim").ultimas[1] === "<LINK97>")
-  for (const [an, id] of [["O que ele sente, mas não demonstra? Com a leitura Intenções do Love, você explora. 3 perguntas por apenas R$ 39,90", "love"], ["O que as mensagens não dizem? Na leitura Além dos Sentimentos, utilizo Tarot. De R$120 por apenas R$97.", "alem"]] as const) {
+  for (const [an, id] of [["O que ele sente, mas não demonstra? Com a leitura Intenções do Love, você explora. 3 perguntas por apenas R$ 49", "love"], ["O que as mensagens não dizem? Na leitura Além dos Sentimentos, utilizo Tarot. De R$120 por apenas R$97.", "alem"]] as const) {
     for (const f of ["Olá! Quero saber mais sobre isso", "oi", "quanto custa?", "Tenho interesse"]) {
       ok("pelo anúncio: " + id + " " + f, conversa([f], false, { ...cd, anuncio: an }, true).estado.leitura === id)
       const r = responder({ passo: "inicio", anuncio: an }, [{ texto: f, tipo: "texto" }], cd)
@@ -472,11 +472,11 @@ ok("não troca ao dizer quando paga", conversa([...ate, "pix", "sim", "pago aman
   for (const p of [[], ["1"], ["1", dados], ["1", dados, "pix"]]) {
     const n = " (" + p.length + ")"
     const t = k(oi, ...p, "na verdade quero a intenções do love")
-    ok("troca para a de 39" + n, t.estado.leitura === "love" && t.ultimas[0].includes("R$ 39") && t.ultimas.at(-1)!.endsWith("?"), [t.ultimas, t.estado])
+    ok("troca para a de 39" + n, t.estado.leitura === "love" && t.ultimas[0].includes("R$ 49") && t.ultimas.at(-1)!.endsWith("?"), [t.ultimas, t.estado])
     const v = k(love, ...p, "prefiro a além dos sentimentos")
     ok("troca para a de 97" + n, v.estado.leitura === "alem" && v.ultimas[0].includes("R$ 97"), v.ultimas)
     const q = k(oi, ...p, "e a intenções do love, como é?")
-    ok("pergunta da outra" + n, q.estado.leitura === "alem" && q.ultimas[0].includes("R$ 39") && q.ultimas[1] === "Qual das duas você prefere?", q.ultimas)
+    ok("pergunta da outra" + n, q.estado.leitura === "alem" && q.ultimas[0].includes("R$ 49") && q.ultimas[1] === "Qual das duas você prefere?", q.ultimas)
     for (const [f, id] of [["a de 39", "love"], ["a mais barata", "love"], ["a segunda", "love"], ["a além dos sentimentos", "alem"], ["a primeira", "alem"], ["a de 6 perguntas", "alem"]] as const) { const z = k(oi, ...p, "e a intenções do love, como é?", f); ok("escolhe depois" + n + " " + f, z.estado.leitura === id && z.ultimas.at(-1)!.endsWith("?") && !z.estado.motivo, [z.ultimas, z.estado.leitura]) }
   }
   ok("troca guarda os dados", k(oi, "1", dados, "quero a de 39", "pix", "sim").ultimas[1] === "<CHAVE>" && k(oi, "1", dados, "quero a de 39", "link", "sim").ultimas[1] === "<LINK39>", k(oi, "1", dados, "quero a de 39", "pix", "sim").ultimas)
@@ -553,31 +553,31 @@ ok("não troca ao dizer quando paga", conversa([...ate, "pix", "sim", "pago aman
 { // duas Intenções do Love para a mesma pessoa: um atendimento, o dobro do valor e do tempo
   const h = (d: string) => new Date(d + ":00-03:00")
   const um = ["2026-12-29T10:30", "2026-12-29T14:00", "2026-12-30T10:30"].map(h), dois = ["2026-12-30T10:30", "2026-12-30T14:00"].map(h)
-  const cd = { ...c, agora: h("2026-12-28T19:50"), livres: um, leituras: { alem: { livres: um, link: { url: "<L97>", valor: 102 } }, love: { livres: um, link: { url: "<L39>", valor: 42 }, comMais: (_: number, d?: boolean) => (d ? dois : um) } } } as Contexto
+  const cd = { ...c, agora: h("2026-12-28T19:50"), livres: um, leituras: { alem: { livres: um, link: { url: "<L97>", valor: 102 } }, love: { livres: um, link: { url: "<L39>", valor: 55 }, comMais: (_: number, d?: boolean) => (d ? dois : um) } } } as Contexto
   const k = (...f: (string | Entrada)[]) => conversa(f, false, cd, "foto")
   const love = "Oi, quero saber da Intenções do Love", dados = "Marina Souza Prado 14/12/1979\nele Leonardo Reis 11/10/1977\nsomos casados"
-  const OFERTA = "Dá sim, meu bem! Cada leitura fica R$ 39, e as duas ficam R$ 78. Pode ser?"
+  const OFERTA = "Dá sim, meu bem! Cada leitura fica R$ 49, e as duas ficam R$ 98. Pode ser?"
   const onde = { formato: [love], dados: [love, "2"], completo: [love, "2", dados], horario: [love, "2", dados, "pix"], comprovante: [love, "2", dados, "pix", "sim"] }
   for (const [nome, p] of Object.entries(onde)) for (const f of ["dá pra fazer de 2 pessoas ao mesmo tempo?", "quero 2 de 39", "queria duas leituras", "posso fazer para dois homens?", "quero mais uma leitura", "quero fazer duas intenções do love"]) {
     const r = k(...p, f); ok(`duas em ${nome}: ${f}`, r.ultimas.join("|") === OFERTA, r.ultimas)
   }
   for (const [nome, p] of Object.entries(onde)) {
     const r = k(...p, "quero duas leituras", "sim")
-    ok("aceitou as duas: " + nome, r.estado.dupla === true && totalDe(r.estado) === 78 && r.ultimas[0].includes("As duas ficam R$ 78") && !r.ultimas.includes("<L39>"), [r.ultimas, r.estado])
+    ok("aceitou as duas: " + nome, r.estado.dupla === true && totalDe(r.estado) === 98 && r.ultimas[0].includes("As duas ficam R$ 98") && !r.ultimas.includes("<L39>"), [r.ultimas, r.estado])
     const n = k(...p, "quero duas leituras", "não, só uma")
-    ok("ficou com uma: " + nome, !n.estado.dupla && totalDe(n.estado) === 39 && n.ultimas[0] === "Tudo bem, meu bem! Então fica só uma.", n.ultimas)
+    ok("ficou com uma: " + nome, !n.estado.dupla && totalDe(n.estado) === 49 && n.ultimas[0] === "Tudo bem, meu bem! Então fica só uma.", n.ultimas)
     const v = k(...p, "quero duas leituras", "sim", "melhor só uma")
-    ok("voltou para uma: " + nome, !v.estado.dupla && v.ultimas[0].includes("por R$ 39"), v.ultimas)
+    ok("voltou para uma: " + nome, !v.estado.dupla && v.ultimas[0].includes("por R$ 49"), v.ultimas)
   }
   { const r = k(...onde.horario, "quero duas leituras", "sim"); ok("duas: muda para um dia com as duas vagas", r.estado.horario === dois[0].toISOString() && r.ultimas.join().includes("30/12") && !r.ultimas.join().includes("certeza") && r.ultimas.at(-1)!.includes("Pode ser?"), r.ultimas) }
   { const r = k(love, "quero duas leituras", "sim", "2"); ok("duas no começo: pede os dados dos dois uma vez", r.ultimas[0].includes("dos dois também") && !r.tudo.join().includes("das duas pessoas"), r.tudo) }
   { const r = k(...onde.completo, "quero duas leituras", "sim", "Pedro Alves 02/03/1980", "pix", "sim", { texto: "", tipo: "imagem" })
-    ok("duas até o comprovante", r.estado.passo === "fim" && r.estado.nomeBonito === "Marina Souza Prado" && r.estado.nomeDele === "Leonardo Reis" && r.estado.nomeOutro === "Pedro Alves" && r.estado.nascimento === "1979-12-14" && r.estado.nascimentoDele === "1977-10-11" && r.estado.dadosDupla?.join().includes("02/03/1980") === true && totalDe(r.estado) === 78, [r.tudo.slice(-8), r.estado]) }
+    ok("duas até o comprovante", r.estado.passo === "fim" && r.estado.nomeBonito === "Marina Souza Prado" && r.estado.nomeDele === "Leonardo Reis" && r.estado.nomeOutro === "Pedro Alves" && r.estado.nascimento === "1979-12-14" && r.estado.nascimentoDele === "1977-10-11" && r.estado.dadosDupla?.join().includes("02/03/1980") === true && totalDe(r.estado) === 98, [r.tudo.slice(-8), r.estado]) }
   { const r = k(love, "2", "quero duas leituras", "sim", "Leonardo Reis 11/10/1977 e Pedro Alves 02/03/1980", "Marina Souza Prado 14/12/1979")
     ok("os dois antes dela", r.estado.nomeBonito === "Marina Souza Prado" && r.estado.nascimento === "1979-12-14" && r.estado.nomeDele === "Leonardo Reis" && r.estado.nomeOutro === "Pedro Alves", r.estado) }
-  { const r = k(love, "2", dados, "link", "quero duas leituras", "sim"); ok("duas no link: é com ela", r.estado.passo === "humano" && r.ultimas[0].includes("R$ 78, mais o acréscimo"), r.ultimas) }
-  { const r = k("oi, quero duas intenções do love"); ok("duas na primeira mensagem", r.estado.dupla === true && r.ultimas.join().includes("as duas ficam R$ 78"), r.ultimas) }
-  { const r = k(...onde.completo, "quero duas leituras", "sim", "quanto fica?"); ok("duas: valor", r.ultimas[0] === "As duas leituras ficam R$ 78, meu bem.", r.ultimas) }
+  { const r = k(love, "2", dados, "link", "quero duas leituras", "sim"); ok("duas no link: é com ela", r.estado.passo === "humano" && r.ultimas[0].includes("R$ 98, mais o acréscimo"), r.ultimas) }
+  { const r = k("oi, quero duas intenções do love"); ok("duas na primeira mensagem", r.estado.dupla === true && r.ultimas.join().includes("as duas ficam R$ 98"), r.ultimas) }
+  { const r = k(...onde.completo, "quero duas leituras", "sim", "quanto fica?"); ok("duas: valor", r.ultimas[0] === "As duas leituras ficam R$ 98, meu bem.", r.ultimas) }
   for (const f of ["2", "quero o 2", "quero as duas perguntas", "qual a diferença das duas leituras?", "eu gosto de duas pessoas", "faz dois anos que terminamos"]) ok("não é pedido de duas: " + f, !k(love, f).estado.ofereceuDupla && !k(love, f).estado.dupla, k(love, f).ultimas)
   // Limite do dia: 2 vagas. Quem leva duas precisa do dia vazio, e depois fecha o dia
   const d28 = h("2026-12-28T10:00")
@@ -587,7 +587,7 @@ ok("não troca ao dizer quando paga", conversa([...ate, "pix", "sim", "pago aman
 
 { // perguntas a mais: R$ 20 cada
   const l = (link: string, valor: number) => ({ livres, link: { url: link, valor }, comMais: () => livres.slice(3) })
-  const cd: Contexto = { ...c, leituras: { alem: l("<LINK97>", 102), love: l("<LINK39>", 42) } }
+  const cd: Contexto = { ...c, leituras: { alem: l("<LINK97>", 102), love: l("<LINK39>", 55) } }
   const k = (...f: (string | Entrada)[]) => conversa(f, false, cd, "foto")
   const love = "Oi, quero saber da Intenções do Love", dados = "Bruna Souza 10/05/1990\nnome dele: José Roberto 03/02/1988\nsomos casados"
   const QUANTAS = "Dá sim, meu bem! Cada pergunta a mais fica R$ 20. Quantas você quer acrescentar?"
@@ -599,7 +599,7 @@ ok("não troca ao dizer quando paga", conversa([...ate, "pix", "sim", "pago aman
     ok(nome + " aceita", k(...p, "quero mais 2 perguntas", "pode ser").estado.extras === 2)
     const n = k(...p, "posso acrescentar perguntas?", "não, deixa assim"); ok(nome + " desiste", !n.estado.extras && n.ultimas[0] === "Tudo bem, meu bem!" && !n.estado.motivo, [n.ultimas, n.estado.motivo])
   }
-  ok("love com mais 1", k(love, "1", dados, "quero mais uma pergunta", "sim").ultimas[0].includes("Com mais 1 pergunta, fica R$ 59."), k(love, "1", dados, "quero mais uma pergunta", "sim").ultimas)
+  ok("love com mais 1", k(love, "1", dados, "quero mais uma pergunta", "sim").ultimas[0].includes("Com mais 1 pergunta, fica R$ 69."), k(love, "1", dados, "quero mais uma pergunta", "sim").ultimas)
   ok("valor com extras", k(oi, "1", dados, "quero mais 2 perguntas", "sim", "quanto fica?").ultimas[0].includes("R$ 137"))
   ok("extras até o fim", k(oi, "1", dados, "quero mais 2 perguntas", "sim", "pix", "sim", img).estado.passo === "fim" && k(oi, "1", dados, "quero mais 2 perguntas", "sim", "pix", "sim").ultimas[1] === "<CHAVE>", k(oi, "1", dados, "quero mais 2 perguntas", "sim", "pix", "sim").ultimas)
   ok("extras nunca mandam o link com valor antigo", !/LINK97/.test([...k(oi, "1", dados, "quero mais 2 perguntas", "sim", "link").tudo, ...k(oi, "1", dados, "link", "quero mais 2 perguntas", "sim", "sim").tudo].join()))
@@ -776,7 +776,7 @@ ok("nunca oferece fora do expediente", livres.every((d) => { const b = new Date(
 {
   const d = (x: string, ...hs: string[]) => hs.map((h) => new Date(`2026-12-${x}T${h}:00-03:00`))
   const lv = [...d("27", "17:00", "17:30"), ...d("28", "10:30", "14:00", "18:30"), ...d("30", "10:30", "14:00")]
-  const cx = { agora: new Date("2026-12-27T15:10:00-03:00"), horaLocal: 15, foraDoBrasil: false, livres: lv, chavePix: "<CHAVE>", link: { url: "<L97>", valor: 102 }, leituras: { alem: { livres: lv, link: { url: "<L97>", valor: 102 } }, love: { livres: lv, link: { url: "<L39>", valor: 42 } } } } as Contexto
+  const cx = { agora: new Date("2026-12-27T15:10:00-03:00"), horaLocal: 15, foraDoBrasil: false, livres: lv, chavePix: "<CHAVE>", link: { url: "<L97>", valor: 102 }, leituras: { alem: { livres: lv, link: { url: "<L97>", valor: 102 } }, love: { livres: lv, link: { url: "<L39>", valor: 55 } } } } as Contexto
   const fala = (...fs: string[]) => {
     let e: Estado = { passo: "inicio" }, u: string[] = []
     for (const f of ["Quero saber da Além dos Sentimentos", ...fs]) {
@@ -801,7 +801,7 @@ ok("nunca oferece fora do expediente", livres.every((d) => { const b = new Date(
   for (const f of ["podeser", "deu erro", "manda de novo", "pago", "nenhum", "oi, voltei"]) campo("não é nome: " + f, "nome", undefined, "1", f)
   campo("leitura para a filha", "nomeBonito", "Julia Martins", "é pra minha filha, posso?", "2", "o nome dela é Julia Martins 03/04/2001 e ele Kevin Souza 05/06/2000")
   campo("leitura para a filha: ele", "nomeDele", "Kevin Souza", "é pra minha filha, posso?", "2", "o nome dela é Julia Martins 03/04/2001 e ele Kevin Souza 05/06/2000")
-  tem("caro oferece a de 39", "R$ 39", "tá caro")
+  tem("caro oferece a de 39", "R$ 49", "tá caro")
   campo("caro aceita a de 39", "leitura", "love", "tá caro", "quero")
   tem("caro recusa a de 39", "fico à disposição", "tá caro", "não")
   tem("voltou", "Que bom que você voltou", "vou pensar", "oi, voltei, quero fazer")
@@ -890,7 +890,7 @@ ok("nunca oferece fora do expediente", livres.every((d) => { const b = new Date(
     for (const tipo of ["imagem", "documento"] as const) { const r = responder(so, [{ texto: "", tipo }], cx); ok("só comprovante: confirma e termina: " + tipo, r.estado.passo === "fim" && r.mensagens.length === 2, r.mensagens.join("|") + r.estado.passo) }
   }
   {
-    const g = "As duas são com tarot e baralho cigano, meu bem. A Além dos Sentimentos tem 6 perguntas e sai por R$ 97. A Intenções do Love tem 3 perguntas e sai por R$ 39."
+    const g = "As duas são com tarot e baralho cigano, meu bem. A Além dos Sentimentos tem 6 perguntas e sai por R$ 97. A Intenções do Love tem 3 perguntas e sai por R$ 49."
     ok("divide mensagem grande", separar(g).length === 2 && separar(g).join(" ") === g, separar(g))
     ok("não divide a pequena", separar("Tenho horário amanhã, às 17h. Pode ser?").length === 1)
     ok("lista e link inteiros", separar("1. a\n" + g).length === 1 && separar(g + " https://x.com").length === 1)
@@ -916,7 +916,7 @@ ok("nunca oferece fora do expediente", livres.every((d) => { const b = new Date(
     ok("3 no dia lota, 2 não", cheios.has("2026-12-28") && diasCheios(["2026-12-28T10:30", "2026-12-28T11:15"].map(h), 3).size === 0)
     const todos = ["2026-12-28T16:00", "2026-12-28T18:00", "2026-12-29T10:30", "2026-12-29T14:00", "2026-12-30T10:30"].map(h)
     const love = todos.filter((d) => !cheios.has(diaBsb(d)))
-    const cc = { ...cx, agora: h("2026-12-27T19:50"), livres: todos, leituras: { alem: { livres: todos, link: null }, love: { livres: love, link: { url: "<L39>", valor: 42 } } } } as Contexto
+    const cc = { ...cx, agora: h("2026-12-27T19:50"), livres: todos, leituras: { alem: { livres: todos, link: null }, love: { livres: love, link: { url: "<L39>", valor: 55 } } } } as Contexto
     const s = (...fs: string[]) => { let e: Estado = { passo: "inicio" }; const m: string[] = []; for (const f of ["Quero saber da Intenções do Love", "2", "Marina Souza Prado 14/12/1979 ele Leonardo Reis 11/10/1977 casados", "pix", ...fs]) { const r = responder(e, [{ texto: f, tipo: "texto" }], cc); e = r.estado; m.push(r.mensagens.join("|")) } return { e, m: m.slice(4), u: m.at(-1)! } }
     ok("dia lotado: oferece terça", s().e.horario === h("2026-12-29T10:30").toISOString())
     for (const f of [["tem amanhã?", "mas não tem mesmo amanhã?", "nem um encaixe amanhã?"], ["preciso para amanhã, é urgente", "não, só amanhã", "amanhã não dá mesmo?"]]) {
@@ -971,8 +971,10 @@ ok("nunca oferece fora do expediente", livres.every((d) => { const b = new Date(
   ok("valor no link", v("link", "sim", "é 102?").startsWith("Isso, meu bem, é R$ 102 mesmo.|Pode pagar nesse link"), v("link", "sim", "é 102?"))
   ok("97 no link", v("link", "sim", "não é 97?").startsWith("No Pix é R$ 97, meu bem. No link fica R$ 102"), v("link", "sim", "não é 97?"))
   ok("valor antes da chave volta ao horário", v("pix", "é 97?").startsWith("Isso, meu bem, é R$ 97 mesmo.|") && v("pix", "é 97?").includes("Posso deixar"), v("pix", "é 97?"))
-  const love = conversa(["Oi, quero saber da Intenções do Love", "2", "Bruna Souza 10/05/1990", "pix", "sim", "É 39,00?"], false, { ...cl, leituras: { alem: { livres, link: null }, love: { livres, link: null } } } as Contexto)
-  ok("confirma os 39", love.ultimas[0] === "Isso, meu bem, é R$ 39 mesmo.", love.ultimas)
+  const love = conversa(["Oi, quero saber da Intenções do Love", "2", "Bruna Souza 10/05/1990", "pix", "sim", "É 49,00?"], false, { ...cl, leituras: { alem: { livres, link: null }, love: { livres, link: null } } } as Contexto)
+  ok("anúncio antigo de 39: diz o valor de agora", conversa(["Oi, quero saber da Intenções do Love", "2", "Bruna Souza 10/05/1990", "pix", "sim", "não é 39?"], false, { ...cl, leituras: { alem: { livres, link: null }, love: { livres, link: null } } } as Contexto).ultimas[0] === "O valor é R$ 49, meu bem.")
+  for (const f of ["a de 49", "a leitura de 49", "a de 39"]) ok("lê a Love: " + f, conversa(["oi, quero saber da Além dos Sentimentos", "2", "quero " + f], false, { ...cl, leituras: { alem: { livres, link: null }, love: { livres, link: null } } } as Contexto).estado.leitura === "love")
+  ok("confirma os 49", love.ultimas[0] === "Isso, meu bem, é R$ 49 mesmo.", love.ultimas)
   for (const f of ["tem às 14?", "tenho 39 anos, pode?", "ele tem 39?", "10/05/1997", "às 10:30?", "é 3?"]) ok("não é valor: " + f, valorPerguntado(normalizar(f)) === null)
   ok("tem que agendar?", conversa([oi, "se for por foto e video tem que agendar horario tambem?"]).ultimas[0].startsWith("Sim, meu bem, mas é só para eu iniciar"), conversa([oi, "se for por foto e video tem que agendar horario tambem?"]).ultimas)
 }

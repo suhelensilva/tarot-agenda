@@ -10,7 +10,7 @@ const livres = [...dia("27", "17:00", "17:30"), ...dia("28", "10:30", "11:00", "
 const love = [...dia("27", "17:00", "17:30", "18:00"), ...dia("28", "10:30", "11:00", "14:00", "15:30", "17:00", "18:30"), ...dia("29", "10:30", "14:00")]
 const c: Contexto = {
   agora: new Date("2026-12-27T15:10:00-03:00"), horaLocal: 15, foraDoBrasil: false, livres, chavePix: "<CHAVE PIX>", link: { url: "<LINK 97>", valor: 102 },
-  leituras: { alem: { livres, link: { url: "<LINK 97>", valor: 102 } }, love: { livres: love, link: { url: "<LINK 39>", valor: 42 } } },
+  leituras: { alem: { livres, link: { url: "<LINK 97>", valor: 102 } }, love: { livres: love, link: { url: "<LINK 39>", valor: 55 } } },
 }
 const IMG = "[foto]"
 const A = "Olá! Quero saber mais sobre a leitura Além dos Sentimentos", V = "Olá, tenho interesse na Intenções do Love"

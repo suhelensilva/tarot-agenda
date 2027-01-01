@@ -144,13 +144,13 @@ export async function receber(ev: EvoEvento): Promise<{ chatId: string; em: Date
   // No teste a conversa só começa (ou recomeça) com "testar bot": quem testa também fala
   // com ela normalmente, e o bot não pode entrar nessas conversas.
   // "testar bot" abre como quem veio do Além dos Sentimentos; o que vier depois vira a primeira
-  // mensagem ("testar bot quero saber mais sobre isso"). "testar bot love" ou "39" abre a de R$ 39.
+  // mensagem ("testar bot quero saber mais sobre isso"). "testar bot love" ou "49" abre a de R$ 49.
   const teste = deTeste ? normalizar(entrada.texto).match(/^testar bot\b\s*(.*)$/) : null
   const comeca = Boolean(teste)
   if (comeca) await apagarTeste(cfg.userId, phone)
   if (comeca) await prisma.waBotChat.deleteMany({ where: { userId: cfg.userId, phone } })
   let chat = comeca
-    ? (entrada.texto = /^(love|(a )?(de )?39|intenc\w+( do love)?)$/.test(teste?.[1] ?? "") ? "oi, quero saber da Intenções do Love" : teste?.[1] || "oi, quero saber da Além dos Sentimentos", await prisma.waBotChat.create({ data: { userId: cfg.userId, phone, state: { passo: "inicio" } } }))
+    ? (entrada.texto = /^(love|(a )?(de )?(49|39)|intenc\w+( do love)?)$/.test(teste?.[1] ?? "") ? "oi, quero saber da Intenções do Love" : teste?.[1] || "oi, quero saber da Além dos Sentimentos", await prisma.waBotChat.create({ data: { userId: cfg.userId, phone, state: { passo: "inicio" } } }))
     : await prisma.waBotChat.findUnique({ where: onde })
   if (!deTeste) {
     const anuncio = lerAnuncio(ev.data)
