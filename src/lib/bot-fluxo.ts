@@ -70,6 +70,8 @@ export type Estado = {
   enviado?: string // a última chave ou link que mandou: não repete se só o horário mudar
   mandouChave?: boolean // só depois da chave ou do link uma foto pode ser comprovante
   nascimentoDele?: string
+  diaDele?: string // nascimento dele sem o ano, como ela escreveu ("20 de maio")
+  jaMandou?: boolean // disse que já passou os dados: não pede de novo
   relato?: string // o que ela escreveu junto com os dados, sem mexer
   agendado?: string // id do agendamento criado
   recusados?: string[] // horários oferecidos que ela não quis
@@ -388,6 +390,8 @@ function sobreHoje(c: Contexto, livres = c.livres, oferecido: Date | null = null
 // ---- Dados dela: nome, sobrenome e nascimento. Os dele são opcionais. ----
 
 const NASC = /\b(\d{1,2})\s*[/.\- ]\s*(\d{1,2})\s*[/.\- ]\s*(\d{4}|\d{2})\b|\b(0[1-9]|[12]\d|3[01])(0[1-9]|1[0-2])(19|20)\d{2}\b|\b\d{1,2} (de )?(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro) (de |do )?(\d{4}|\d{2})\b/g
+/** Aniversário sem o ano: "20 de maio", "20/05" */
+const DIA_MES = /\b\d{1,2}\s*(?:de )?(?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b(?!\s*(?:de |do )?\d)|(?<![\d/.-])\d{1,2}\s*\/\s*(?:0?[1-9]|1[0-2])\b(?!\s*[/.-]?\s*\d)/
 const DELE = /\b((e|o|a|do|da|meu|minha|nome|completo|data|de|nascimento|so sei) )*(ele|dele|ela|dela|namorad[oa]|marido|esposo|esposa|noivo|noiva|ficante|crush|boy|rapaz|parceiro|ex)\b|\bso sei (o )?nome\b|\b(e )?sobre (o|a)\b/g
 const MEU = /\b(meu nome|me chamo|eu sou|sou a|minha data|eu nasci|o meu|a minha|meus dados)\b(?! (dele|ex|namorad|marido|noiv|crush|boy))/g
 const ROTULO = /\b(meu nome( completo)?|nome( completo)?|me chamo|eu sou|sou a|minha data|data|nascimento|nasc|nascida?|eu nasci|nasci|dn|o meu|a minha|meus dados|pix|por favor|pfv|oi|ola|bom dia|boa tarde|boa noite|sim|ok|em|no dia|dia|completo|e sobrenome|sobrenome)\b/g
@@ -546,6 +550,7 @@ export function separarMotivo(e: Estado): { motivo: string | null; conferir: str
       const alvo = plano(x), i = plano(resto).indexOf(alvo)
       if (i >= 0) resto = `${resto.slice(0, i)} | ${resto.slice(i + alvo.length)}`
     }
+    if (e.diaDele && comeca) { const d = plano(resto).match(DIA_MES); if (d) resto = `${resto.slice(0, d.index)} | ${resto.slice(d.index! + d[0].length)}` }
     for (const d of [...plano(resto).matchAll(NASC)].reverse()) resto = `${resto.slice(0, d.index)} | ${resto.slice(d.index + d[0].length)}`
     const partes = resto.split("|").map((x) => x.replace(/^[\s,.;:()/-]+|[\s,;:(/-]+$/g, "")).filter((x) => {
       const p = normalizar(x)
@@ -612,7 +617,12 @@ function anotar(estado: Estado, entradas: Entrada[]): Estado {
       if (data && e.dono === "ele") e.nascimentoDele ??= data
       else if (data && !e.temData) { e.temData = true; e.nascimento = data; if (e.nascimentoDele === data) e.nascimentoDele = undefined }
       else if (data && data !== e.nascimento) e.nascimentoDele ??= data
-      const inteiras = p.replace(NASC, " ").replace(/\b\d{1,2}\s*[/.-]\s*\d{1,2}\b/g, " ").replace(ROTULO, " ").replace(/^\s*((se chama|chamado|chama|e|eh|o|a|so)\s+)+/, " ").replace(/[.!?*_-]/g, " ").replace(/\s+/g, " ").trim()
+      // "Marcela de Castro Lima 20 de maio": nome e dia sem o ano também são os dados dela ou dele
+      const dia = data || /\bou\b/.test(p) ? undefined : p.match(DIA_MES)?.[0].trim()
+      const antesDoDia = dia ? p.replace(DIA_MES, " ").replace(ROTULO, " ").replace(/[^a-z' ]/g, " ").replace(/\s+/g, " ").trim() : ""
+      const nomeEDia = Boolean(dia) && antesDoDia.split(" ").length > 1 && !NAO_E_NOME.test(antesDoDia) && (duplas || (texto.match(NASC) ?? []).length > 0 || comMaiuscula(antesDoDia.split(" ")[0], entrada.texto))
+      if (dia && !antesDoDia && e.temData && e.nomeDele && !e.nascimentoDele) e.diaDele ??= dia
+      const inteiras = (nomeEDia ? p.replace(DIA_MES, " ") : p).replace(NASC, " ").replace(/\b\d{1,2}\s*[/.-]\s*\d{1,2}\b/g, " ").replace(ROTULO, " ").replace(/^\s*((se chama|chamado|chama|e|eh|o|a|so)\s+)+/, " ").replace(/[.!?*_-]/g, " ").replace(/\s+/g, " ").trim()
       // "me chamo Kelly Barros tenho 34 anos": o nome vai até a primeira palavra que não é nome
       const casal = duplas && !e.nome && palavrasDe(inteiras)
       if (casal && !NAO_E_NOME.test(inteiras)) {
@@ -650,7 +660,10 @@ function anotar(estado: Estado, entradas: Entrada[]): Estado {
         const certeza = nomes.length > 1 || (coladoNoEle && /[a-z]/.test(entrada.texto) && !/(amos|emos|ando|endo|indo|ado|ido|ei|ou|iu)$/.test(palavras)) || Boolean(data) || /\b(nome|chama|sobre)\b|\bdele\s*\|\s*e\b/.test(texto)
         // Acabou de perguntar o nome dele: vale "josé", sozinho e minúsculo
         const respondeu = Boolean(e.pediuDele && e.aguardaDados) && nomes.length === 1 && !/(amos|emos|ando|endo|indo|ado|ido|ei|ou|iu)$|^(precisa|precisava|obrigatorio|necessario|manda|envia|certeza|claro|beleza|blz|ele|dele|desculpa|jura|serio)$/.test(palavras)
-        if (!e.nomeDele && nomes[0] !== dela && !(e.pediuDele && RELACAO.test(palavras)) && (respondeu || (explicito && coladoNoEle && nomes.length <= 4 && !/(ando|endo|indo|ado|ido|ou|iu)$/.test(palavras)) || ((certeza || (e.pediuDele && nomes.length === 1)) && (comMaiuscula(palavras, entrada.texto) || (Boolean(data) && nomes.length > 1) || (duplas && nomes.length > 1 && comMaiuscula(palavras.split(" ")[0], entrada.texto)))))) e.nomeDele = embelezar(palavras, entrada.texto)
+        if (!e.nomeDele && nomes[0] !== dela && !(e.pediuDele && RELACAO.test(palavras)) && (respondeu || (explicito && coladoNoEle && nomes.length <= 4 && !/(ando|endo|indo|ado|ido|ou|iu)$/.test(palavras)) || ((certeza || (e.pediuDele && nomes.length === 1)) && (comMaiuscula(palavras, entrada.texto) || ((Boolean(data) || nomeEDia) && nomes.length > 1) || (duplas && nomes.length > 1 && comMaiuscula(palavras.split(" ")[0], entrada.texto)))))) {
+          e.nomeDele = embelezar(palavras, entrada.texto)
+          if (nomeEDia && !e.nascimentoDele) e.diaDele ??= dia
+        }
         continue
       }
       // "Bruna" antes e "Souza" agora: junta. Só emenda se o bot pediu, senão pode ser o nome dele.
@@ -691,7 +704,7 @@ const SO_NOME_G = new RegExp(SO_NOME.source, "g")
 const FALA_COMPROVANTE = /\b(comprovante|paguei|pago|pagamento|transferi|fiz o pix)\b/
 const FALA_FOTO_DELE = /\b(foto|ele|dele|ela|dela|crush|namorad[oa]|marido|ex)\b/
 /** Sabe o nome dele mas não o nascimento: pergunta uma vez se tem foto. */
-const faltaFoto = (e: Estado) => Boolean(e.nomeDele) && !e.nascimentoDele && !e.foto
+const faltaFoto = (e: Estado) => Boolean(e.nomeDele) && !e.nascimentoDele && !e.diaDele && !e.foto
 /** Não veio nada da outra pessoa e ainda não perguntou. */
 const faltaEle = (e: Estado) => !e.nomeDele && !e.nascimentoDele && !e.pediuDele && !SEM_ELE.test(normalizar(e.relato ?? "").replace(SO_NOME_G, " "))
 const deQuem = (e: Estado) => e.parceira || /\b(namorada|esposa|minha ex|minha mulher|nome dela)\b/.test(normalizar(e.relato ?? "")) ? "dela" : "dele"
@@ -702,6 +715,8 @@ export function faltaDados(e: Estado): string | null {
   return null
 }
 
+/** "tá tudo aqui", "já mandei os dados", "está ali em cima" */
+const JA_MANDOU = /\b(ja|acabei de) (te |lhe )?(mand\w+|envi\w+|pass\w+|escrev\w+|falei|disse|coloquei)\b|\b(ta|esta|estao|tao) (tudo |todos |ai |tudo ai )?(aqui|ai|ali|acima|(ai |ali )?em cima)\b|^(e )?(so )?(isso|esses|so isso)( mesmo| ai)?[.! ]*$|\b(mandei|enviei|passei) (tudo|ai|ali|acima|em cima|(os |meus |nossos )?dados)\b/
 const ESPERA = /^(so )?(um |1 )?(espera|pera|perai|pera ai|calma|volto ja|ja volto|minut\w+|momento|momentinho|instante|(eu )?(to|tou|estou) (no trabalho|trabalhando|ocupada|dirigindo|na rua)|ja (te )?(respondo|chamo|falo|volto))\b/
 const SEM_PIX = /\bnao (tenho|uso|consigo( fazer)?|quero|faco) (o |por |no )?pix\b/
 
@@ -814,6 +829,8 @@ const ELA_QUE_FAZ = new RegExp(
   ")( mesm[ao]| ne| amor| meu bem| moca| entao| pra mim| para mim)*[?!. ]*$"
 )
 
+/** Depois da chave, quando os dados já vieram: só falta o comprovante. */
+const PEDE_COMPROVANTE = "Assim que fizer, me manda o comprovante por aqui, que eu reservo o seu horário, tá bom?"
 const AGUARDO = "Fico no aguardo do comprovante para confirmar o seu horário, tá bom?"
 
 /** A pergunta que ficou em aberto, para voltar ao roteiro depois de responder outra coisa. */
@@ -1049,7 +1066,7 @@ export function concluir(e: Estado, c: Contexto): Saida {
 function dadosDepois(t: string, de: Estado, anterior: Estado, c: Contexto): Saida | null {
   const falta = faltaDados(de)
   const outra = t.includes("?") || FALA_COMPROVANTE.test(t) || PIX.test(t) || LINK.test(t) || /\b(chave|cnpj|horario|de novo|copiar)\b/.test(t) || ESPERA.test(t) || (!DATA.test(t) && Boolean(lerPreferencia(t, c.agora)))
-  const veio = de.nome !== anterior.nome || de.temData !== anterior.temData || de.nomeDele !== anterior.nomeDele || de.nascimentoDele !== anterior.nascimentoDele || de.relacao !== anterior.relacao
+  const veio = de.nome !== anterior.nome || de.temData !== anterior.temData || de.nomeDele !== anterior.nomeDele || de.nascimentoDele !== anterior.nascimentoDele || de.diaDele !== anterior.diaDele || de.relacao !== anterior.relacao
   if (de.recebeu) {
     if (!falta) return concluir(de, c)
     if (outra || soCumprimento(t)) return null
@@ -1060,6 +1077,10 @@ function dadosDepois(t: string, de: Estado, anterior: Estado, c: Contexto): Said
   if (t.includes("?") && t.length <= 80 && (/^(precisa( mesmo)?|e obrigatorio|pra que|para que)\b/.test(t) || /\bsem (o|a|os) (nome|data|dados|foto)\b/.test(t) || SO_NOME.test(t))) {
     if (falta) return { mensagens: [`Preciso só ${falta.replace(/^o /, "do ").replace(/^a /, "da ").replace(" e a sua data", " e da sua data")}, meu bem, para confirmar o seu agendamento. Os ${deQuem(de)} são opcionais, tá?`], estado: de }
     return { mensagens: ["Pode sim, meu bem! Não tem problema.", AGUARDO], estado: { ...de, aguardaDados: false }, retoma: true }
+  }
+  // Diz que já mandou: não pede de novo, segue para o comprovante
+  if (!veio && t.length <= 60 && JA_MANDOU.test(t) && !/\b(pix|comprovante|pagamento|foto)\b/.test(t)) {
+    return { mensagens: ["Certinho, meu bem!", AGUARDO], estado: { ...de, aguardaDados: false, jaMandou: true, foto: de.foto === "pediu" ? "nao" : de.foto }, retoma: true }
   }
   if (outra) return null
   if (de.foto === "pediu" && t.length <= 40 && /^(sim|tenho|tem|claro|vou|deixa eu)\b/.test(t) && !/\bnao\b/.test(t)) {
@@ -1899,9 +1920,10 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
       }
       const depois = pedirDepois(de)
       // Só mudou o horário: a pessoa já tem a chave ou o link, não manda outra vez
+      const pedeComprovante = !(de.pagamento === "link" && c.link) // no link o pedido já vai junto
       const jaTem = de.enviado === (de.pagamento === "link" && c.link ? c.link.url : c.chavePix)
       return {
-        mensagens: jaTem ? [`Perfeito, meu bem! Então fica ${falarHorario(d, c.agora, c.foraDoBrasil)}.`, AGUARDO] : [...cobranca(de, c, antesDaChave), ...(depois ? [depois.pergunta] : [])],
+        mensagens: jaTem ? [`Perfeito, meu bem! Então fica ${falarHorario(d, c.agora, c.foraDoBrasil)}.`, AGUARDO] : [...cobranca(de, c, antesDaChave), ...(depois ? [depois.pergunta] : pedeComprovante ? [PEDE_COMPROVANTE] : [])],
         estado: { ...de, passo: "comprovante", horario: d.toISOString(), opcoes: undefined, esperandoDados: false, tentativas: 0, ...(jaTem ? {} : depois?.muda) },
       }
     }
@@ -2073,6 +2095,7 @@ function decidir(anterior: Estado, entradas: Entrada[], c: Contexto): Saida {
   }
   if (!arquivo && de.foto === "duvida" && FALA_FOTO_DELE.test(t) && !FALA_COMPROVANTE.test(t)) return fotoDele
   if (arquivo || (de.foto === "duvida" && !t.includes("?") && /\b(comprovante|pagamento|pix|segund[oa]|sim)\b/.test(t))) {
+    if (faltaDados(de) && !de.recebeu && de.jaMandou) return parar({ ...de, recebeu: true }, "mandou o comprovante e diz que já passou os dados: conferir nome e nascimento dela")
     if (faltaDados(de) && !de.recebeu) {
       return { mensagens: [`Recebi, ${de.parceira ? "amiga" : "meu bem"}! Agora só tô precisando dos seus dados, tá? Me manda ${faltaDados(de)}${faltaEle(de) ? `, e o nome ${deQuem(de)}` : ""}.`], estado: { ...de, recebeu: true, aguardaDados: true, tentativas: 0, pediuDados: (de.pediuDados ?? 0) + 1 }, lembrarEmMin: ESPERA_DADOS }
     }

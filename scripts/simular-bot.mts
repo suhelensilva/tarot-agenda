@@ -1139,6 +1139,20 @@ ok("nunca oferece fora do expediente", livres.every((d) => { const b = new Date(
   ok("folder: depois de anotar fica quieto", !falar(["as minhas", "Ele me ama?", "E ele volta?"]).ult.length && perguntasEscolhidas("Vou passar no concurso?", p.e).length === 1, "")
 }
 
+{ // 02/01: nome e dia sem o ano são dados; "tá tudo aqui" não trava; com os dados na mão pede o comprovante
+  const D = "Bruna Souza Reis 10/05/1990\nMarcela rosa de Castro Lima 20 de maio\n\nSomos colegas de trabalho"
+  const fala = (falas: string[]) => { let e: Estado = { passo: "inicio" }, ult: string[] = []; for (const f of falas) { const r = jeitoDela(responder(e, [f === "<img>" ? img : { texto: f, tipo: "texto" }], c), e); e = r.estado; ult = r.mensagens } return { e, ult } }
+  const a = fala([oi, "1", D, "pix", "pode ser"])
+  ok("sem ano: lê as duas pessoas", a.e.nomeDele === "Marcela Rosa de Castro Lima" && a.e.diaDele === "20 de maio" && a.e.nascimento === "1990-05-10", a.e)
+  ok("sem ano: depois da chave pede o comprovante", /comprovante/.test(a.ult.at(-1) ?? "") && a.ult.includes("<CHAVE>") && !/nome|foto/.test(a.ult.join()), a.ult)
+  ok("sem ano: agenda com o comprovante", fala([oi, "1", D, "pix", "pode ser", "<img>"]).e.passo === "fim")
+  ok("sem ano: fica fora do motivo", !/maio/.test(separarMotivo(a.e).motivo ?? ""), separarMotivo(a.e))
+  for (const x of ["Carlos Lima 20/05", "ele Carlos Lima 20 de maio", "Carlos Lima, 20/5"]) { const r = fala([oi, "1", "Ana Souza 10/05/1990\n" + x + "\nnamorados", "pix", "sim"]); ok("sem ano: " + x, r.e.nomeDele === "Carlos Lima" && Boolean(r.e.diaDele), r.e) }
+  const h = fala([oi, "1", "Ana Souza 10/05/1990\nterminamos dia 20 de maio\nele sumiu 20/04", "pix", "sim"]); ok("sem ano: história não vira nome", !h.e.nomeDele && !h.e.diaDele, h.e)
+  for (const x of ["Tá tudo aqui", "já mandei", "ja te passei os dados", "está ali em cima"]) { const r = fala([oi, "1", "Ana Souza 10/05/1990, somos ex", "pix", "sim", x]); ok("já mandou: " + x, /comprovante/.test(r.ult.join()) && !/nome/.test(r.ult.join()), r.ult) }
+  const s = fala([oi, "1", "pix", "sim", "já mandei os dados", "<img>"]); ok("já mandou e o bot não leu: é com ela", s.e.passo === "humano" && s.e.recebeu === true && !s.ult.length, s)
+}
+
 console.log(falhas ? `\n${falhas} falha(s)` : "\nTudo certo")
 console.log("SITUACOES: " + total)
 process.exit(falhas ? 1 : 0)

@@ -306,7 +306,7 @@ export async function agendar(chat: { userId: string; phone: string }, e: Estado
     const notas = [
       `Agendado pelo bot, pago ${e.pagamento === "link" ? "pelo link" : "no Pix"}. Mandou o comprovante no WhatsApp: dá uma conferida se o dinheiro caiu.`,
       `Ela: ${nome}, nascimento ${br(e.nascimento)}`,
-      e.nomeDele || e.nascimentoDele ? `Ele: ${e.nomeDele ?? "sem nome"}, nascimento ${br(e.nascimentoDele)}` : null,
+      e.nomeDele || e.nascimentoDele ? `Ele: ${e.nomeDele ?? "sem nome"}, nascimento ${!e.nascimentoDele && e.diaDele ? `${e.diaDele} (sem o ano)` : br(e.nascimentoDele)}` : null,
       conferir.length ? `Data dele para conferir, como ela escreveu: ${conferir.join(" / ")}` : null,
       e.dupla ? `SÃO DUAS LEITURAS, de duas pessoas, num atendimento só: R$ ${totalDe(e, venda?.preco)}` : null,
       e.dupla ? `Segunda pessoa: ${e.nomeOutro ?? "NÃO RECONHECI O NOME, confere na conversa"}` : null,
